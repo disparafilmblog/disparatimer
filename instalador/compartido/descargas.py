@@ -1,0 +1,258 @@
+# DisparaTimer — descargar MicroPython y la última versión publicada.
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
+# https://github.com/visogonzalez/DisparaTimer
+# App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
+# Modificado en diciembre de 2026.
+
+"""Descargas comprobadas con SHA-256.
+
+- MicroPython 1.29.0: direcciones y sumas fijas en instalador/placas.py.
+- DisparaTimer: la última publicación de GitHub (releases/latest), con
+  firmware.zip comprobado archivo a archivo contra SHA256SUMS.txt.
+
+La versión se averigua por la redirección de
+https://github.com/<repo>/releases/latest hacia /releases/tag/vX.Y.Z,
+sin usar la API (que tiene un límite de consultas por hora).
+"""
+
+import hashlib
+import io
+import json
+import os
+import re
+import ssl
+import urllib.error
+import urllib.request
+import zipfile
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+INSTALADOR = os.path.dirname(AQUI)
+import sys  # noqa: E402
+
+if INSTALADOR not in sys.path:
+    sys.path.insert(0, INSTALADOR)
+
+import placas  # noqa: E402
+
+REPOSITORIO = "disparafilmblog/disparatimer"
+URL_ULTIMA = "https://github.com/" + REPOSITORIO + "/releases/latest"
+URL_DESCARGA = "https://github.com/" + REPOSITORIO + "/releases/download/{etiqueta}/{archivo}"
+URL_API = "https://api.github.com/repos/" + REPOSITORIO + "/releases/latest"
+TIEMPO_RED_S = 30
+AGENTE = "DisparaTimer-Instalador"
+
+
+class ErrorInternet(Exception):
+    """No se pudo llegar a internet."""
+
+
+class ErrorDescargaDanada(Exception):
+    """Lo descargado no coincide con la suma oficial."""
+
+
+class ErrorDiscoLleno(Exception):
+    pass
+
+
+def _contexto_ssl():
+    try:
+        return ssl.create_default_context()
+    except Exception:
+        return None
+
+
+def abrir_url(url, metodo="GET"):
+    peticion = urllib.request.Request(url, headers={"User-Agent": AGENTE}, method=metodo)
+    try:
+        return urllib.request.urlopen(peticion, timeout=TIEMPO_RED_S, context=_contexto_ssl())
+    except urllib.error.HTTPError:
+        raise
+    except Exception as error:
+        raise ErrorInternet(str(error))
+
+
+def descargar_bytes(url, progreso=None):
+    try:
+        with abrir_url(url) as respuesta:
+            total = respuesta.headers.get("Content-Length")
+            try:
+                total = int(total) if total else 0
+            except ValueError:
+                total = 0
+            trozos = []
+            hecho = 0
+            while True:
+                parte = respuesta.read(65536)
+                if not parte:
+                    break
+                trozos.append(parte)
+                hecho += len(parte)
+                if progreso:
+                    progreso(hecho, total)
+            return b"".join(trozos)
+    except urllib.error.HTTPError as error:
+        raise ErrorInternet("HTTP {0}".format(error.code))
+
+
+def sha256(datos):
+    return hashlib.sha256(datos).hexdigest()
+
+
+def _guardar(ruta, datos):
+    try:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        temporal = ruta + ".parcial"
+        with open(temporal, "wb") as archivo:
+            archivo.write(datos)
+        os.replace(temporal, ruta)
+    except OSError as error:
+        if getattr(error, "errno", None) == 28:
+            raise ErrorDiscoLleno(str(error))
+        raise
+
+
+def _leer_si_existe(ruta):
+    try:
+        with open(ruta, "rb") as archivo:
+            return archivo.read()
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------- MicroPython
+
+def micropython(clave, cache, progreso=None):
+    """Devuelve los bytes del UF2 de MicroPython para la placa, comprobados."""
+    datos_placa = placas.PLACAS[clave]
+    destino = os.path.join(cache, os.path.basename(datos_placa["url"]))
+    guardado = _leer_si_existe(destino)
+    if guardado is not None and _uf2_correcto(guardado, datos_placa):
+        if progreso:
+            progreso(len(guardado), len(guardado))
+        return guardado
+    datos = descargar_bytes(datos_placa["url"], progreso)
+    if not _uf2_correcto(datos, datos_placa):
+        raise ErrorDescargaDanada(os.path.basename(destino))
+    _guardar(destino, datos)
+    return datos
+
+
+def _uf2_correcto(datos, datos_placa):
+    return len(datos) == datos_placa["tamano"] and sha256(datos) == datos_placa["sha256"]
+
+
+# ------------------------------------------------------------ Publicación
+
+def etiqueta_ultima():
+    """'v1.0.2'. Primero por redirección, luego por la API."""
+    try:
+        with abrir_url(URL_ULTIMA) as respuesta:
+            final = respuesta.geturl()
+        encontrada = re.search(r"/releases/tag/([^/?#]+)", final or "")
+        if encontrada:
+            return encontrada.group(1)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise ErrorInternet("sin publicaciones")
+    except ErrorInternet:
+        pass
+    try:
+        datos = json.loads(descargar_bytes(URL_API).decode("utf-8", "replace"))
+        etiqueta = str(datos.get("tag_name") or "")
+        if etiqueta:
+            return etiqueta
+    except (ErrorInternet, ValueError):
+        pass
+    raise ErrorInternet("no se sabe la última versión")
+
+
+def version_de_etiqueta(etiqueta):
+    etiqueta = (etiqueta or "").strip()
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    return etiqueta
+
+
+def leer_sumas(texto):
+    """SHA256SUMS.txt -> {nombre: sha}."""
+    sumas = {}
+    for linea in (texto or "").splitlines():
+        partes = linea.split()
+        if len(partes) >= 2 and len(partes[0]) == 64:
+            nombre = partes[-1].lstrip("*")
+            sumas[nombre] = partes[0].lower()
+    return sumas
+
+
+def firmware_publicado(cache, progreso=None):
+    """Devuelve (version, {nombre: bytes}) de la última publicación, comprobado."""
+    etiqueta = etiqueta_ultima()
+    version = version_de_etiqueta(etiqueta)
+    carpeta = os.path.join(cache, "publicacion-" + version)
+    sumas_guardadas = _leer_si_existe(os.path.join(carpeta, "SHA256SUMS.txt"))
+    zip_guardado = _leer_si_existe(os.path.join(carpeta, "firmware.zip"))
+    if sumas_guardadas is not None and zip_guardado is not None:
+        try:
+            archivos = comprobar_firmware(zip_guardado, sumas_guardadas.decode("utf-8", "replace"))
+            if progreso:
+                progreso(1, 1)
+            return version, archivos
+        except ErrorDescargaDanada:
+            pass
+    base = URL_DESCARGA.format(etiqueta=etiqueta, archivo="{archivo}")
+    sumas = descargar_bytes(base.format(archivo="SHA256SUMS.txt"))
+    paquete = descargar_bytes(base.format(archivo="firmware.zip"), progreso)
+    archivos = comprobar_firmware(paquete, sumas.decode("utf-8", "replace"))
+    _guardar(os.path.join(carpeta, "SHA256SUMS.txt"), sumas)
+    _guardar(os.path.join(carpeta, "firmware.zip"), paquete)
+    return version, archivos
+
+
+def comprobar_firmware(paquete, texto_sumas):
+    """Abre firmware.zip y comprueba cada archivo con SHA256SUMS.txt.
+
+    Tienen que estar todos los archivos de la lista de sumas (salvo los
+    zips y el propio SHA256SUMS) y coincidir su suma.
+    """
+    sumas = leer_sumas(texto_sumas)
+    esperados = [
+        n for n in sumas
+        if not n.lower().endswith(".zip") and n != "SHA256SUMS.txt"
+    ]
+    if not esperados or "main.py" not in esperados or "boot.py" not in esperados:
+        raise ErrorDescargaDanada("SHA256SUMS.txt")
+    try:
+        z = zipfile.ZipFile(io.BytesIO(paquete))
+    except zipfile.BadZipFile:
+        raise ErrorDescargaDanada("firmware.zip")
+    archivos = {}
+    with z:
+        for info in z.infolist():
+            nombre = os.path.basename(info.filename)
+            if not nombre or info.is_dir():
+                continue
+            if "/" in info.filename.strip("/") and not info.filename.startswith("./"):
+                # Solo archivos en la raíz del zip.
+                continue
+            archivos[nombre] = z.read(info)
+    for nombre in esperados:
+        if nombre not in archivos:
+            raise ErrorDescargaDanada(nombre)
+        if sha256(archivos[nombre]) != sumas[nombre]:
+            raise ErrorDescargaDanada(nombre)
+    return {n: archivos[n] for n in esperados}
+
+
+def orden_de_copia(nombres):
+    """Módulos y boot.py primero; main.py al final, para el canje."""
+    otros = sorted(n for n in nombres if n not in ("boot.py", "main.py"))
+    cola = []
+    if "boot.py" in nombres:
+        cola.append("boot.py")
+    cola.extend(otros)
+    if "main.py" in nombres:
+        cola.append("main.py")
+    return cola
