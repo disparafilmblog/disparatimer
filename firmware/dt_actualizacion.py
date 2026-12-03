@@ -292,7 +292,9 @@ def partir_respuesta_http(datos):
 TIEMPO_HTTPS_S = 3
 TIEMPO_DNS_S = 2
 URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
-URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases"
+# Solo la más nueva. La lista entera (varias publicaciones con todos
+# sus archivos) no cabe en la memoria de la Pico.
+URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases?per_page=1"
 
 
 def es_ipv4(texto):

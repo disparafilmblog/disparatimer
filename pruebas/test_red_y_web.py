@@ -601,6 +601,7 @@ class PaginaNueva(unittest.TestCase):
         _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
         cuerpo = json.loads(datos.decode())
         self.assertEqual(vistas, [dt_actualizacion.URL_LISTA])
+        self.assertIn("per_page=1", dt_actualizacion.URL_LISTA)
         self.assertTrue(cuerpo["hay_nueva"])
         self.assertEqual(cuerpo["version_remota"], "1.2.0")
         self.assertTrue(cuerpo["prueba"])

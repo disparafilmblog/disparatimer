@@ -258,8 +258,8 @@ número instalado. Si hay una más nueva, dice «Hay una versión nueva:
 X.Y.Z», enseña las notas de esa publicación en el idioma de la página
 (`## Español` / `## English` en el texto de la publicación) y aparece
 el botón Actualizar. Con «Recibir versiones de prueba» también mira
-`/releases` y puede ofrecer una versión de prueba más nueva; nunca
-una más antigua.
+`/releases?per_page=1` (solo la más nueva, para no llenar la memoria)
+y puede ofrecer una versión de prueba más nueva; nunca una más antigua.
 
 Si la comprobación falla, la página no dice que ya tienes la última
 versión. Sale «No he podido comprobar si hay actualizaciones», el
