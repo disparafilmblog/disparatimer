@@ -100,7 +100,7 @@ button.secundario {
 }
 button.secundario:hover { background: var(--rosa); color: var(--fondo); }
 .aviso, .ok { color: var(--rosa); }
-.pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); }
+.pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); text-align: center; }
 .pie a { color: var(--rosa); }
 .oculto { display: none; }
 </style>
@@ -112,9 +112,12 @@ button.secundario:hover { background: var(--rosa); color: var(--fondo); }
       <div class="identidad">
         <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r="20" fill="#993333"/>
-          <circle cx="20" cy="20" r="13" fill="none" stroke="#F4F4EF" stroke-width="1.6"/>
-          <circle cx="20" cy="20" r="3.2" fill="#F4F4EF"/>
-          <rect x="19.1" y="8" width="1.8" height="9" rx="0.6" fill="#F4F4EF"/>
+          <g fill="#F4F4EF">
+            <rect x="7.72" y="13.31" width="2.65" height="3.32"/>
+            <rect x="11.69" y="10.06" width="15.11" height="10.22"/>
+            <rect x="28.11" y="10.06" width="2.68" height="10.22"/>
+            <path d="M11.69 21.6H22.11V25.2A4.38 4.38 0 0 0 17.73 29.58V30.6A1.44 1.44 0 0 1 16.28 32.05H13.13A1.44 1.44 0 0 1 11.69 30.6Z"/>
+          </g>
         </svg>
         <div>
           <p class="marca">DISPARAFILM</p>
