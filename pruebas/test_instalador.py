@@ -264,7 +264,7 @@ class Empaquetado(unittest.TestCase):
 
     def test_el_numero_tiene_que_coincidir(self):
         orden = [sys.executable, os.path.join(soporte.RAIZ, "herramientas", "comprobar_version.py")]
-        bueno = dict(os.environ, VERSION_PEDIDA="1.0.1")
+        bueno = dict(os.environ, VERSION_PEDIDA="1.0.2")
         malo = dict(os.environ, VERSION_PEDIDA="9.9.9")
         self.assertEqual(subprocess.run(orden, env=bueno, cwd=soporte.RAIZ).returncode, 0)
         self.assertEqual(subprocess.run(orden, env=malo, cwd=soporte.RAIZ).returncode, 1)

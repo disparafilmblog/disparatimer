@@ -10,7 +10,7 @@ distinguir el chip: la placa lo dice en la respuesta de versión.
 - Las palabras de la orden van en ASCII, sin tilde
 - La respuesta no lleva salto de línea al final
 - Versión de este protocolo: **1**
-- Firmware de esta entrega: **1.0.1**
+- Firmware de esta entrega: **1.0.2**
 
 DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de
 [visogonzalez](https://github.com/visogonzalez/DisparaTimer) (GPL-3.0).
@@ -62,14 +62,14 @@ Ejemplo del primer paquete, en hexadecimal: `56 45 52 53 49 4F 4E`
 Respuesta de una placa nueva:
 
 ```text
-OK VERSION 1.0.1 1 rp2040
+OK VERSION 1.0.2 1 rp2040
 ```
 
 Los tres datos, separados por un espacio, son:
 
 | Campo | Significado |
 | --- | --- |
-| `1.0.1` | Versión del programa |
+| `1.0.2` | Versión del programa |
 | `1` | Versión del protocolo |
 | `rp2040` o `rp2350` | Chip. `rp2040` es Pico W. `rp2350` es Pico 2 W. |
 
@@ -104,7 +104,7 @@ VERSION
 ```
 
 ```text
-OK VERSION 1.0.1 1 rp2350
+OK VERSION 1.0.2 1 rp2350
 ```
 
 ### `EXPONER 12.5`
@@ -254,7 +254,7 @@ temporizador al Wi-Fi de casa.» No se queda en «Mirando…».
 
 Si la placa sí está en el Wi-Fi de casa y no hay una versión más
 nueva (o todavía no hay una publicación, o el repositorio no es
-público), la página dice «Tienes la última versión (1.0.1).», con el
+público), la página dice «Tienes la última versión (1.0.2)», con el
 número instalado. Cuando el repositorio sea público y exista una
 publicación más nueva, dice «Hay una versión nueva: X.Y.Z» y aparece
 el botón Instalar.
@@ -330,7 +330,7 @@ reservar nada en la app todavía.
 
 ```text
 → VERSION
-← OK VERSION 1.0.1 1 rp2040
+← OK VERSION 1.0.2 1 rp2040
 
 → EXPONER 2.5
 ← OK EXPONER 2.500 2500

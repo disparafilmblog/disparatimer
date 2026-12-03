@@ -191,7 +191,7 @@ button.secundario:hover { background: var(--rosa); color: var(--fondo); }
     <p id="nota_reles"></p>
   </section>
 
-  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0).<br><a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> · <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a></p>
+  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0).<br><a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> · <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a><br><a href="https://disparafilm.com" target="_blank" rel="noopener">disparafilm.com</a> · <a href="https://instagram.disparafilm.com" target="_blank" rel="noopener">Instagram</a></p>
 </main>
 <script>
 function texto(id, valor, clase) {

@@ -304,6 +304,11 @@ class Web(unittest.TestCase):
         self.assertIn(b'id="test_rele"', pagina)
         self.assertIn(b">5 segundos<", pagina)
         self.assertIn("App iOS".encode("utf-8"), pagina)
+        self.assertIn("disparafilm.com".encode("utf-8"), pagina)
+        self.assertIn(b"https://disparafilm.com", pagina)
+        self.assertIn(b"https://instagram.disparafilm.com", pagina)
+        self.assertIn(b">Instagram<", pagina)
+        self.assertIn(b'target="_blank"', pagina)
         self.assertIn("App Android".encode("utf-8"), pagina)
         self.assertIn("elegir_red".encode("utf-8"), pagina)
         self.assertIn("Otra red".encode("utf-8"), pagina)
@@ -363,6 +368,93 @@ class Web(unittest.TestCase):
         respuesta = dt_http.formatear_respuesta(200, "text/plain", "ok")
         self.assertTrue(respuesta.startswith(b"HTTP/1.0 200 OK\r\n"))
         self.assertIn(b"\r\n\r\nok", respuesta)
+
+
+    def test_actualizar_desde_1_0_0_trae_la_pagina_y_el_nombre(self):
+        """Una placa con 1.0.0 instala la página nueva y el tratamiento del nombre."""
+        import hashlib
+
+        firmware = soporte.FIRMWARE
+        antiguos = {
+            "dt_pagina.py": "Ajustes antiguos sin disparafilm.com",
+            "dt_config.py": "config antigua sin filtrar_nombre",
+            "main.py": "main 1.0.0",
+            "dt_version.py": 'VERSION = "1.0.0"\n',
+        }
+        for nombre, texto in antiguos.items():
+            self.ctx.disco.escribir(nombre, texto.encode("utf-8"))
+        # Un config.json de 1.0.0, sin el campo nombre.
+        self.ctx.disco.escribir(
+            "config.json",
+            b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}',
+        )
+
+        manifiestos = []
+        with open(os.path.join(firmware, "MANIFEST.txt"), encoding="utf-8") as archivo:
+            for linea in archivo:
+                linea = linea.split("#", 1)[0].strip()
+                if linea:
+                    manifiestos.append(linea)
+        self.assertIn("dt_pagina.py", manifiestos)
+        self.assertIn("dt_config.py", manifiestos)
+        self.assertIn("dt_ble.py", manifiestos)
+        self.assertIn("dt_rutas.py", manifiestos)
+
+        contenidos = {}
+        sumas = []
+        for nombre in manifiestos:
+            datos = open(os.path.join(firmware, nombre), "rb").read()
+            contenidos[nombre] = datos
+            sumas.append(hashlib.sha256(datos).hexdigest() + "  " + nombre)
+        contenidos["SHA256SUMS.txt"] = ("\n".join(sumas) + "\n").encode("utf-8")
+
+        # Como lo haría una placa 1.0.0: todos los .py menos boot.py, y las sumas.
+        cuerpo_github = json.dumps({
+            "tag_name": "v1.0.2",
+            "assets": [
+                {"name": n, "browser_download_url": "https://example/" + n}
+                for n in list(manifiestos) + ["SHA256SUMS.txt"]
+            ],
+        })
+        resumen = dt_actualizacion.resumir_publicacion("1.0.0", cuerpo_github)
+        self.assertTrue(resumen["hay_nueva"])
+        self.assertEqual(resumen["version_remota"], "1.0.2")
+        nombres_ota = [item["nombre"] for item in resumen["archivos"]]
+        for clave in ("dt_pagina.py", "dt_config.py", "main.py", "dt_ble.py", "dt_rutas.py", "dt_version.py", "SHA256SUMS.txt"):
+            self.assertIn(clave, nombres_ota)
+        self.assertNotIn("boot.py", nombres_ota)
+        for nombre in nombres_ota:
+            if nombre.endswith(".py"):
+                self.assertTrue(dt_actualizacion.nombre_permitido(nombre), nombre)
+
+        def leer(url, _alimentar=None):
+            return contenidos.get(url.rsplit("/", 1)[-1])
+
+        self.ctx.leer_url = leer
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({"archivos": resumen["archivos"]}).encode(),
+        )
+        self.assertEqual(codigo, 200, cuerpo)
+        self.assertTrue(reiniciar)
+        self.assertTrue(json.loads(cuerpo.decode())["ok"])
+        pagina = self.ctx.disco.leer("dt_pagina.py")
+        self.assertIn(b"disparafilm.com", pagina)
+        self.assertIn(b"https://instagram.disparafilm.com", pagina)
+        self.assertIn(b"M11.69 21.6H22.11V25.2", pagina)
+        self.assertNotIn(b"Ajustes antiguos", pagina)
+        config_py = self.ctx.disco.leer("dt_config.py")
+        self.assertIn(b"def filtrar_nombre", config_py)
+        self.assertIn(b'VERSION = "1.0.2"', self.ctx.disco.leer("dt_version.py"))
+        # boot.py no se toca; el config de la placa se conserva y 1.0.2 lo entiende.
+        self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
+        cargado = dt_config.cargar(self.ctx.disco)
+        self.assertEqual(cargado["nombre_red"], "DISPARATIMER")
+        self.assertEqual(cargado["nombre"], "")
+        self.assertEqual(cargado["clave_red"], "DISPARAFILM")
 
 
 class PaginaNueva(unittest.TestCase):
@@ -590,6 +682,8 @@ class Aviso(unittest.TestCase):
             self.assertIn("Basado en el trabajo original de visogonzalez (GPL-3.0)", texto, nombre)
             self.assertIn("GPL", texto, nombre)
             self.assertIn("com.ebookfrenzy.disparafilmtimer", texto, nombre)
+
+
 
 
 if __name__ == "__main__":
