@@ -17,6 +17,7 @@ class Protocolo(unittest.TestCase):
         self.assertEqual(dt_protocolo.analizar(b"version\r\n")["tipo"], "version")
         self.assertEqual(dt_protocolo.analizar(b"PARAR")["tipo"], "parar")
         self.assertEqual(dt_protocolo.analizar(b"ESTADO")["tipo"], "estado")
+        self.assertEqual(dt_protocolo.analizar(b"FOCUS")["tipo"], "focus")
 
     def test_exponer_punto_y_coma(self):
         punto = dt_protocolo.analizar(b"EXPONER 12.5")
@@ -35,7 +36,7 @@ class Protocolo(unittest.TestCase):
         self.assertEqual(dt_protocolo.analizar(b"PARAR ya")["tipo"], "error")
 
     def test_clasico(self):
-        for paquete in (b"", b" ", b"\x00\x01", b"focus", b"1", "hola".encode()):
+        for paquete in (b"", b" ", b"\x00\x01", b"FO", b"START", b"1", "hola".encode()):
             self.assertEqual(dt_protocolo.analizar(paquete)["tipo"], "clasico", paquete)
 
     def test_respuestas(self):
@@ -59,7 +60,7 @@ class Ordenes(unittest.TestCase):
         self.assertEqual((self.ctx.reles.ampliadora, self.ctx.reles.seguridad), antes)
 
     def test_clasico_intercambia_y_no_responde(self):
-        respuesta = dt_ordenes.procesar_udp(self.ctx, b"focus", ("1.2.3.4", 9))
+        respuesta = dt_ordenes.procesar_udp(self.ctx, b"FO", ("1.2.3.4", 9))
         self.assertIsNone(respuesta)
         self.assertEqual(self.ctx.reles.ampliadora, 1)
         self.assertEqual(self.ctx.reles.seguridad, 0)

@@ -17,7 +17,7 @@ firmware original de visogonzalez.
 PUERTO = 5005
 MIN_SEGUNDOS = 0.001
 MAX_SEGUNDOS = 999.999
-VERBOS = ("VERSION", "EXPONER", "PARAR", "ESTADO")
+VERBOS = ("VERSION", "EXPONER", "PARAR", "ESTADO", "FOCUS")
 
 
 def _numero(texto):
@@ -39,7 +39,7 @@ def _numero(texto):
 def analizar(datos):
     """Devuelve un diccionario con la clave «tipo».
 
-    tipos: clasico, version, exponer, parar, estado, error.
+    tipos: clasico, version, exponer, parar, estado, focus, error.
     """
     if not datos:
         return {"tipo": "clasico"}
@@ -67,6 +67,13 @@ def analizar(datos):
         if resto.strip():
             return {"tipo": "error", "motivo": "orden"}
         return {"tipo": "estado"}
+    if verbo == "FOCUS":
+        extra = resto.strip().upper()
+        if not extra or extra in ("ON", "1", "SI"):
+            return {"tipo": "focus", "encender": True}
+        if extra in ("OFF", "0", "NO"):
+            return {"tipo": "focus", "encender": False}
+        return {"tipo": "error", "motivo": "orden"}
     numero = resto.strip()
     if (not numero) or any(caracter.isspace() for caracter in numero):
         return {"tipo": "error", "motivo": "tiempo"}
@@ -96,6 +103,10 @@ def texto_parar():
 
 def texto_estado(modo):
     return "OK ESTADO {}".format(modo)
+
+
+def texto_focus(encender):
+    return "OK FOCUS {}".format("on" if encender else "off")
 
 
 def texto_error(motivo):

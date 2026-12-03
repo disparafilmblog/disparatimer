@@ -22,8 +22,17 @@ def _mascara_ap(ctx):
     return "255.255.255.0"
 
 
+def es_origen_ble(origen):
+    try:
+        return origen is not None and origen[0] == "ble"
+    except (TypeError, IndexError):
+        return False
+
+
 def en_red_propia(ctx, origen):
-    """El idioma clásico solo se acepta desde la red del temporizador."""
+    """El idioma clásico solo se acepta desde la red del temporizador o BLE."""
+    if es_origen_ble(origen):
+        return True
     try:
         ip = origen[0]
         propia = ctx.ap.ifconfig()[0]
@@ -69,16 +78,35 @@ def procesar_udp(ctx, datos, origen):
             return dt_protocolo.texto_error(motivo).encode("utf-8")
         ctx.destino_fin = origen
         return dt_protocolo.texto_exponer(orden["segundos"], milis).encode("utf-8")
+    if tipo == "focus":
+        if ctx.exposicion.activa:
+            ctx.exposicion.parar()
+        ctx.destino_fin = None
+        try:
+            if orden["encender"]:
+                ctx.reles.encender_ampliadora()
+            else:
+                ctx.reles.apagar_ampliadora()
+        except Exception:
+            try:
+                ctx.reles.apagar_ampliadora()
+            except Exception:
+                pass
+            return dt_protocolo.texto_error("reles").encode("utf-8")
+        return dt_protocolo.texto_focus(orden["encender"]).encode("utf-8")
     return None
 
 
 def mensaje_fin(ctx):
-    """Si la exposición terminó, devuelve (destino, bytes) o None."""
+    """Si la exposición terminó, devuelve (destino, bytes) o None.
+
+    El destino puede ser None (exposición de la página) o una tupla
+    UDP o BLE. El aviso se manda a quien lo pidió y, si hay un
+    teléfono por Bluetooth, también por ahí.
+    """
     ctx.exposicion.vigilar()
     pedido = ctx.exposicion.tomar_fin()
-    if not pedido or ctx.destino_fin is None:
-        if pedido:
-            ctx.exposicion.fin_pendiente = False
+    if not pedido:
         return None
     destino = ctx.destino_fin
     ctx.destino_fin = None

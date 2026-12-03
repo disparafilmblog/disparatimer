@@ -10,7 +10,7 @@ Al enchufar, la ampliadora está apagada y la luz de seguridad encendida. Si alg
 
 DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de [visogonzalez](https://github.com/visogonzalez/DisparaTimer) (GPL-3.0). [App iOS](https://apps.apple.com/es/app/disparatimer/id6744536272) - [App Android](https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer).
 
-El programa de la placa ahora cuenta el tiempo, tiene página de ajustes y se puede actualizar. Un paquete que no es una orden sigue intercambiando los dos relés, como el programa original, para que las apps que ya están instaladas no cambien.
+El programa de la placa ahora cuenta el tiempo, tiene página de ajustes, se puede actualizar y también se deja controlar por Bluetooth (el mismo texto que por Wi-Fi). Un paquete que no es una orden sigue intercambiando los dos relés, como el programa original, para que las apps que ya están instaladas no cambien.
 
 Licencia: **GNU GPL v3.0** únicamente. El texto está en `LICENSE`. Se puede copiar, modificar y vender el aparato. Quien reciba el programa puede pedir el código y cambiarlo. No se puede cerrar. No hay garantía.
 
@@ -27,6 +27,7 @@ No uses GP4 ni GP5. Quedan libres para una sonda de luz más adelante.
 - Nombre: `DISPARATIMER`
 - Clave: `DISPARAFILM`
 - Página de ajustes: <http://192.168.4.1> o <http://disparatimer.local>
+- Bluetooth: se anuncia como `DisparaTimer-` y cuatro cifras. Cómo probarlo con LightBlue está en `docs/PRUEBAS.md`.
 
 En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas usan `DISPARATIMER`. Este programa mantiene ese nombre para que los móviles no haya que reconfigurarlos.
 

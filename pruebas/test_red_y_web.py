@@ -190,6 +190,9 @@ class Web(unittest.TestCase):
         self.assertNotIn("clave_red", datos)
         self.assertNotIn("wifi_casa_clave", datos)
         self.assertEqual(datos["ip_propia"], "192.168.4.1")
+        self.assertFalse(datos["bluetooth"])
+        self.assertEqual(datos["bluetooth_nombre"], "")
+        self.assertFalse(datos["bluetooth_conectado"])
 
     def test_guardar_ajuste_no_reinicia_y_la_red_si(self):
         codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
@@ -264,6 +267,9 @@ class Web(unittest.TestCase):
         self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
         self.assertIn(b"disparatimer.local", pagina)
         self.assertIn(b"http://192.168.4.1 o http://disparatimer.local", pagina)
+        self.assertIn(b'id="nota_ble"', pagina)
+        self.assertIn("Bluetooth: activo".encode("utf-8"), pagina)
+        self.assertIn("conectado".encode("utf-8"), pagina)
         self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
         self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
         self.assertIn("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.".encode("utf-8"), pagina)

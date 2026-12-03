@@ -31,16 +31,17 @@ abril de 2025, así que no damos por conocidos otros mensajes: si no
 reconocemos la orden, se hace el intercambio clásico.
 
 **Idioma nuevo.** Una línea de texto por mensaje (`VERSION`, `EXPONER`,
-`PARAR`, `ESTADO`). La consulta de presentación es `VERSION`. Si hay
+`PARAR`, `ESTADO`, `FOCUS`). La consulta de presentación es `VERSION`. Si hay
 respuesta `OK VERSION …`, la app usa el idioma nuevo. Si no hay
 respuesta en unos 500 ms, la placa es antigua: la app usa el idioma
 viejo, manda un segundo paquete para dejar la ampliadora apagada, y
 puede decir a la persona que hay un programa nuevo. Cómo actualizar:
 entrar en la red del temporizador y abrir `http://192.168.4.1`.
 
-Las órdenes son siempre **una línea de texto UTF-8**. Más adelante el
-mismo texto podrá ir por Bluetooth. El Wi-Fi se queda como plan B.
-Esta versión no tiene Bluetooth.
+Las órdenes son siempre **una línea de texto UTF-8**. El mismo texto
+vale por UDP (puerto 5005) y por Bluetooth (servicio Nordic UART).
+No hace falta emparejar. Los ajustes de red y del programa siguen
+en la página de la placa, no van por este idioma.
 
 ## 1. Cómo saber si la placa es nueva
 
@@ -177,10 +178,34 @@ OK ESTADO exponiendo 3.200
 | `manual` | Ampliadora encendida sin cuenta (un paquete clásico la dejó así) |
 | `exponiendo 3.200` | Quedan 3,2 segundos de una orden `EXPONER` |
 
+
+### `FOCUS`
+
+Enciende o apaga la ampliadora a mano, para enfocar, sin cuenta atrás.
+
+```text
+FOCUS
+FOCUS ON
+FOCUS OFF
+```
+
+```text
+OK FOCUS on
+OK FOCUS off
+```
+
+`FOCUS` y `FOCUS ON` encienden la ampliadora y apagan la luz de seguridad.
+`FOCUS OFF` deja la ampliadora apagada y la luz de seguridad encendida.
+Si había una exposición en marcha, se cancela (sin `FIN`) y luego se
+aplica el foco.
+
+No confundir con `FO` o `FO_OFF` del idioma viejo: esas siguen siendo
+paquetes clásicos y no responden.
+
 ## 4. Modo clásico
 
-Cualquier paquete que no empiece por `VERSION`, `EXPONER`, `PARAR` o
-`ESTADO` intercambia los dos relés y **no responde**. Un paquete vacío
+Cualquier paquete que no empiece por `VERSION`, `EXPONER`, `PARAR`,
+`ESTADO` o `FOCUS` intercambia los dos relés y **no responde**. Un paquete vacío
 también. Es el comportamiento del `main.py` original: las apps que ya
 están en los móviles siguen igual, sin actualización.
 
@@ -189,7 +214,7 @@ Ese intercambio clásico **solo se acepta desde la red del temporizador**
 `192.168.4.1`, siguen igual. Un paquete clásico que llegue por el Wi-Fi
 de casa se ignora, para que un aviso de la red no encienda la
 ampliadora. Las órdenes nuevas (`VERSION`, `EXPONER`, `PARAR`,
-`ESTADO`) sí valen en las dos redes.
+`ESTADO`, `FOCUS`) sí valen en las dos redes y por Bluetooth.
 
 Si llega un paquete clásico en medio de un `EXPONER`, se cancela la
 cuenta y además se intercambian los relés (el paquete clásico siempre
@@ -272,13 +297,36 @@ dirección de casa).
 La calibración se suma a los milisegundos de `EXPONER`. Un valor
 positivo alarga la luz. `FIN` no cambia: sigue siendo el tiempo pedido.
 
-## 7. Qué no entra en este protocolo
+
+## 7. Bluetooth
+
+La placa anuncia el nombre `DisparaTimer-XXXX` (las cuatro últimas
+cifras hexadecimales de su dirección) y el servicio Nordic UART
+estándar:
+
+- servicio: `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
+- RX (escribir): `6E400002-…` (escritura con o sin respuesta)
+- TX (avisos): `6E400003-…` (notificaciones)
+
+No pide emparejamiento. Solo acepta un teléfono a la vez. Si se
+desconecta, vuelve a anunciarse. El Wi-Fi (su red y la de casa) sigue
+funcionando a la vez.
+
+Se escribe la misma línea de texto en RX (con o sin salto de línea al
+final). Las respuestas y los avisos (`OK …`, `FIN …`, cambios de
+estado que ya contempla este idioma) salen por TX. Si un aviso no
+cabe en un solo paquete (el tamaño por defecto es 20 bytes), llega en
+varios trozos que, juntos, son el mismo texto que por UDP.
+
+Una prueba a mano con la app LightBlue está en `docs/PRUEBAS.md`.
+
+## 8. Qué no entra en este protocolo
 
 Los pines GP4 (datos) y GP5 (reloj) quedan libres para una sonda de
 luz en una fase posterior. No hay órdenes de medida. No hay que
 reservar nada en la app todavía.
 
-## 8. Ejemplo mínimo
+## 9. Ejemplo mínimo
 
 ```text
 → VERSION

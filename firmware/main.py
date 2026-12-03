@@ -186,6 +186,9 @@ def _programa():
     except Exception:
         pass
     mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
+    import dt_ble
+
+    radio_ble = dt_ble.crear()
     dt_actualizacion.confirmar_arranque(disco)
 
     class Ctx(object):
@@ -203,6 +206,7 @@ def _programa():
     ctx.aviso_red = red["aviso"]
     ctx.ap = red["ap"]
     ctx.sta = red["sta"]
+    ctx.ble = radio_ble
 
     def _tiene_internet():
         try:
@@ -261,10 +265,14 @@ def _programa():
         aviso = dt_ordenes.mensaje_fin(ctx)
         if aviso is not None:
             destino, datos = aviso
-            try:
-                udp.sendto(datos, destino)
-            except OSError as error:
-                print("FIN:", error)
+            if destino is not None and not dt_ordenes.es_origen_ble(destino):
+                try:
+                    udp.sendto(datos, destino)
+                except OSError as error:
+                    print("FIN:", error)
+            if radio_ble.conectado():
+                radio_ble.enviar(datos)
+        radio_ble.atender(ctx)
         if exposicion.fallo:
             reles.apagar_ampliadora()
             exposicion.fallo = False

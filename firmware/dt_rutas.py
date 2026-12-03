@@ -49,6 +49,18 @@ def estado(ctx):
         "ip_casa": ip_casa,
         "wifi_casa_conectada": bool(ip_casa),
     }
+    ble = getattr(ctx, "ble", None)
+    if ble is not None:
+        try:
+            datos.update(ble.estado())
+        except Exception:
+            datos["bluetooth"] = False
+            datos["bluetooth_nombre"] = ""
+            datos["bluetooth_conectado"] = False
+    else:
+        datos["bluetooth"] = False
+        datos["bluetooth_nombre"] = ""
+        datos["bluetooth_conectado"] = False
     datos.update(publica)
     return datos
 

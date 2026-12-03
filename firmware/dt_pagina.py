@@ -44,7 +44,8 @@ main { max-width: var(--ancho); margin: 0 auto; padding: 1.5rem 1rem 2.25rem; }
   color: var(--texto);
 }
 h1 { font-size: 1.5rem; font-weight: 650; margin: 0 0 0.35rem; color: var(--texto); }
-#version { margin: 0; color: var(--rosa); font-size: 0.95rem; }
+#version, #nota_ble { margin: 0; color: var(--rosa); font-size: 0.95rem; }
+#nota_ble { margin-top: 0.25rem; }
 h2 { font-size: 1.125rem; margin: 0 0 0.65rem; color: var(--texto); }
 p, li, label { color: var(--rosa); }
 .tarjeta {
@@ -103,6 +104,7 @@ a { color: var(--rosa); }
     <p class="marca">DISPARATIMER</p>
     <h1>Ajustes de DisparaTimer</h1>
     <p id="version">Versión …</p>
+    <p id="nota_ble"></p>
   </header>
 
   <section class="tarjeta">
@@ -191,6 +193,13 @@ function leerEstado(tambienPrograma) {
     }
     if (d.aviso_red) texto("nota_redes", d.aviso_red, "aviso");
     if (d.estado) texto("nota_reles", "Estado: " + d.estado, "ok");
+    if (d.bluetooth) {
+      var ble = "Bluetooth: activo · " + (d.bluetooth_nombre || "DisparaTimer");
+      if (d.bluetooth_conectado) ble += " · conectado";
+      texto("nota_ble", ble, "ok");
+    } else {
+      texto("nota_ble", "Bluetooth: no disponible", "aviso");
+    }
     if (tambienPrograma) mirarPrograma(!d.wifi_casa_conectada, d.version);
   }).catch(function () {
     document.getElementById("version").textContent = "Versión";

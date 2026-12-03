@@ -25,7 +25,7 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee la marca «DISPARATIMER», el título «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0». No hay sección Avanzado ni calibración.
+3. Arriba se lee la marca «DISPARATIMER», el título «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0». Más abajo pone «Bluetooth: activo» y el nombre del temporizador (DisparaTimer- y cuatro cifras). No hay sección Avanzado ni calibración.
 4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
 ## 4. Probar los relés
@@ -118,3 +118,26 @@ Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
 El ordenador donde se escribió este programa no tenía una Pico conectada.
 Estas pruebas de la mesa son las que cierran el trabajo. Si el paso 4
 o el paso 5 fallan, no sigas con el Wi-Fi de casa: anota qué viste.
+
+## 12. Bluetooth con la app LightBlue
+
+Sirve para comprobar que el temporizador se deja encontrar y controlar
+por Bluetooth, sin programar nada. Puedes hacerlo en un iPhone o en un
+Mac. La app LightBlue es gratuita.
+
+La ampliadora tiene que estar apagada al empezar.
+
+1. Enchufa el temporizador a su fuente de 5 V y espera unos segundos.
+2. En el iPhone o el Mac, instala LightBlue si no la tienes (en el App Store se llama «LightBlue»). Ábrela.
+3. En la lista de aparatos cercanos tiene que salir uno que se llama «DisparaTimer-» y cuatro letras o números (por ejemplo DisparaTimer-1A2B). Esos cuatro cambian de una placa a otra.
+4. Púlsalo para conectarte. No pide clave ni emparejamiento.
+5. Si tienes abierta la página de ajustes, el texto de Bluetooth pasa a decir «conectado», junto al mismo nombre.
+6. En LightBlue busca el servicio UART. A veces aparece como «Nordic UART Service» o con un identificador que acaba en CCA9E. Dentro hay dos valores: uno para escribir (RX) y otro para recibir avisos (TX).
+7. En el valor de avisos (TX, el que acaba en 0003, o el que dice Notify), pulsa para suscribirte. En LightBlue suele decir «Listen» o «Subscribe». Tiene que quedar escuchando.
+8. En el valor de escritura (RX, el que acaba en 0002, o el que dice Write), elige enviar texto (UTF-8 o «UTF-8 string», no hexadecimal). Escribe exactamente VERSION, todo en mayúsculas y sin espacios, y envíalo. No pasa nada si no pones un salto de línea al final.
+9. En el valor de avisos tiene que aparecer una respuesta que, junta, dice: OK VERSION 1.0.0 1 y el chip (rp2040 o rp2350). A veces llega en dos trozos, porque Bluetooth reparte los mensajes largos; los trozos juntos son esa frase. La ampliadora sigue apagada.
+10. En el mismo valor de escritura, envía EXPONER 5 (así, con un espacio y el número 5, en texto). La ampliadora enciende. En los avisos llega primero OK EXPONER 5.000 y un número (son los milisegundos). A los cinco segundos la ampliadora se apaga sola y llega otro aviso que dice FIN 5.000.
+11. Si te desconectas en LightBlue, el temporizador se vuelve a dejar encontrar con el mismo nombre. Otro teléfono puede entrar, pero solo uno a la vez.
+
+Si no sale en la lista, acércate, confirma que la placa está enchufada y que en la página pone «Bluetooth: activo» con el nombre. El Wi-Fi sigue funcionando igual mientras usas el Bluetooth.
+
