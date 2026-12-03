@@ -67,6 +67,8 @@ def estado(ctx):
     datos["wifi_casa_clave"] = (ctx.ajustes or {}).get("wifi_casa_clave", "")
     if not datos.get("nombre"):
         datos["nombre"] = datos.get("bluetooth_nombre") or "DisparaTimer"
+    datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
+    datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     return datos
 
 
@@ -103,6 +105,8 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         return _json(200, {"redes": _redes(ctx)})
     if metodo == "GET" and ruta == "/api/actualizacion":
         return _json(200, _mirar_actualizacion(ctx))
+    if metodo == "GET" and ruta == "/api/diagnostico":
+        return _json(200, _diagnostico(ctx))
     if metodo == "POST" and ruta == "/api/actualizacion/instalar":
         return _instalar_publicacion(ctx, cuerpo)
     if metodo == "POST" and ruta == "/api/fabrica":
@@ -134,8 +138,29 @@ def _redes(ctx):
     return list(redes)
 
 
+def _consulta_actualizacion(ctx, base):
+    """Guarda el último resultado, también cuando falla, para diagnosticar."""
+    ctx.ultima_consulta = dict(base)
+    return base
+
+
+def _diagnostico(ctx):
+    datos = dict(getattr(ctx, "ultima_consulta", None) or {})
+    datos["version"] = ctx.version
+    datos["chip"] = getattr(ctx, "chip", "")
+    datos["wifi_casa_conectada"] = bool(estado(ctx).get("wifi_casa_conectada"))
+    datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
+    if "archivos" in datos:
+        datos["archivos"] = [
+            item.get("nombre") if isinstance(item, dict) else item
+            for item in (datos.get("archivos") or [])
+        ]
+    return datos
+
+
 def _mirar_actualizacion(ctx):
     local = ctx.version
+    incluir = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     base = {
         "internet": False,
         "version_local": local,
@@ -144,25 +169,32 @@ def _mirar_actualizacion(ctx):
         "archivos": [],
         "error": "sin_internet",
         "codigo": 0,
+        "notas_es": "",
+        "notas_en": "",
+        "prueba": False,
+        "versiones_prueba": incluir,
     }
     tiene = getattr(ctx, "tiene_internet", None)
     if not tiene or not tiene():
-        return base
+        return _consulta_actualizacion(ctx, base)
     base["internet"] = True
+    url = dt_actualizacion.URL_LISTA if incluir else dt_actualizacion.URL_ULTIMA
     consultar = getattr(ctx, "consultar_url", None)
     leer = getattr(ctx, "leer_url", None)
     resultado = None
     try:
         if consultar:
-            resultado = consultar(dt_actualizacion.URL_ULTIMA)
+            resultado = consultar(url)
         elif leer:
-            cuerpo = leer(dt_actualizacion.URL_ULTIMA)
+            cuerpo = leer(url)
             if cuerpo:
                 resultado = {"error": "", "codigo": 200, "cuerpo": cuerpo}
             else:
                 resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
         else:
             resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
+    except MemoryError:
+        resultado = {"error": "memoria", "codigo": 0, "cuerpo": b""}
     except Exception:
         resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
@@ -173,18 +205,25 @@ def _mirar_actualizacion(ctx):
             base["error"] = "no_publicacion"
         else:
             base["error"] = (resultado or {}).get("error") or "red"
-        return base
+        return _consulta_actualizacion(ctx, base)
     try:
-        resumen = dt_actualizacion.resumir_publicacion(local, resultado["cuerpo"])
+        resumen = dt_actualizacion.resumir_publicacion(
+            local, resultado["cuerpo"], incluir
+        )
+    except MemoryError:
+        base["error"] = "memoria"
+        base["codigo"] = resultado.get("codigo") or 200
+        return _consulta_actualizacion(ctx, base)
     except (ValueError, TypeError):
         base["error"] = "json"
         base["codigo"] = resultado.get("codigo") or 200
-        return base
+        return _consulta_actualizacion(ctx, base)
     resumen["internet"] = True
     resumen["error"] = ""
     resumen["codigo"] = resultado.get("codigo") or 200
+    resumen["versiones_prueba"] = incluir
     ctx.ultima_publicacion = resumen
-    return resumen
+    return _consulta_actualizacion(ctx, resumen)
 
 
 def _instalar_publicacion(ctx, cuerpo):

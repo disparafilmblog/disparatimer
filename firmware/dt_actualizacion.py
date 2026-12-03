@@ -136,9 +136,14 @@ def version_a_numeros(texto):
         limpio = limpio[1:]
     numeros = []
     for parte in limpio.split("."):
-        if not parte.isdigit():
+        cifras = ""
+        for caracter in parte:
+            if caracter < "0" or caracter > "9":
+                break
+            cifras += caracter
+        if not cifras:
             return None
-        numeros.append(int(parte))
+        numeros.append(int(cifras))
     if not numeros:
         return None
     while len(numeros) < 3:
@@ -161,28 +166,105 @@ def parsear_sumas(texto):
     return mapa
 
 
-def resumir_publicacion(version_local, cuerpo_json):
-    """Qué dice la última publicación de GitHub respecto a esta placa."""
-    if isinstance(cuerpo_json, bytes):
-        cuerpo_json = cuerpo_json.decode("utf-8", "replace")
-    datos = json.loads(cuerpo_json)
-    etiqueta = str(datos.get("tag_name") or "").strip()
-    if etiqueta[:1] in ("v", "V"):
-        etiqueta = etiqueta[1:]
+def _titulo_seccion(linea):
+    texto = (linea or "").strip()
+    if not texto.startswith("##"):
+        return ""
+    return texto.lstrip("#").strip().lower()
+
+
+def partir_notas(cuerpo):
+    """Separa las notas ## Español / ## English. Si no hay apartados, el mismo texto vale para ambos."""
+    if isinstance(cuerpo, bytes):
+        cuerpo = cuerpo.decode("utf-8", "replace")
+    cuerpo = cuerpo or ""
+    actual = ""
+    bloques = {"es": [], "en": []}
+    aliases = {
+        "español": "es",
+        "espanol": "es",
+        "spanish": "es",
+        "english": "en",
+        "inglés": "en",
+        "ingles": "en",
+    }
+    hay_apartados = False
+    general = []
+    for linea in cuerpo.replace("\r\n", "\n").split("\n"):
+        clave = aliases.get(_titulo_seccion(linea))
+        if clave:
+            hay_apartados = True
+            actual = clave
+            continue
+        if hay_apartados:
+            if actual:
+                bloques[actual].append(linea)
+        else:
+            general.append(linea)
+
+    def _juntar(lineas):
+        return "\n".join(lineas).strip()
+
+    if hay_apartados:
+        return {"es": _juntar(bloques["es"]), "en": _juntar(bloques["en"])}
+    mismo = _juntar(general)
+    return {"es": mismo, "en": mismo}
+
+
+def _archivos_de(datos):
     archivos = []
     for asset in datos.get("assets") or []:
         nombre = asset.get("name") or ""
         url = asset.get("browser_download_url") or ""
         if nombre == "SHA256SUMS.txt" or (nombre.endswith(".py") and nombre != "boot.py"):
             archivos.append({"nombre": nombre, "url": url, "sha256": ""})
+    return archivos
+
+
+def elegir_publicacion(lista, incluir_pruebas):
+    """La publicación más nueva según la versión. Nunca una anterior."""
+    mejor = None
+    mejor_ver = None
+    for item in lista or []:
+        if not isinstance(item, dict) or item.get("draft"):
+            continue
+        if not incluir_pruebas and item.get("prerelease"):
+            continue
+        ver = version_a_numeros(item.get("tag_name") or "")
+        if not ver:
+            continue
+        if mejor_ver is None or ver > mejor_ver:
+            mejor = item
+            mejor_ver = ver
+    return mejor
+
+
+def resumir_publicacion(version_local, cuerpo_json, incluir_pruebas=False):
+    """Qué dice la publicación de GitHub respecto a esta placa."""
+    if isinstance(cuerpo_json, bytes):
+        cuerpo_json = cuerpo_json.decode("utf-8", "replace")
+    datos = json.loads(cuerpo_json)
+    if isinstance(datos, list):
+        datos = elegir_publicacion(datos, incluir_pruebas) or {}
+    elif not incluir_pruebas and datos.get("prerelease"):
+        datos = {}
+    etiqueta = str(datos.get("tag_name") or "").strip()
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    archivos = _archivos_de(datos)
     local = version_a_numeros(version_local)
     remota = version_a_numeros(etiqueta)
+    # Solo se ofrece una versión más nueva. Nunca se baja de una beta.
     hay_nueva = bool(local and remota and remota > local)
+    notas = partir_notas(datos.get("body") or "")
     return {
         "version_local": version_local,
         "version_remota": etiqueta,
         "hay_nueva": hay_nueva,
         "archivos": archivos,
+        "notas_es": notas["es"],
+        "notas_en": notas["en"],
+        "prueba": bool(datos.get("prerelease")),
     }
 
 
@@ -210,6 +292,7 @@ def partir_respuesta_http(datos):
 TIEMPO_HTTPS_S = 3
 TIEMPO_DNS_S = 2
 URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
+URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases"
 
 
 def es_ipv4(texto):
@@ -421,6 +504,8 @@ def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=N
         datos = _pedir_https(
             host, ruta, alimentar, _abrir, origen=origen, dns=dns, _udp=_udp
         )
+    except MemoryError:
+        return {"error": "memoria", "codigo": 0, "cuerpo": b""}
     except Exception:
         return {"error": "red", "codigo": 0, "cuerpo": b""}
     if not datos:
@@ -509,7 +594,12 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
             while len(datos) < 400000:
                 if alimentar:
                     alimentar()
-                parte = seguro.read(512)
+                try:
+                    parte = seguro.read(512)
+                except Exception:
+                    # Sin Content-Length, algunos SSL avisan al cerrar
+                    # en vez de devolver vacío. Conservamos lo leído.
+                    break
                 if not parte:
                     break
                 datos += parte

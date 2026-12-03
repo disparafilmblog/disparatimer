@@ -4,6 +4,7 @@
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
 
 import os
+import json
 import unittest
 
 import soporte
@@ -66,6 +67,7 @@ class Configuracion(unittest.TestCase):
         self.assertEqual(datos["clave_red"], "DISPARAFILM")
         self.assertEqual(datos["ajuste_ms"], 0)
         self.assertFalse(datos["wifi_casa_activo"])
+        self.assertFalse(datos["versiones_prueba"])
 
     def test_archivo_ausente_o_roto(self):
         disco = soporte.Memoria()
@@ -152,6 +154,16 @@ class Configuracion(unittest.TestCase):
         disco.escribir("config.json", b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}')
         self.assertEqual(dt_config.cargar(disco)["nombre"], "")
 
+    def test_versiones_de_prueba_no_reinician_la_red(self):
+        base = dt_config.fabrica()
+        self.assertFalse(base["versiones_prueba"])
+        ok, nuevo = dt_config.validar({"versiones_prueba": True}, base)
+        self.assertTrue(ok)
+        self.assertTrue(nuevo["versiones_prueba"])
+        self.assertFalse(dt_config.cambia_la_red(base, nuevo))
+        vista = dt_config.vista_publica(nuevo)
+        self.assertTrue(vista["versiones_prueba"])
+
     def test_la_vista_no_lleva_claves(self):
         vista = dt_config.vista_publica(dt_config.fabrica())
         self.assertNotIn("clave_red", vista)
@@ -159,6 +171,47 @@ class Configuracion(unittest.TestCase):
 
 
 class Actualizacion(unittest.TestCase):
+    def test_notas_y_versiones_de_prueba(self):
+        cuerpo = (
+            "## Español\n"
+            "- Una mejora\n"
+            "\n"
+            "## English\n"
+            "- One improvement\n"
+        )
+        notas = dt_actualizacion.partir_notas(cuerpo)
+        self.assertEqual(notas["es"], "- Una mejora")
+        self.assertEqual(notas["en"], "- One improvement")
+        mismo = dt_actualizacion.partir_notas("texto suelto")
+        self.assertEqual(mismo["es"], "texto suelto")
+        self.assertEqual(mismo["en"], "texto suelto")
+        lista = [
+            {"tag_name": "v1.0.2", "prerelease": False, "draft": False, "body": "", "assets": []},
+            {
+                "tag_name": "v1.1.0",
+                "prerelease": True,
+                "draft": False,
+                "body": cuerpo,
+                "assets": [{"name": "main.py", "browser_download_url": "https://x/main.py"}],
+            },
+        ]
+        con_prueba = dt_actualizacion.resumir_publicacion("1.0.2", json.dumps(lista), True)
+        self.assertTrue(con_prueba["hay_nueva"])
+        self.assertEqual(con_prueba["version_remota"], "1.1.0")
+        self.assertTrue(con_prueba["prueba"])
+        self.assertEqual(con_prueba["notas_es"], "- Una mejora")
+        self.assertEqual(con_prueba["notas_en"], "- One improvement")
+        sin_prueba = dt_actualizacion.resumir_publicacion("1.0.2", json.dumps(lista), False)
+        self.assertFalse(sin_prueba["hay_nueva"])
+        self.assertEqual(sin_prueba["version_remota"], "1.0.2")
+        self.assertFalse(sin_prueba["prueba"])
+        no_baja = dt_actualizacion.resumir_publicacion("1.1.0", json.dumps({
+            "tag_name": "v1.0.2",
+            "prerelease": False,
+            "assets": [],
+        }))
+        self.assertFalse(no_baja["hay_nueva"])
+
     def test_hash_tamano_y_nombre(self):
         disco = soporte.Memoria({"main.py": b"print(1)\n"})
         ok, motivo = dt_actualizacion.guardar_temporal(disco, "../main.py", b"print(2)\n")

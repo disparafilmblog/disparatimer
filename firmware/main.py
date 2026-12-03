@@ -205,6 +205,7 @@ def _programa():
     ctx.protocolo = dt_version.PROTOCOLO
     ctx.chip = dt_version.chip_de_esta_placa()
     ctx.aviso_red = red["aviso"]
+    ctx.motivo_red = red.get("motivo") or ""
     ctx.ap = red["ap"]
     ctx.sta = red["sta"]
     ctx.ble = radio_ble

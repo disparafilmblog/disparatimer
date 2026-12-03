@@ -25,8 +25,12 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, a la derecha, un botón con «Versión 1.0.2». Ese botón lleva a «Buscar actualizaciones». El nombre del aparato (DisparaTimer- y cuatro cifras, o el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
-4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
+3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.2». Ese botón lleva a «Buscar actualizaciones». El nombre del aparato (DisparaTimer- y cuatro cifras, o el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
+4. La primera vez, la página sale en el idioma del navegador (español si empieza por `es`, si no inglés). El interruptor ES/EN lo cambia y se recuerda. Todos los textos de la página tienen que cambiar, también avisos y errores.
+5. En el pie, centrado, se lee «Soporte · DisparaTimer · disparafilm.com · Instagram». Soporte abre https://soportetimer.disparafilm.com y DisparaTimer abre https://disparatimer.disparafilm.com, en una pestaña nueva.
+6. Junto a Bluetooth, la red de casa y la ampliadora hay un punto de color: verde si está conectado o encendida, naranja si está conectando, rojo si falló o no hay Bluetooth, y gris si la ampliadora está apagada o no hay red de casa.
+7. En «Red Wi-Fi», la flecha de la lista no se pega al borde derecho: queda con el mismo margen que el texto a la izquierda.
+8. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
 ## 4. Probar los relés
 
@@ -35,7 +39,7 @@ desenchufa el temporizador.
 3. Pulsa otra vez «Test».
 4. La ampliadora se apaga y la luz de seguridad vuelve. El texto dice «Ampliadora apagada».
 5. Pulsa «5 segundos».
-6. La ampliadora enciende y, a los cinco segundos, se apaga sola. La luz de seguridad hace lo contrario.
+6. El botón se queda pulsado y el texto pasa a una cuenta atrás (5, 4, 3…). La ampliadora enciende. Al terminar, el botón vuelve a decir «5 segundos» y la ampliadora se apaga sola. La luz de seguridad hace lo contrario. El punto de la ampliadora se pone verde mientras está encendida y gris al apagarse.
 
 ## 5. La app que ya tienes
 
@@ -65,8 +69,10 @@ Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que e
 ## 8. Actualizaciones y fábrica
 
 1. En «Buscar actualizaciones» se lee la versión instalada. Habla del programa del temporizador, no de MicroPython.
-2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.2)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z» y el botón Actualizar.
-3. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
+2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.2)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar.
+3. Si la búsqueda falla (no hay respuesta, memoria, o no se entiende), la página no dice que ya tienes la última versión. Sale «No he podido comprobar si hay actualizaciones», el motivo y el botón «Reintentar».
+4. El interruptor «Recibir versiones de prueba» viene apagado. Si lo enciendes, busca también las versiones de prueba y vuelve a mirar enseguida. Nunca ofrece una versión más antigua que la instalada.
+5. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
 
 ## 9. Si olvidas la clave (cable en GP22)
 

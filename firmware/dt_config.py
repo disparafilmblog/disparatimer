@@ -31,6 +31,7 @@ def fabrica():
         "wifi_casa_clave": "",
         "ajuste_ms": 0,
         "nombre": "",
+        "versiones_prueba": False,
     }
 
 
@@ -156,6 +157,10 @@ def validar(datos, anterior):
             return False, "wifi_casa"
         if casa_clave and _clave(casa_clave, True) is None:
             return False, "wifi_casa"
+    if "versiones_prueba" in datos:
+        prueba = bool(datos.get("versiones_prueba"))
+    else:
+        prueba = bool(anterior.get("versiones_prueba", False))
     return True, {
         "nombre_red": nombre,
         "clave_red": clave,
@@ -164,6 +169,7 @@ def validar(datos, anterior):
         "wifi_casa_clave": casa_clave,
         "ajuste_ms": ajuste,
         "nombre": aparato,
+        "versiones_prueba": prueba,
     }
 
 
@@ -206,4 +212,5 @@ def vista_publica(ajustes):
         "wifi_casa_nombre": ajustes.get("wifi_casa_nombre", ""),
         "ajuste_ms": int(ajustes.get("ajuste_ms", 0)),
         "nombre": filtrar_nombre(ajustes.get("nombre") or ""),
+        "versiones_prueba": bool(ajustes.get("versiones_prueba", False)),
     }

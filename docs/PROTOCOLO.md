@@ -249,15 +249,24 @@ responde 409 y `error: ocupado`.
 
 Si el móvil está en la red `DISPARATIMER` y la placa no tiene el
 Wi-Fi de casa, ni el móvil ni la placa llegan a GitHub. La página lo
-dice en unos segundos: «Para buscar actualizaciones, conecta el
-temporizador al Wi-Fi de casa.» No se queda en «Mirando…».
+dice en unos segundos: «Conecta DisparaTimer a tu red Wi-Fi para
+buscar actualizaciones.» No se queda en «Mirando…».
 
 Si la placa sí está en el Wi-Fi de casa y no hay una versión más
-nueva (o todavía no hay una publicación, o el repositorio no es
-público), la página dice «Tienes la última versión (1.0.2)», con el
-número instalado. Cuando el repositorio sea público y exista una
-publicación más nueva, dice «Hay una versión nueva: X.Y.Z» y aparece
-el botón Instalar.
+nueva, la página dice «Tienes la última versión (1.0.2)», con el
+número instalado. Si hay una más nueva, dice «Hay una versión nueva:
+X.Y.Z», enseña las notas de esa publicación en el idioma de la página
+(`## Español` / `## English` en el texto de la publicación) y aparece
+el botón Actualizar. Con «Recibir versiones de prueba» también mira
+`/releases` y puede ofrecer una versión de prueba más nueva; nunca
+una más antigua.
+
+Si la comprobación falla, la página no dice que ya tienes la última
+versión. Sale «No he podido comprobar si hay actualizaciones», el
+motivo y «Reintentar». `GET /api/actualizacion` y `GET
+/api/diagnostico` devuelven el último error (`red`, `dns`, `json`,
+`memoria`, `no_publicacion`, `http`, `sin_internet`), más `codigo`,
+`notas_es`, `notas_en` y `prueba`.
 
 El instalador del Mac copia los archivos por el cable USB. No usa
 esta página.

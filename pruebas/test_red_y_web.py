@@ -194,6 +194,16 @@ class Web(unittest.TestCase):
         self.assertFalse(datos["bluetooth"])
         self.assertEqual(datos["bluetooth_nombre"], "")
         self.assertFalse(datos["bluetooth_conectado"])
+        self.assertEqual(datos.get("motivo_red", ""), "")
+        self.assertFalse(datos["versiones_prueba"])
+
+    def test_estado_trae_motivo_y_versiones_de_prueba(self):
+        self.ctx.motivo_red = "clave"
+        self.ctx.ajustes["versiones_prueba"] = True
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/estado", {}, b"")
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["motivo_red"], "clave")
+        self.assertTrue(datos["versiones_prueba"])
 
     def test_guardar_ajuste_no_reinicia_y_la_red_si(self):
         codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
@@ -321,8 +331,27 @@ class Web(unittest.TestCase):
         self.assertNotIn(b'id="fabrica"', pagina)
         self.assertNotIn("Encender ampliadora".encode("utf-8"), pagina)
         self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
+        self.assertIn("You have the latest version (".encode("utf-8"), pagina)
         self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
         self.assertIn("Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.".encode("utf-8"), pagina)
+        self.assertIn("No he podido comprobar si hay actualizaciones.".encode("utf-8"), pagina)
+        self.assertIn("I could not check for updates.".encode("utf-8"), pagina)
+        self.assertIn("Recibir versiones de prueba".encode("utf-8"), pagina)
+        self.assertIn("Receive test versions".encode("utf-8"), pagina)
+        self.assertIn("página de soporte".encode("utf-8"), pagina)
+        self.assertIn(b"https://soportetimer.disparafilm.com", pagina)
+        self.assertIn(b"https://disparatimer.disparafilm.com", pagina)
+        self.assertIn(">Soporte<".encode("utf-8"), pagina)
+        self.assertIn(b"appearance: none", pagina)
+        self.assertIn(b"-webkit-appearance: none", pagina)
+        self.assertIn(b"background-position: right 0.8rem center", pagina)
+        self.assertIn(b"padding-right: 2.4rem", pagina)
+        self.assertIn(b"dt_idioma", pagina)
+        self.assertIn(b'id="idioma_es"', pagina)
+        self.assertIn(b'id="idioma_en"', pagina)
+        self.assertIn(b'id="versiones_prueba"', pagina)
+        self.assertIn(b'id="reintentar"', pagina)
+        self.assertIn(b"class=\"punto", pagina)
         self.assertIn(b"leerEstado(true)", pagina)
         self.assertIn(b'type="text"', pagina)
         self.assertNotIn(b'type="password"', pagina)
@@ -535,6 +564,76 @@ class PaginaNueva(unittest.TestCase):
         cuerpo = json.loads(datos.decode())
         self.assertTrue(cuerpo["internet"])
         self.assertEqual(cuerpo["error"], "dns")
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        visto = json.loads(diagnostico.decode())
+        self.assertEqual(visto["error"], "dns")
+        self.assertTrue(visto["internet"])
+
+    def test_versiones_de_prueba_piden_la_lista_y_no_reinician(self):
+        vistas = []
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.ajustes["versiones_prueba"] = True
+
+        def consultar(url):
+            vistas.append(url)
+            return {
+                "error": "",
+                "codigo": 200,
+                "cuerpo": json.dumps([
+                    {
+                        "tag_name": "v1.0.2",
+                        "prerelease": False,
+                        "draft": False,
+                        "body": "",
+                        "assets": [],
+                    },
+                    {
+                        "tag_name": "v1.2.0",
+                        "prerelease": True,
+                        "draft": False,
+                        "body": "## Español\n- Beta\n\n## English\n- Beta",
+                        "assets": [{"name": "main.py", "browser_download_url": "https://x/main.py"}],
+                    },
+                ]).encode(),
+            }
+
+        self.ctx.consultar_url = consultar
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertEqual(vistas, [dt_actualizacion.URL_LISTA])
+        self.assertTrue(cuerpo["hay_nueva"])
+        self.assertEqual(cuerpo["version_remota"], "1.2.0")
+        self.assertTrue(cuerpo["prueba"])
+        self.assertEqual(cuerpo["notas_es"], "- Beta")
+        self.assertEqual(cuerpo["notas_en"], "- Beta")
+        codigo, _tipo, respuesta, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"versiones_prueba": True}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertTrue(json.loads(respuesta.decode())["ok"])
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        visto = json.loads(diagnostico.decode())
+        self.assertEqual(visto["version_remota"], "1.2.0")
+        self.assertEqual(visto["error"], "")
+
+    def test_la_consulta_fallida_queda_en_el_diagnostico(self):
+        self.ctx.tiene_internet = lambda: True
+
+        def reventar(_url):
+            raise MemoryError
+
+        self.ctx.consultar_url = reventar
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertEqual(cuerpo["error"], "memoria")
+        self.assertFalse(cuerpo["hay_nueva"])
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        self.assertEqual(json.loads(diagnostico.decode())["error"], "memoria")
 
 
 class DnsYSalida(unittest.TestCase):
