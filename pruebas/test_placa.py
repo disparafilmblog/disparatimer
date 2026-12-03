@@ -113,11 +113,12 @@ class Configuracion(unittest.TestCase):
         self.assertEqual(motivo, "clave_red")
         ok, motivo = dt_config.validar(dict(base, ajuste_ms=9000), base)
         self.assertEqual(motivo, "ajuste")
-        ok, motivo = dt_config.validar(
-            dict(base, wifi_casa_activo=True, wifi_casa_nombre="", wifi_casa_clave=""),
+        ok, nuevo = dt_config.validar(
+            dict(base, wifi_casa_nombre="", wifi_casa_clave=""),
             base,
         )
-        self.assertEqual(motivo, "wifi_casa")
+        self.assertTrue(ok, nuevo)
+        self.assertFalse(nuevo["wifi_casa_activo"])
         ok, nuevo = dt_config.validar(
             {
                 "nombre_red": "DISPARATIMER",
@@ -132,6 +133,24 @@ class Configuracion(unittest.TestCase):
         self.assertTrue(ok, nuevo)
         self.assertEqual(nuevo["wifi_casa_nombre"], "Casa")
         self.assertEqual(nuevo["wifi_casa_clave"], "a!b@c#12")
+
+    def test_nombre_del_aparato(self):
+        self.assertEqual(dt_config.filtrar_nombre("Mi cuarto!"), "Mi-cuarto")
+        self.assertEqual(dt_config.filtrar_nombre("DisparaTimer-1A2B"), "DisparaTimer-1A2B")
+        self.assertEqual(len(dt_config.filtrar_nombre("A" * 30)), 20)
+        base = dt_config.fabrica()
+        ok, nuevo = dt_config.validar({"nombre": "Cuarto 2"}, base)
+        self.assertTrue(ok)
+        self.assertEqual(nuevo["nombre"], "Cuarto-2")
+        self.assertEqual(nuevo["nombre_red"], "DISPARATIMER")
+        self.assertFalse(dt_config.cambia_la_red(base, nuevo))
+        ok, motivo = dt_config.validar({"nombre": "!!!"}, base)
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "nombre")
+        # Un config antiguo, sin el campo nombre, sigue cargando.
+        disco = soporte.Memoria()
+        disco.escribir("config.json", b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}')
+        self.assertEqual(dt_config.cargar(disco)["nombre"], "")
 
     def test_la_vista_no_lleva_claves(self):
         vista = dt_config.vista_publica(dt_config.fabrica())

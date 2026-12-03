@@ -25,19 +25,17 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee la marca «DISPARATIMER», el título «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.1». Más abajo pone «Bluetooth: activo» y el nombre del temporizador (DisparaTimer- y cuatro cifras). No hay sección Avanzado ni calibración.
+3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, a la derecha, un botón con «Versión 1.0.1». Ese botón lleva a «Buscar actualizaciones». El nombre del aparato (DisparaTimer- y cuatro cifras, o el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
 4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
 ## 4. Probar los relés
 
-1. En la página, pulsa «Encender ampliadora».
-2. La ampliadora enciende y la luz de seguridad se apaga.
-3. Pulsa «Apagar ampliadora».
-4. La ampliadora se apaga y la luz de seguridad vuelve.
-5. Pulsa «Probar 5 segundos».
+1. En la tarjeta «Test», pulsa «Test».
+2. La ampliadora enciende y la luz de seguridad se apaga. El texto dice «Ampliadora encendida».
+3. Pulsa otra vez «Test».
+4. La ampliadora se apaga y la luz de seguridad vuelve. El texto dice «Ampliadora apagada».
+5. Pulsa «5 segundos».
 6. La ampliadora enciende y, a los cinco segundos, se apaga sola. La luz de seguridad hace lo contrario.
-7. Pulsa otra vez «Probar 5 segundos» y, antes de que acabe, pulsa «Parar».
-8. La ampliadora se apaga en el momento. No se vuelve a encender sola.
 
 ## 5. La app que ya tienes
 
@@ -46,33 +44,29 @@ desenchufa el temporizador.
 3. La ampliadora y la luz de seguridad se turnan, igual que antes.
 4. Al terminar, déjalas como al principio: ampliadora apagada, luz de seguridad encendida. Si se quedó al revés, pulsa una vez más.
 
-## 6. Otro nombre de red
+## 6. Otro nombre del aparato
 
-Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que el cambio se guarda.
+Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que el cambio se guarda. La red Wi-Fi propia sigue llamándose `DISPARATIMER`.
 
-1. En la página, cambia el nombre. Por ejemplo `CUARTO-2`.
-2. Deja la clave en blanco si quieres conservar `DISPARAFILM`.
-3. Pulsa «Guardar ajustes».
-4. La página dice que se reinicia. El móvil pierde esa red.
-5. Busca la red nueva y entra.
-6. Abre otra vez `http://192.168.4.1`. El nombre nuevo tiene que salir en la página.
-7. Para volver atrás, escribe otra vez `DISPARATIMER` y guarda.
+1. En «Nombre de tu DisparaTimer», cambia el nombre. Por ejemplo `Cuarto-2`. Si escribes un espacio, se convierte en un guion. No admite tildes ni otros signos.
+2. Pulsa «Guardar». El temporizador no debería reiniciarse.
+3. El nombre nuevo tiene que quedar en el recuadro. En Bluetooth se anuncia con ese nombre.
+4. Para volver atrás, escribe el nombre de antes (o `DisparaTimer-` y las cuatro cifras) y guarda.
 
 ## 7. Wi-Fi de casa
 
-1. Pulsa «Actualizar». Tiene que salir una lista. Elige tu red de 2,4 GHz, o «Otra red (escribir a mano)».
-2. Marca «Usar también el Wi-Fi de casa», escribe la clave y guarda.
-3. Espera un minuto y vuelve a entrar en la red del temporizador.
-4. Si entró, la página muestra la dirección de casa y `http://disparatimer.local`. Ese nombre también vale en la red del temporizador (ahí apunta a `192.168.4.1`) y en la de casa (ahí apunta a la dirección de casa). Ábrelo desde un aparato que esté en esa misma red.
+1. En «Conecta DisparaTimer a tu red Wi-Fi», abre la lista de redes. Tiene que buscar sola y salir una lista. Elige tu red de 2,4 GHz, o «Otra red».
+2. La contraseña se ve escrita (no aparece oculta). Si ya había una guardada, sale rellena. Escríbela o déjala, y pulsa «Guardar».
+3. Espera un minuto y vuelve a entrar en la red del temporizador, o ábrelo desde el Wi-Fi de casa en `http://disparatimer.local`.
+4. Si entró, la página dice «Conectado a» y el nombre de tu red.
 5. Si no entró, el aviso dice el motivo: clave incorrecta, red no encontrada o se agotó el tiempo. No es la misma frase para los tres.
-6. Prueba un nombre que no exista, por ejemplo `RED-QUE-NO-ESTA`. Tiene que decir que no encuentra esa red.
-7. Quita la marca, guarda, y comprueba que el aviso ya no sale al volver a entrar.
+6. Para dejar de usar el Wi-Fi de casa, en la lista elige «Elige una red» (en blanco) y guarda.
 
-## 8. Programa y fábrica
+## 8. Actualizaciones y fábrica
 
-1. En «Programa» se lee «Programa de DisparaTimer — versión instalada …». Habla del programa del temporizador, no de MicroPython.
-2. La tarjeta no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.» Si está en el Wi-Fi de casa y no hay una versión más nueva (o todavía no hay una publicación), sale «Tienes la última versión (1.0.1).» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z» y el botón Instalar.
-3. Pulsa «Volver a los ajustes de fábrica» y confirma. La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
+1. En «Buscar actualizaciones» se lee la versión instalada. Habla del programa del temporizador, no de MicroPython.
+2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.1)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z» y el botón Actualizar.
+3. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
 
 ## 9. Si olvidas la clave (cable en GP22)
 

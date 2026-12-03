@@ -21,7 +21,6 @@ PAGINA = """<!DOCTYPE html>
   --rosa: #FBE4E0;
   --acento: #993333;
   --linea: #3a2a2a;
-  --blanco: #FFFFFF;
   --radio: 0.85rem;
   --ancho: 40rem;
 }
@@ -36,16 +35,30 @@ body {
 }
 main { max-width: var(--ancho); margin: 0 auto; padding: 1.5rem 1rem 2.25rem; }
 .cabecera { padding-bottom: 1rem; margin-bottom: 0.25rem; border-bottom: 0.125rem solid var(--acento); }
+.cabecera-fila { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.identidad { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.logo { flex: none; width: 2.6rem; height: 2.6rem; display: block; }
 .marca {
-  margin: 0 0 0.7rem;
-  font-size: 0.75rem;
+  margin: 0;
+  font-size: 0.7rem;
   font-weight: 650;
   letter-spacing: 0.22em;
   color: var(--texto);
 }
-h1 { font-size: 1.5rem; font-weight: 650; margin: 0 0 0.35rem; color: var(--texto); }
-#version, #nota_ble { margin: 0; color: var(--rosa); font-size: 0.95rem; }
-#nota_ble { margin-top: 0.25rem; }
+h1 { font-size: 1.35rem; font-weight: 650; margin: 0.15rem 0 0; color: var(--texto); }
+.pastilla {
+  display: inline-flex;
+  align-items: center;
+  border: 0.0625rem solid var(--acento);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  color: var(--rosa);
+  text-decoration: none;
+  font-size: 0.95rem;
+  min-height: 2.4rem;
+  white-space: nowrap;
+}
+.pastilla:hover { background: var(--acento); color: var(--texto); }
 h2 { font-size: 1.125rem; margin: 0 0 0.65rem; color: var(--texto); }
 p, li, label { color: var(--rosa); }
 .tarjeta {
@@ -56,7 +69,7 @@ p, li, label { color: var(--rosa); }
   margin-top: 1rem;
 }
 label { display: block; margin: 0.7rem 0 0.35rem; }
-input[type="text"], input[type="password"], select {
+input[type="text"], select {
   width: 100%;
   padding: 0.7rem 0.8rem;
   border-radius: var(--radio);
@@ -65,11 +78,11 @@ input[type="text"], input[type="password"], select {
   color: var(--texto);
   font: inherit;
 }
-input:focus, select:focus, button:focus {
+input:focus, select:focus, button:focus, .pastilla:focus {
   outline: 0.125rem solid var(--rosa);
   outline-offset: 0.1rem;
 }
-.fila { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.35rem; }
+.fila { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.7rem; }
 button, .boton {
   font: inherit;
   border: 0.0625rem solid var(--acento);
@@ -86,123 +99,153 @@ button.secundario {
   border-color: var(--rosa);
 }
 button.secundario:hover { background: var(--rosa); color: var(--fondo); }
-button.peligro {
-  background: transparent;
-  color: var(--rosa);
-  border-color: var(--acento);
-}
-button.peligro:hover { background: var(--acento); color: var(--texto); }
 .aviso, .ok { color: var(--rosa); }
 .pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); }
-a { color: var(--rosa); }
+.pie a { color: var(--rosa); }
 .oculto { display: none; }
 </style>
 </head>
 <body>
 <main>
   <header class="cabecera">
-    <p class="marca">DISPARATIMER</p>
-    <h1>Ajustes de DisparaTimer</h1>
-    <p id="version">Versión …</p>
-    <p id="nota_ble"></p>
+    <div class="cabecera-fila">
+      <div class="identidad">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="20" fill="#993333"/>
+          <circle cx="20" cy="20" r="13" fill="none" stroke="#F4F4EF" stroke-width="1.6"/>
+          <circle cx="20" cy="20" r="3.2" fill="#F4F4EF"/>
+          <rect x="19.1" y="8" width="1.8" height="9" rx="0.6" fill="#F4F4EF"/>
+        </svg>
+        <div>
+          <p class="marca">DISPARAFILM</p>
+          <h1>Ajustes de DisparaTimer</h1>
+        </div>
+      </div>
+      <a class="pastilla" href="#actualizaciones" id="pastilla_version">Versión …</a>
+    </div>
   </header>
 
   <section class="tarjeta">
-    <h2>Red del temporizador</h2>
-    <p>El móvil se conecta a esta red. Si tienes varios aparatos en el mismo cuarto, ponle a cada uno un nombre distinto. En el navegador abre http://192.168.4.1 o http://disparatimer.local.</p>
-    <label for="nombre">Nombre de la red</label>
-    <input id="nombre" type="text" maxlength="32" autocomplete="off">
-    <label for="clave">Clave nueva</label>
-    <input id="clave" type="password" maxlength="63" autocomplete="new-password" placeholder="En blanco = dejar la de ahora">
-    <p>La clave, si la cambias, tiene que tener entre 8 y 63 caracteres.</p>
+    <h2>Nombre de tu DisparaTimer</h2>
+    <p>El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.</p>
+    <input id="nombre" type="text" maxlength="20" autocomplete="off" spellcheck="false">
+    <div class="fila">
+      <button id="guardar_nombre" type="button">Guardar</button>
+    </div>
+    <p id="nota_nombre"></p>
   </section>
 
   <section class="tarjeta">
-    <h2>Wi-Fi de casa (opcional)</h2>
-    <p>Si no entra en el Wi-Fi de casa, el temporizador vuelve solo a su red. Hace falta para mirar si hay un programa nuevo.</p>
-    <label><input id="casa_activa" type="checkbox"> Usar también el Wi-Fi de casa</label>
-    <label for="elegir_red">Red de casa</label>
+    <h2>Bluetooth</h2>
+    <p>Puedes conectar tu dispositivo por Bluetooth para controlarlo. Si tienes problemas, la conexión más estable es por la Wi-Fi propia.</p>
+    <p id="estado_ble"></p>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Conecta DisparaTimer a tu red Wi-Fi</h2>
+    <p>Opcional, pero necesario para actualizar tu DisparaTimer.</p>
+    <label for="elegir_red">Red Wi-Fi</label>
     <select id="elegir_red">
       <option value="">Elige una red</option>
-      <option value="__otra__">Otra red (escribir a mano)</option>
+      <option value="__otra__">Otra red</option>
     </select>
-    <div class="fila">
-      <button id="buscar_redes" type="button" class="secundario">Actualizar</button>
-    </div>
-    <p id="nota_redes"></p>
-    <p id="ip_casa"></p>
-    <label for="casa_nombre" id="etiqueta_casa" class="oculto">Otra red (escribir a mano)</label>
+    <label for="casa_nombre" id="etiqueta_casa" class="oculto">Nombre de la red</label>
     <input id="casa_nombre" class="oculto" type="text" maxlength="32" autocomplete="off">
-    <label for="casa_clave">Clave del Wi-Fi de casa</label>
-    <input id="casa_clave" type="password" maxlength="63" autocomplete="new-password" placeholder="En blanco = no cambiar">
+    <label for="casa_clave">Contraseña</label>
+    <input id="casa_clave" type="text" maxlength="63" autocomplete="off" spellcheck="false">
     <div class="fila">
-      <button id="guardar" type="button">Guardar ajustes</button>
+      <button id="guardar_casa" type="button">Guardar</button>
     </div>
-    <p id="nota_guardar"></p>
+    <p id="nota_casa"></p>
   </section>
 
   <section class="tarjeta">
-    <h2>Probar los relés</h2>
-    <p>La ampliadora y la luz de seguridad se turnan: cuando una enciende, la otra se apaga.</p>
+    <h2>Wi-Fi propio</h2>
+    <p>Cambia la contraseña para acceder al Wi-Fi generado por tu DisparaTimer.</p>
+    <label for="clave">Contraseña</label>
+    <input id="clave" type="text" maxlength="63" autocomplete="off" spellcheck="false">
     <div class="fila">
-      <button type="button" data-rele="ampliadora_on">Encender ampliadora</button>
-      <button type="button" class="secundario" data-rele="ampliadora_off">Apagar ampliadora</button>
-      <button type="button" class="secundario" data-rele="intercambiar">Intercambiar</button>
-      <button type="button" id="probar">Probar 5 segundos</button>
-      <button type="button" class="peligro" id="parar">Parar</button>
+      <button id="guardar_propia" type="button">Guardar</button>
+    </div>
+    <p id="nota_propia"></p>
+  </section>
+
+  <section class="tarjeta" id="actualizaciones">
+    <h2>Buscar actualizaciones</h2>
+    <p id="nota_version"></p>
+    <div class="fila">
+      <button id="instalar" type="button" class="oculto">Actualizar</button>
+    </div>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Test</h2>
+    <p>Prueba tu DisparaTimer desde aquí.</p>
+    <div class="fila">
+      <button type="button" id="test_rele">Test</button>
+      <button type="button" class="secundario" id="probar">5 segundos</button>
     </div>
     <p id="nota_reles"></p>
   </section>
 
-  <section class="tarjeta">
-    <h2>Programa</h2>
-    <p id="programa_instalado">Programa de DisparaTimer — versión instalada …</p>
-    <p id="nota_version"></p>
-    <div class="fila">
-      <button id="instalar" type="button" class="oculto">Instalar</button>
-    </div>
-  </section>
-
-  <div class="fila">
-    <button id="fabrica" type="button" class="peligro">Volver a los ajustes de fábrica</button>
-  </div>
-
-  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0). <a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> - <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a>.</p>
+  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0).<br><a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> · <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a></p>
 </main>
 <script>
 function texto(id, valor, clase) {
   var n = document.getElementById(id);
+  if (!n) return;
   n.textContent = valor || "";
   n.className = clase || "";
+}
+function filtrarNombre(valor) {
+  var salida = "";
+  var i, c;
+  valor = valor || "";
+  for (i = 0; i < valor.length; i++) {
+    c = valor.charAt(i);
+    if (c === " " || c === "_") c = "-";
+    if ((c >= "A" && c <= "Z") || (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c === "-") {
+      salida += c;
+    }
+    if (salida.length >= 20) break;
+  }
+  return salida;
+}
+function fraseAmpliadora(d) {
+  if (d && (d.estado === "manual" || (d.estado && d.estado.indexOf("exponiendo") === 0))) {
+    return "Ampliadora encendida";
+  }
+  return "Ampliadora apagada";
 }
 var plan = null;
 var miradaAcabada = false;
 var mirandoPrograma = false;
 var relojMirada = 0;
+var ampliadoraOn = false;
+var buscandoRedes = false;
 function leerEstado(tambienPrograma) {
   fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
-    document.getElementById("version").textContent = "Versión " + d.version;
-    document.getElementById("programa_instalado").textContent = "Programa de DisparaTimer — versión instalada " + d.version;
-    document.getElementById("nombre").value = d.nombre_red || "";
-    document.getElementById("casa_activa").checked = !!d.wifi_casa_activo;
+    var ver = "Versión " + (d.version || "");
+    document.getElementById("pastilla_version").textContent = ver;
+    document.getElementById("nombre").value = filtrarNombre(d.nombre || d.bluetooth_nombre || "");
+    document.getElementById("clave").value = d.clave_red || "";
+    document.getElementById("casa_clave").value = d.wifi_casa_clave || "";
     llenarRedes([], d.wifi_casa_nombre || "");
-    if (d.ip_casa) {
-      texto("ip_casa", "Dirección en casa: " + d.ip_casa + ". También http://disparatimer.local", "ok");
+    if (d.wifi_casa_conectada && d.wifi_casa_nombre) {
+      texto("nota_casa", "Conectado a " + d.wifi_casa_nombre, "ok");
+    } else if (d.aviso_red) {
+      texto("nota_casa", d.aviso_red, "aviso");
     } else {
-      texto("ip_casa", "", "");
+      texto("nota_casa", "", "");
     }
-    if (d.aviso_red) texto("nota_redes", d.aviso_red, "aviso");
-    if (d.estado) texto("nota_reles", "Estado: " + d.estado, "ok");
-    if (d.bluetooth) {
-      var ble = "Bluetooth: activo · " + (d.bluetooth_nombre || "DisparaTimer");
-      if (d.bluetooth_conectado) ble += " · conectado";
-      texto("nota_ble", ble, "ok");
-    } else {
-      texto("nota_ble", "Bluetooth: no disponible", "aviso");
-    }
+    if (d.bluetooth_conectado) texto("estado_ble", "Conectado", "ok");
+    else if (d.bluetooth) texto("estado_ble", "Activo", "ok");
+    else texto("estado_ble", "No disponible", "aviso");
+    texto("nota_reles", fraseAmpliadora(d), "ok");
+    ampliadoraOn = fraseAmpliadora(d) === "Ampliadora encendida";
     if (tambienPrograma) mirarPrograma(!d.wifi_casa_conectada, d.version);
   }).catch(function () {
-    document.getElementById("version").textContent = "Versión";
+    document.getElementById("pastilla_version").textContent = "Versión";
   });
 }
 function terminarMirada(mensaje, clase, hayBoton) {
@@ -215,7 +258,7 @@ function terminarMirada(mensaje, clase, hayBoton) {
 }
 function ultimaVersion(d, local) {
   var ver = (d && d.version_local) || local || "";
-  return "Tienes la última versión (" + ver + ").";
+  return "Tienes la última versión (" + ver + ")";
 }
 function mirarPrograma(sinInternet, local) {
   if (mirandoPrograma || miradaAcabada) return;
@@ -223,10 +266,10 @@ function mirarPrograma(sinInternet, local) {
   miradaAcabada = false;
   mirandoPrograma = true;
   relojMirada = setTimeout(function () {
-    terminarMirada(sinInternet ? "Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa." : ultimaVersion(null, local), "ok", false);
+    terminarMirada(sinInternet ? "Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones." : ultimaVersion(null, local), "ok", false);
   }, 15000);
   if (sinInternet) {
-    terminarMirada("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.", "aviso", false);
+    terminarMirada("Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.", "aviso", false);
     return;
   }
   fetch("/api/actualizacion").then(function (r) { return r.json(); }).then(function (d) {
@@ -238,7 +281,7 @@ function mirarPrograma(sinInternet, local) {
     }
     plan = null;
     if (!d || !d.internet || d.error === "sin_internet") {
-      terminarMirada("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.", "aviso", false);
+      terminarMirada("Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.", "aviso", false);
       return;
     }
     terminarMirada(ultimaVersion(d, local), "ok", false);
@@ -246,56 +289,71 @@ function mirarPrograma(sinInternet, local) {
     terminarMirada(ultimaVersion(null, local), "ok", false);
   });
 }
-document.getElementById("guardar").onclick = function () {
-  var cuerpo = {
-    nombre_red: document.getElementById("nombre").value,
-    clave_red: document.getElementById("clave").value,
-    wifi_casa_activo: document.getElementById("casa_activa").checked,
-    wifi_casa_nombre: nombreDeCasa(),
-    wifi_casa_clave: document.getElementById("casa_clave").value
-  };
+function guardar(cuerpo, notaId) {
   fetch("/api/ajustes", {method: "POST", body: JSON.stringify(cuerpo)}).then(function (r) {
     return r.json();
   }).then(function (d) {
     if (!d.ok) {
-      texto("nota_guardar", "No se guardó: " + d.error, "aviso");
+      texto(notaId, "No se guardó: " + d.error, "aviso");
       return;
     }
     if (d.reinicio) {
-      texto("nota_guardar", "Guardado. El temporizador se reinicia. Vuelve a conectarte a su red.", "ok");
+      texto(notaId, "Guardado. El temporizador se reinicia. Vuelve a conectarte a su red.", "ok");
     } else {
-      texto("nota_guardar", "Guardado.", "ok");
+      texto(notaId, "Guardado.", "ok");
       leerEstado(false);
     }
+  }).catch(function () {
+    texto(notaId, "No pude guardar. Prueba a recargar la página.", "aviso");
   });
+}
+document.getElementById("nombre").addEventListener("input", function () {
+  var limpio = filtrarNombre(this.value);
+  if (this.value !== limpio) this.value = limpio;
+});
+document.getElementById("guardar_nombre").onclick = function () {
+  var nombre = filtrarNombre(document.getElementById("nombre").value);
+  document.getElementById("nombre").value = nombre;
+  if (!nombre) {
+    texto("nota_nombre", "El nombre solo puede tener letras, números y guiones.", "aviso");
+    return;
+  }
+  guardar({nombre: nombre}, "nota_nombre");
 };
-function rele(accion) {
-  texto("nota_reles", "Mandando…", "");
+document.getElementById("guardar_casa").onclick = function () {
+  guardar({
+    wifi_casa_nombre: nombreDeCasa(),
+    wifi_casa_clave: document.getElementById("casa_clave").value
+  }, "nota_casa");
+};
+document.getElementById("guardar_propia").onclick = function () {
+  guardar({clave_red: document.getElementById("clave").value}, "nota_propia");
+};
+document.getElementById("test_rele").onclick = function () {
+  var accion = ampliadoraOn ? "ampliadora_off" : "ampliadora_on";
+  if (ampliadoraOn) {
+    fetch("/api/parar", {method: "POST", body: "{}"}).catch(function () {});
+  }
   fetch("/api/reles", {method: "POST", body: JSON.stringify({accion: accion})}).then(function (r) {
     return r.json();
   }).then(function (d) {
-    texto("nota_reles", d.ok ? ("Estado: " + d.estado) : d.error, d.ok ? "ok" : "aviso");
-  }).catch(function () {
-    texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
-  });
-}
-var botones = document.querySelectorAll("[data-rele]");
-for (var i = 0; i < botones.length; i++) {
-  botones[i].onclick = function () { rele(this.getAttribute("data-rele")); };
-}
-document.getElementById("probar").onclick = function () {
-  texto("nota_reles", "Mandando…", "");
-  fetch("/api/exponer", {method: "POST", body: JSON.stringify({segundos: 5})}).then(function (r) {
-    return r.json();
-  }).then(function (d) {
-    texto("nota_reles", d.ok ? "Exponiendo 5 segundos." : d.error, d.ok ? "ok" : "aviso");
+    if (d.ok) {
+      texto("nota_reles", fraseAmpliadora(d), "ok");
+      ampliadoraOn = fraseAmpliadora(d) === "Ampliadora encendida";
+    } else texto("nota_reles", d.error, "aviso");
   }).catch(function () {
     texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
   });
 };
-document.getElementById("parar").onclick = function () {
-  fetch("/api/parar", {method: "POST", body: "{}"}).then(function () {
-    texto("nota_reles", "Parado. Ampliadora apagada.", "ok");
+document.getElementById("probar").onclick = function () {
+  fetch("/api/exponer", {method: "POST", body: JSON.stringify({segundos: 5})}).then(function (r) {
+    return r.json();
+  }).then(function (d) {
+    if (d.ok) {
+      texto("nota_reles", "Ampliadora encendida", "ok");
+      ampliadoraOn = true;
+      setTimeout(function () { leerEstado(false); }, 5200);
+    } else texto("nota_reles", d.error, "aviso");
   }).catch(function () {
     texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
   });
@@ -311,8 +369,7 @@ function mostrarManual(ver) {
 }
 function ponerRedElegida(nombre) {
   var lista = document.getElementById("elegir_red");
-  var i;
-  var existe = false;
+  var i, existe = false;
   for (i = 0; i < lista.options.length; i++) {
     if (lista.options[i].value === nombre) existe = true;
   }
@@ -327,6 +384,7 @@ function ponerRedElegida(nombre) {
 }
 function llenarRedes(redes, elegida) {
   var lista = document.getElementById("elegir_red");
+  var actual = nombreDeCasa() || elegida || "";
   lista.innerHTML = "";
   var vacia = document.createElement("option");
   vacia.value = "";
@@ -341,28 +399,25 @@ function llenarRedes(redes, elegida) {
   }
   var otra = document.createElement("option");
   otra.value = "__otra__";
-  otra.textContent = "Otra red (escribir a mano)";
+  otra.textContent = "Otra red";
   lista.appendChild(otra);
-  if (elegida) ponerRedElegida(elegida);
+  if (actual) ponerRedElegida(actual);
 }
+function buscarRedes() {
+  if (buscandoRedes) return;
+  buscandoRedes = true;
+  var previa = nombreDeCasa();
+  fetch("/api/redes").then(function (r) { return r.json(); }).then(function (d) {
+    llenarRedes(d.redes || [], previa);
+    buscandoRedes = false;
+  }).catch(function () {
+    buscandoRedes = false;
+  });
+}
+document.getElementById("elegir_red").addEventListener("focus", buscarRedes);
+document.getElementById("elegir_red").addEventListener("mousedown", buscarRedes);
 document.getElementById("elegir_red").onchange = function () {
   mostrarManual(this.value === "__otra__");
-  if (this.value && this.value !== "__otra__") document.getElementById("casa_activa").checked = true;
-};
-document.getElementById("buscar_redes").onclick = function () {
-  texto("nota_redes", "Buscando redes…", "");
-  fetch("/api/redes").then(function (r) { return r.json(); }).then(function (d) {
-    llenarRedes(d.redes || [], nombreDeCasa());
-    texto("nota_redes", (d.redes || []).length ? "Elige una red." : "No veo redes. Elige «Otra red».", (d.redes || []).length ? "ok" : "aviso");
-  }).catch(function () {
-    texto("nota_redes", "No pude buscar redes.", "aviso");
-  });
-};
-document.getElementById("fabrica").onclick = function () {
-  if (!window.confirm("Se borran el nombre de la red, la clave, el Wi-Fi de casa y la calibración. El programa se queda.")) return;
-  fetch("/api/fabrica", {method: "POST", body: "{}"}).then(function (r) { return r.json(); }).then(function (d) {
-    texto("nota_guardar", d.ok ? "Listo. La placa se reinicia con los ajustes de fábrica." : "No se pudo.", d.ok ? "ok" : "aviso");
-  });
 };
 document.getElementById("instalar").onclick = function () {
   if (!plan || !plan.archivos) return;

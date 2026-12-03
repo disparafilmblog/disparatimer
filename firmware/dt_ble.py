@@ -143,6 +143,10 @@ class RadioInactiva(object):
     def atender(self, ctx):
         return
 
+    def fijar_nombre(self, nombre):
+        if nombre:
+            self.nombre = nombre
+
 
 class RadioBle(object):
     def __init__(self, ble):
@@ -168,7 +172,18 @@ class RadioBle(object):
     def conectado(self):
         return self._conn is not None
 
-    def arrancar(self):
+    def fijar_nombre(self, nombre):
+        """Cambia el nombre anunciado. Si hay un teléfono unido, se aplica al salir."""
+        if not nombre:
+            return
+        self.nombre = nombre
+        if not self.activo:
+            return
+        self._adv = payload_anuncio(nombre)
+        if self._conn is None:
+            self._anunciar()
+
+    def arrancar(self, nombre=None):
         ble = self._ble
         ble.active(True)
         try:
@@ -181,7 +196,10 @@ class RadioBle(object):
             mac = bytes(tipo_y_mac[1])
         except Exception:
             mac = b""
-        self.nombre = nombre_anuncio(mac)
+        if nombre:
+            self.nombre = nombre
+        else:
+            self.nombre = nombre_anuncio(mac)
         import bluetooth
 
         uuid_servicio = bluetooth.UUID(UUID_SERVICIO)
@@ -301,20 +319,26 @@ class RadioBle(object):
                     self.enviar(respuesta)
 
 
-def crear():
+def crear(nombre=None):
     """Arranca el anuncio NUS, o una radio inactiva si no se puede."""
     try:
         import bluetooth
     except ImportError:
-        return RadioInactiva()
+        radio = RadioInactiva()
+        if nombre:
+            radio.nombre = nombre
+        return radio
     try:
         ble = bluetooth.BLE()
         radio = RadioBle(ble)
-        radio.arrancar()
+        radio.arrancar(nombre)
         return radio
     except Exception as error:
         try:
             print("Bluetooth no disponible:", error)
         except Exception:
             pass
-        return RadioInactiva()
+        radio = RadioInactiva()
+        if nombre:
+            radio.nombre = nombre
+        return radio

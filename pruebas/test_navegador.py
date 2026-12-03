@@ -132,7 +132,7 @@ class Navegador(unittest.TestCase):
         self.assertEqual(respuestas[3][0], 302)
         estado = json.loads(respuestas[4][2].decode("utf-8"))
         self.assertEqual(estado["nombre_red"], "DISPARATIMER")
-        self.assertNotIn("clave_red", estado)
+        self.assertEqual(estado["clave_red"], "DISPARAFILM")
 
     def test_una_peticion_rota_no_tumba_las_demas(self):
         def despachar(metodo, ruta, cabeceras, cuerpo):

@@ -62,6 +62,11 @@ def estado(ctx):
         datos["bluetooth_nombre"] = ""
         datos["bluetooth_conectado"] = False
     datos.update(publica)
+    # La página de ajustes enseña las claves para poder cambiarlas.
+    datos["clave_red"] = (ctx.ajustes or {}).get("clave_red", "")
+    datos["wifi_casa_clave"] = (ctx.ajustes or {}).get("wifi_casa_clave", "")
+    if not datos.get("nombre"):
+        datos["nombre"] = datos.get("bluetooth_nombre") or "DisparaTimer"
     return datos
 
 
@@ -261,6 +266,13 @@ def _guardar_ajustes(ctx, cuerpo):
     dt_config.guardar(ctx.disco, resultado)
     ctx.ajustes = resultado
     ctx.exposicion.fijar_ajuste(resultado["ajuste_ms"])
+    nombre = resultado.get("nombre") or ""
+    ble = getattr(ctx, "ble", None)
+    if nombre and ble is not None:
+        try:
+            ble.fijar_nombre(nombre)
+        except Exception:
+            pass
     return _json(200, {"ok": True, "reinicio": reiniciar}, reiniciar)
 
 

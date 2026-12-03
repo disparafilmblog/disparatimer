@@ -188,7 +188,8 @@ def _programa():
     mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
     import dt_ble
 
-    radio_ble = dt_ble.crear()
+    nombre_ble = dt_config.filtrar_nombre(ajustes.get("nombre") or "") or None
+    radio_ble = dt_ble.crear(nombre_ble)
     dt_actualizacion.confirmar_arranque(disco)
 
     class Ctx(object):

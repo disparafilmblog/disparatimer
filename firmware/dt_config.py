@@ -30,6 +30,7 @@ def fabrica():
         "wifi_casa_nombre": "",
         "wifi_casa_clave": "",
         "ajuste_ms": 0,
+        "nombre": "",
     }
 
 
@@ -60,24 +61,60 @@ def _clave(valor, permitir_vacio):
     return valor
 
 
+NOMBRE_MAX = 20
+
+
+def filtrar_nombre(valor):
+    """Deja solo letras, números y guiones, máximo 20. El espacio pasa a guion."""
+    if not isinstance(valor, str):
+        return ""
+    letras = []
+    for caracter in valor:
+        if caracter in (" ", "_"):
+            caracter = "-"
+        codigo = ord(caracter)
+        ok = (
+            (65 <= codigo <= 90)
+            or (97 <= codigo <= 122)
+            or (48 <= codigo <= 57)
+            or caracter == "-"
+        )
+        if ok:
+            letras.append(caracter)
+        if len(letras) >= NOMBRE_MAX:
+            break
+    return "".join(letras)
+
+
 def validar(datos, anterior):
     """Devuelve (True, ajustes) o (False, motivo).
 
-    Una clave en blanco conserva la anterior. Así, guardar la
-    calibración no borra la clave del Wi-Fi.
+    Los campos que no vienen se dejan como estaban. Una clave de red
+    en blanco conserva la anterior.
     """
     if not isinstance(datos, dict) or not isinstance(anterior, dict):
         return False, "json"
-    nombre = _texto_red(datos.get("nombre_red", ""), 32)
-    if nombre is None:
-        return False, "nombre_red"
-    clave_nueva = datos.get("clave_red", "")
-    if clave_nueva == "":
+    if "nombre_red" in datos:
+        nombre = _texto_red(datos.get("nombre_red", ""), 32)
+        if nombre is None:
+            return False, "nombre_red"
+    else:
+        nombre = anterior.get("nombre_red") or "DISPARATIMER"
+    if "clave_red" not in datos or datos.get("clave_red", "") == "":
         clave = anterior.get("clave_red", "")
     else:
-        clave = _clave(clave_nueva, False)
+        clave = _clave(datos.get("clave_red"), False)
     if _clave(clave, False) is None:
         return False, "clave_red"
+    if "nombre" in datos:
+        crudo = datos.get("nombre")
+        if not isinstance(crudo, str):
+            return False, "nombre"
+        aparato = filtrar_nombre(crudo)
+        if not aparato and crudo.strip():
+            return False, "nombre"
+    else:
+        aparato = filtrar_nombre(anterior.get("nombre") or "")
     if "ajuste_ms" not in datos:
         try:
             ajuste = int(anterior.get("ajuste_ms", 0))
@@ -90,17 +127,24 @@ def validar(datos, anterior):
             return False, "ajuste"
     if ajuste < AJUSTE_MIN or ajuste > AJUSTE_MAX:
         return False, "ajuste"
-    casa_activa = bool(datos.get("wifi_casa_activo", False))
-    casa_nombre = datos.get("wifi_casa_nombre", "")
-    if not isinstance(casa_nombre, str):
-        return False, "wifi_casa"
-    casa_nombre = casa_nombre.strip()
-    casa_clave_nueva = datos.get("wifi_casa_clave", "")
-    if not isinstance(casa_clave_nueva, str):
-        return False, "wifi_casa"
-    if casa_clave_nueva == "":
+    if "wifi_casa_nombre" in datos:
+        casa_nombre = datos.get("wifi_casa_nombre", "")
+        if not isinstance(casa_nombre, str):
+            return False, "wifi_casa"
+        casa_nombre = casa_nombre.strip()
+        casa_activa = bool(casa_nombre)
+    else:
+        casa_nombre = anterior.get("wifi_casa_nombre", "") or ""
+        if "wifi_casa_activo" in datos:
+            casa_activa = bool(datos.get("wifi_casa_activo"))
+        else:
+            casa_activa = bool(anterior.get("wifi_casa_activo", False)) and bool(casa_nombre)
+    if "wifi_casa_clave" not in datos:
         casa_clave = anterior.get("wifi_casa_clave", "")
     else:
+        casa_clave_nueva = datos.get("wifi_casa_clave", "")
+        if not isinstance(casa_clave_nueva, str):
+            return False, "wifi_casa"
         casa_clave = casa_clave_nueva
     if casa_activa:
         if _texto_red(casa_nombre, 32) is None:
@@ -119,6 +163,7 @@ def validar(datos, anterior):
         "wifi_casa_nombre": casa_nombre if casa_activa or casa_nombre else "",
         "wifi_casa_clave": casa_clave,
         "ajuste_ms": ajuste,
+        "nombre": aparato,
     }
 
 
@@ -160,4 +205,5 @@ def vista_publica(ajustes):
         "wifi_casa_activo": bool(ajustes.get("wifi_casa_activo", False)),
         "wifi_casa_nombre": ajustes.get("wifi_casa_nombre", ""),
         "ajuste_ms": int(ajustes.get("ajuste_ms", 0)),
+        "nombre": filtrar_nombre(ajustes.get("nombre") or ""),
     }

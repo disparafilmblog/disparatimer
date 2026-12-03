@@ -187,8 +187,9 @@ class Web(unittest.TestCase):
         self.assertFalse(reiniciar)
         datos = json.loads(cuerpo.decode())
         self.assertEqual(datos["nombre_red"], "DISPARATIMER")
-        self.assertNotIn("clave_red", datos)
-        self.assertNotIn("wifi_casa_clave", datos)
+        self.assertEqual(datos["clave_red"], "DISPARAFILM")
+        self.assertEqual(datos["wifi_casa_clave"], "")
+        self.assertEqual(datos["nombre"], "DisparaTimer")
         self.assertEqual(datos["ip_propia"], "192.168.4.1")
         self.assertFalse(datos["bluetooth"])
         self.assertEqual(datos["bluetooth_nombre"], "")
@@ -228,6 +229,32 @@ class Web(unittest.TestCase):
         self.assertEqual(self.ctx.ajustes["ajuste_ms"], 25)
         self.assertEqual(self.ctx.exposicion.ajuste_ms, 25)
 
+    def test_guardar_nombre_no_reinicia(self):
+        class Ble(object):
+            def __init__(self):
+                self.nombre = "DisparaTimer-0000"
+            def fijar_nombre(self, nombre):
+                self.nombre = nombre
+            def estado(self):
+                return {
+                    "bluetooth": True,
+                    "bluetooth_nombre": self.nombre,
+                    "bluetooth_conectado": False,
+                }
+        self.ctx.ble = Ble()
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"nombre": "Cuarto 2"}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertEqual(self.ctx.ajustes["nombre"], "Cuarto-2")
+        self.assertEqual(self.ctx.ble.nombre, "Cuarto-2")
+        self.assertEqual(self.ctx.ajustes["nombre_red"], "DISPARATIMER")
+
     def test_reles_y_prueba(self):
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(
             self.ctx, "POST", "/api/reles", {}, json.dumps({"accion": "intercambiar"}).encode()
@@ -255,29 +282,45 @@ class Web(unittest.TestCase):
         self.assertNotIn(b'id="ajuste"', pagina)
         self.assertIn(b"id6744536272", pagina)
         self.assertNotIn("Jesús".encode("utf-8"), pagina)
-        self.assertIn(b"DISPARATIMER", pagina)
+        self.assertIn(b"DISPARAFILM", pagina)
         self.assertIn(b'class="marca"', pagina)
+        self.assertIn(b'class="pastilla"', pagina)
         self.assertIn(b"#993333", pagina)
         self.assertIn(b"#0F0F0F", pagina)
         self.assertIn(b"#F4F4EF", pagina)
         self.assertIn(b"#FBE4E0", pagina)
         self.assertNotIn(b"Futura", pagina)
-        self.assertIn(b"elegir_red", pagina)
-        self.assertIn("Otra red (escribir a mano)".encode("utf-8"), pagina)
-        self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
-        self.assertIn(b"disparatimer.local", pagina)
-        self.assertIn(b"http://192.168.4.1 o http://disparatimer.local", pagina)
-        self.assertIn(b'id="nota_ble"', pagina)
-        self.assertIn("Bluetooth: activo".encode("utf-8"), pagina)
-        self.assertIn("conectado".encode("utf-8"), pagina)
+        self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
+        self.assertIn("El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("Puedes conectar tu dispositivo por Bluetooth para controlarlo.".encode("utf-8"), pagina)
+        self.assertIn("Conecta DisparaTimer a tu red Wi-Fi".encode("utf-8"), pagina)
+        self.assertIn("Opcional, pero necesario para actualizar tu DisparaTimer.".encode("utf-8"), pagina)
+        self.assertIn("Cambia la contraseña para acceder al Wi-Fi generado por tu DisparaTimer.".encode("utf-8"), pagina)
+        self.assertIn("Buscar actualizaciones".encode("utf-8"), pagina)
+        self.assertIn("Prueba tu DisparaTimer desde aquí.".encode("utf-8"), pagina)
+        self.assertIn(b'id="test_rele"', pagina)
+        self.assertIn(b">5 segundos<", pagina)
+        self.assertIn("App iOS".encode("utf-8"), pagina)
+        self.assertIn("App Android".encode("utf-8"), pagina)
+        self.assertIn("elegir_red".encode("utf-8"), pagina)
+        self.assertIn("Otra red".encode("utf-8"), pagina)
+        self.assertNotIn("Usar también el Wi-Fi de casa".encode("utf-8"), pagina)
+        self.assertNotIn("En blanco = no cambiar".encode("utf-8"), pagina)
+        self.assertNotIn("Dirección en casa".encode("utf-8"), pagina)
+        self.assertIn(b">Actualizar<", pagina)
+        self.assertNotIn(b'id="casa_activa"', pagina)
+        self.assertNotIn(b'id="buscar_redes"', pagina)
+        self.assertNotIn(b'id="fabrica"', pagina)
+        self.assertNotIn("Encender ampliadora".encode("utf-8"), pagina)
         self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
         self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
-        self.assertIn("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.".encode("utf-8"), pagina)
+        self.assertIn("Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.".encode("utf-8"), pagina)
         self.assertIn(b"leerEstado(true)", pagina)
-        self.assertNotIn(b"mirarPrograma(d.version", pagina)
-        self.assertIn("Mandando".encode("utf-8"), pagina)
+        self.assertIn(b'type="text"', pagina)
+        self.assertNotIn(b'type="password"', pagina)
         self.assertNotIn(b'type="file"', pagina)
         self.assertNotIn("Subir archivos".encode("utf-8"), pagina)
+        self.assertNotIn(b"Futura", pagina)
         self.assertEqual(pagina, dt_pagina.html_pagina())
 
     def test_no_instala_durante_una_exposicion(self):
