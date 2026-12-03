@@ -17,6 +17,7 @@ con un tope de tamaño.
 MOTIVOS = {
     200: "OK",
     204: "No Content",
+    302: "Found",
     400: "Bad Request",
     404: "Not Found",
     409: "Conflict",
@@ -112,14 +113,110 @@ def formatear_respuesta(codigo, tipo, cuerpo):
     if isinstance(cuerpo, str):
         cuerpo = cuerpo.encode("utf-8")
     motivo = MOTIVOS.get(codigo, "OK")
+    extra = ""
+    if codigo == 302:
+        extra = "Location: http://192.168.4.1/\r\n"
     cabecera = (
         "HTTP/1.0 {codigo} {motivo}\r\n"
         "Content-Type: {tipo}\r\n"
         "Content-Length: {largo}\r\n"
         "Connection: close\r\n"
+        "{extra}"
         "Access-Control-Allow-Origin: *\r\n"
         "Access-Control-Allow-Headers: Content-Type, X-Archivo, X-Sha256, X-Tamano\r\n"
         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
         "\r\n"
-    ).format(codigo=codigo, motivo=motivo, tipo=tipo, largo=len(cuerpo))
+    ).format(codigo=codigo, motivo=motivo, tipo=tipo, largo=len(cuerpo), extra=extra)
     return cabecera.encode("ascii") + cuerpo
+
+
+def enviar_todo(enviar, datos, alimentar, max_intentos=80):
+    """Envía todos los bytes. Un solo send() en la Pico suele cortarse."""
+    if isinstance(datos, str):
+        datos = datos.encode("utf-8")
+    pendiente = datos
+    intentos = 0
+    while pendiente:
+        if alimentar:
+            alimentar()
+        try:
+            n = enviar(pendiente[:512])
+        except OSError:
+            n = 0
+        if not n:
+            intentos += 1
+            if intentos > max_intentos:
+                raise OSError("envio")
+            continue
+        intentos = 0
+        pendiente = pendiente[n:]
+
+
+def atender_cliente(cliente, despachar, alimentar, max_cuerpo):
+    """Una petición. Un fallo aquí no para el servidor."""
+    try:
+        try:
+            cliente.settimeout(1)
+        except Exception:
+            pass
+
+        def recv():
+            try:
+                return cliente.recv(1024)
+            except OSError:
+                return b""
+
+        leido = leer_peticion(recv, alimentar, max_cuerpo)
+        if leido is None:
+            enviar_todo(
+                cliente.send,
+                formatear_respuesta(400, "text/plain; charset=utf-8", b"peticion"),
+                alimentar,
+            )
+            return False
+        estado, metodo, ruta, cabeceras, cuerpo = leido
+        if estado == "grande":
+            enviar_todo(
+                cliente.send,
+                formatear_respuesta(413, "application/json", b'{"ok":false,"error":"tamano"}'),
+                alimentar,
+            )
+            return False
+        try:
+            codigo, tipo, respuesta, reiniciar = despachar(metodo, ruta, cabeceras, cuerpo)
+        except Exception as error:
+            print("Web ruta:", ruta, error)
+            enviar_todo(
+                cliente.send,
+                formatear_respuesta(500, "text/plain; charset=utf-8", b"error"),
+                alimentar,
+            )
+            return False
+        enviar_todo(cliente.send, formatear_respuesta(codigo, tipo, respuesta), alimentar)
+        try:
+            import gc
+            gc.collect()
+        except Exception:
+            pass
+        return bool(reiniciar)
+    except Exception as error:
+        print("Web:", error)
+        return False
+    finally:
+        try:
+            cliente.close()
+        except Exception:
+            pass
+
+
+def atender_pendientes(servidor, despachar, alimentar, max_cuerpo):
+    """Acepta todas las conexiones que esperan. Una mala no cierra las otras."""
+    reiniciar = False
+    while True:
+        try:
+            cliente, _direccion = servidor.accept()
+        except OSError:
+            break
+        if atender_cliente(cliente, despachar, alimentar, max_cuerpo):
+            reiniciar = True
+    return reiniciar

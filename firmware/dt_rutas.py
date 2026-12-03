@@ -53,11 +53,31 @@ def estado(ctx):
     return datos
 
 
+# El móvil, al entrar en la red, pide estas rutas para ver si hay internet.
+RUTAS_PORTAL = (
+    "/generate_204",
+    "/gen_204",
+    "/hotspot-detect.html",
+    "/library/test/success.html",
+    "/connecttest.txt",
+    "/ncsi.txt",
+    "/success.txt",
+    "/canonical.html",
+    "/fwlink",
+)
+
+
 def atender(ctx, metodo, ruta, cabeceras, cuerpo):
     """Devuelve codigo, tipo, cuerpo, reiniciar."""
     metodo = (metodo or "").upper()
+    if metodo == "HEAD":
+        metodo = "GET"
     if metodo == "OPTIONS":
         return 204, "text/plain; charset=utf-8", b"", False
+    if metodo == "GET" and ruta == "/favicon.ico":
+        return 404, "image/x-icon", b"", False
+    if metodo == "GET" and ruta in RUTAS_PORTAL:
+        return 302, "text/plain; charset=utf-8", b"", False
     if metodo == "GET" and ruta == "/":
         return 200, "text/html; charset=utf-8", dt_pagina.html_pagina(), False
     if metodo == "GET" and ruta == "/api/estado":

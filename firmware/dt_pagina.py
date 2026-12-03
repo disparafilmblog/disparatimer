@@ -290,5 +290,11 @@ leerEstado();
 """
 
 
+_PAGINA_BYTES = None
+
+
 def html_pagina():
-    return PAGINA.encode("utf-8")
+    global _PAGINA_BYTES
+    if _PAGINA_BYTES is None:
+        _PAGINA_BYTES = PAGINA.encode("utf-8")
+    return _PAGINA_BYTES

@@ -85,7 +85,7 @@ def _abrir_web():
     except OSError:
         pass
     conexion.bind(("0.0.0.0", 80))
-    conexion.listen(2)
+    conexion.listen(8)
     conexion.setblocking(False)
     return conexion
 
@@ -104,44 +104,12 @@ def _atender_web(servidor, ctx, alimentar):
     import dt_http
     import dt_rutas
 
-    try:
-        cliente, _direccion = servidor.accept()
-    except OSError:
-        return False
-    try:
-        cliente.settimeout(0.2)
+    def despachar(metodo, ruta, cabeceras, cuerpo):
+        return dt_rutas.atender(ctx, metodo, ruta, cabeceras, cuerpo)
 
-        def recv():
-            try:
-                return cliente.recv(1024)
-            except OSError:
-                return b""
-
-        leido = dt_http.leer_peticion(recv, alimentar, dt_actualizacion.MAX_BYTES)
-        if leido is None:
-            cliente.send(dt_http.formatear_respuesta(400, "text/plain", b"peticion"))
-            return False
-        estado, metodo, ruta, cabeceras, cuerpo = leido
-        if estado == "grande":
-            cliente.send(dt_http.formatear_respuesta(413, "application/json", b'{"ok":false,"error":"tamano"}'))
-            return False
-        codigo, tipo, respuesta, reiniciar = dt_rutas.atender(
-            ctx, metodo, ruta, cabeceras, cuerpo
-        )
-        cliente.send(dt_http.formatear_respuesta(codigo, tipo, respuesta))
-        return reiniciar
-    except Exception as error:
-        print("Web:", error)
-        try:
-            ctx.reles.apagar_ampliadora()
-        except Exception:
-            pass
-        return False
-    finally:
-        try:
-            cliente.close()
-        except Exception:
-            pass
+    return dt_http.atender_pendientes(
+        servidor, despachar, alimentar, dt_actualizacion.MAX_BYTES
+    )
 
 
 def _programa():
