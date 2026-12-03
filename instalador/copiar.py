@@ -102,6 +102,129 @@ def texto_de_respuesta(bruto):
     return salida.decode("utf-8", "replace")
 
 
+SUFIJO_NUEVO = ".nuevo"
+SUFIJO_APARTE = ".aparte"
+ARCHIVO_BANDERA = "instalador.aqui"
+
+
+def nombre_nuevo(nombre):
+    return nombre + SUFIJO_NUEVO
+
+
+def orden_perro():
+    """Apaga el perro guardián si el programa viejo lo dejó en marcha.
+
+    No crea un WDT nuevo: machine.WDT() lo volvería a encender.
+    En RP2040 el registro de control está en 0x40058000 y en RP2350
+    en 0x400d8000; el bit 30 (0x40000000) es ENABLE. Al limpiarlo el
+    contador queda parado. Además se recarga el contador al máximo
+    por si el bit no se dejara limpiar.
+    """
+    return (
+        "import machine,sys\n"
+        "b=0x40058000\n"
+        "try:\n"
+        "    if '2350' in sys.implementation._machine:\n"
+        "        b=0x400d8000\n"
+        "except Exception:\n"
+        "    pass\n"
+        "try:\n"
+        "    c=machine.mem32[b]\n"
+        "    if c&0x40000000:\n"
+        "        machine.mem32[b]=c&~0x40000000\n"
+        "    machine.mem32[b+4]=0xffffff\n"
+        "    print('PERRO|' + ('apagado' if not (machine.mem32[b]&0x40000000) else 'sigue'))\n"
+        "except Exception as e:\n"
+        "    print('PERRO|nose')\n"
+    )
+
+
+def orden_aparcar_main():
+    """Aparta main.py (y su copia y la nota pendiente) para que un reinicio
+    no vuelva a lanzar el programa viejo, que enciende el perro guardián.
+
+    boot.py devuelve main.py.copia si falta main.py, y si hay nota
+    pendiente cuenta intentos. Por eso se apartan los tres con el sufijo
+    .aparte, que boot.py no reconoce.
+    """
+    return (
+        "import os\n"
+        "def mv(a,b):\n"
+        "    try:\n"
+        "        os.remove(b)\n"
+        "    except OSError:\n"
+        "        pass\n"
+        "    try:\n"
+        "        os.rename(a,b)\n"
+        "    except OSError:\n"
+        "        pass\n"
+        "try:\n"
+        "    os.stat('main.py')\n"
+        "    mv('main.py','main.py.aparte')\n"
+        "except OSError:\n"
+        "    pass\n"
+        "try:\n"
+        "    os.stat('main.py.copia')\n"
+        "    mv('main.py.copia','main.py.copia.aparte')\n"
+        "except OSError:\n"
+        "    pass\n"
+        "try:\n"
+        "    os.stat('actualizacion.pendiente')\n"
+        "    mv('actualizacion.pendiente','actualizacion.pendiente.aparte')\n"
+        "except OSError:\n"
+        "    pass\n"
+        "f=open('instalador.aqui','w')\n"
+        "f.write('1')\n"
+        "f.close()\n"
+        "print('APARCADO')\n"
+    )
+
+
+def orden_canje_todos(nombres):
+    """Pone en su sitio todos los .nuevo de golpe y reinicia la placa.
+
+    Antes guarda el archivo que estaba en uso como .copia y deja la nota
+    actualizacion.pendiente, para que boot.py pueda volver atrás si el
+    programa nuevo no arranca.
+    """
+    orden = [n for n in nombres if n != "main.py"]
+    if "main.py" in nombres:
+        orden.append("main.py")
+    lista = repr(orden)
+    return (
+        "import os\n"
+        "ns={lista}\n"
+        "def ex(n):\n"
+        "    try:\n"
+        "        os.stat(n)\n"
+        "        return True\n"
+        "    except OSError:\n"
+        "        return False\n"
+        "def rm(n):\n"
+        "    try:\n"
+        "        os.remove(n)\n"
+        "    except OSError:\n"
+        "        pass\n"
+        "f=open('actualizacion.pendiente','w')\n"
+        "f.write('\\n'.join(ns)+'\\n')\n"
+        "f.close()\n"
+        "rm('intentos.arranque')\n"
+        "rm('instalador.aqui')\n"
+        "for n in ns:\n"
+        "    if ex(n):\n"
+        "        rm(n+'.copia')\n"
+        "        os.rename(n,n+'.copia')\n"
+        "    elif n=='main.py' and ex('main.py.aparte'):\n"
+        "        rm('main.py.copia')\n"
+        "        os.rename('main.py.aparte','main.py.copia')\n"
+        "    os.rename(n+'.nuevo',n)\n"
+        "for n in ('instalador.aqui','main.py.aparte','main.py.copia.aparte','actualizacion.pendiente.aparte'):\n"
+        "    rm(n)\n"
+        "import machine\n"
+        "machine.reset()\n"
+    ).format(lista=lista)
+
+
 def orden_de_respaldo(nombre):
     """Pasa el archivo actual a nombre.copia antes de escribir el nuevo."""
     copia = nombre + ".copia"

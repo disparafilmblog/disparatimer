@@ -319,10 +319,29 @@ def _programa():
             gc.collect()
 
 
+ARCHIVO_INSTALADOR = "instalador.aqui"
+
+
+def hay_instalador(existe=None):
+    """True si el instalador del Mac dejó su marca antes de reiniciar."""
+    if existe is None:
+        def existe(nombre):
+            try:
+                import os
+                os.stat(nombre)
+                return True
+            except OSError:
+                return False
+    try:
+        return bool(existe(ARCHIVO_INSTALADOR))
+    except Exception:
+        return False
+
+
 def arranque():
     _apagar_ya()
     try:
-        if ventana_instalador(_hay_usb_hablando):
+        if hay_instalador() or ventana_instalador(_hay_usb_hablando):
             try:
                 print("Instalador en el cable. Interprete listo.")
             except Exception:

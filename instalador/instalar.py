@@ -321,45 +321,141 @@ def avisar_si_hay_version_en_internet(local):
         decir(aviso)
 
 
+REINTENTOS_CORTE = 6
+ESPERA_PUERTO_CORTE_S = 25
+
+
+class CorteDeCable(Exception):
+    """El puerto USB desapareció (la placa se reinició)."""
+
+
+def _es_corte(error):
+    if isinstance(error, CorteDeCable):
+        return True
+    if isinstance(error, OSError):
+        return True
+    texto = str(error)
+    return "no contestó entero" in texto or "Device not configured" in texto
+
+
+def ejecutar_seguro(serie, codigo, segundos=4):
+    try:
+        return ejecutar(serie, codigo, segundos)
+    except OSError as error:
+        raise CorteDeCable(str(error))
+
+
+def _soltar_perro(serie):
+    """Apaga el perro guardián del programa viejo, si sigue en marcha."""
+    try:
+        salida = ejecutar_seguro(serie, copiar.orden_perro(), 4)
+    except RuntimeError:
+        return ""
+    for linea in salida.splitlines():
+        if linea.startswith("PERRO|"):
+            return linea.split("|", 1)[1].strip()
+    return ""
+
+
+def _abrir_para_copiar(ruta_serie):
+    serie, ruta = conexion.abrir_en_bruto(
+        ruta_serie, Serie, time.sleep, listar=puertos_serie
+    )
+    _soltar_perro(serie)
+    return serie, ruta
+
+
+def _reconectar(ruta_serie):
+    """Espera a que vuelva el puerto y entra otra vez en bruto."""
+    decir("Se cortó el cable un momento (la placa se reinició). Espero y sigo yo solo…")
+    hallados = conexion.esperar_puertos(ESPERA_PUERTO_CORTE_S, puertos_serie, time.sleep)
+    if not hallados:
+        raise RuntimeError(
+            "No vuelve a aparecer la placa por el cable. Desenchufa el USB, "
+            "enchúfalo otra vez y vuelve a hacer doble clic."
+        )
+    preferido = ruta_serie if ruta_serie in hallados else hallados[0]
+    return _abrir_para_copiar(preferido)
+
+
 def copiar_programa(ruta_serie):
     firmware = copiar.carpeta_firmware(__file__)
     manifiesto = os.path.join(firmware, "MANIFEST.txt")
     nombres = copiar.leer_manifiesto(manifiesto)
-    directos, nombre_main = copiar.orden_de_copia(nombres)
-    serie, ruta_serie = conexion.abrir_en_bruto(
-        ruta_serie, Serie, time.sleep, listar=puertos_serie
-    )
+    directos, _nombre_main = copiar.orden_de_copia(nombres)
+    cola = list(directos) + ["main.py"]
+    serie = None
+    cortes = 0
+    while True:
+        try:
+            if serie is None:
+                serie, ruta_serie = _abrir_para_copiar(ruta_serie)
+            decir("La placa responde. Miro qué sistema tiene.")
+            texto = ejecutar_seguro(serie, copiar.SONDA, 4)
+            decir(texto.strip() or "(sin datos de versión)")
+            if "MP|" not in texto:
+                raise RuntimeError(
+                    "La placa no dijo su versión. Desenchúfala, enchúfala y vuelve a empezar."
+                )
+            # Aparta el programa viejo: si la placa se reinicia, no vuelve a
+            # arrancar main.py (que enciende el perro guardián).
+            ejecutar_seguro(serie, copiar.orden_aparcar_main(), 4)
+            _soltar_perro(serie)
+            break
+        except Exception as error:
+            if not _es_corte(error) or cortes >= REINTENTOS_CORTE:
+                if serie is not None:
+                    try:
+                        serie.cerrar()
+                    except Exception:
+                        pass
+                raise
+            cortes += 1
+            if serie is not None:
+                try:
+                    serie.cerrar()
+                except Exception:
+                    pass
+            serie, ruta_serie = _reconectar(ruta_serie)
     try:
-        decir("La placa responde. Miro qué sistema tiene.")
-        texto = ejecutar(serie, copiar.SONDA, 4)
-        decir(texto.strip() or "(sin datos de versión)")
-        if "MP|" not in texto:
-            raise RuntimeError(
-                "La placa no dijo su versión. Desenchúfala, enchúfala y vuelve a empezar."
-            )
-        cola = list(directos) + ["main.py"]
         total = len(cola)
         decir("Copio el programa (" + str(total) + " archivos)…")
-        for indice, nombre in enumerate(cola):
+        cortes = 0
+        indice = 0
+        while indice < total:
+            nombre = cola[indice]
             ruta = os.path.join(firmware, nombre)
-            destino = nombre_main if nombre == "main.py" else nombre
-            if nombre != "main.py":
-                ejecutar(serie, copiar.orden_de_respaldo(nombre), 4)
-            _enviar_archivo(serie, ruta, destino, indice, total)
+            try:
+                _enviar_archivo(serie, ruta, copiar.nombre_nuevo(nombre), indice, total)
+                indice += 1
+            except Exception as error:
+                if not _es_corte(error) or cortes >= REINTENTOS_CORTE:
+                    raise
+                cortes += 1
+                presentacion.cerrar_linea()
+                try:
+                    serie.cerrar()
+                except Exception:
+                    pass
+                serie, ruta_serie = _reconectar(ruta_serie)
+                # Repite este archivo desde el principio (se escribe en .nuevo).
         presentacion.mostrar_barra(total, total, "main.py", terminar=True)
         decir("Cambio el programa y reinicio la placa.")
+        _soltar_perro(serie)
         try:
-            ejecutar(serie, copiar.orden_de_canje(directos + ["main.py"]), 3)
+            ejecutar(serie, copiar.orden_canje_todos(cola), 3)
         except RuntimeError as error:
-            # El reinicio corta el cable antes de la respuesta completa.
-            # Un error de Python sí hay que verlo.
             if "Traceback" in str(error):
                 raise
             decir("La placa se reinicia. Es normal que el cable se corte.")
         except OSError:
             decir("La placa se reinicia. Es normal que el cable se corte.")
     finally:
-        serie.cerrar()
+        presentacion.cerrar_linea()
+        try:
+            serie.cerrar()
+        except Exception:
+            pass
 
 
 def _enviar_archivo(serie, ruta, nombre_en_placa, indice=0, total=1):
@@ -371,10 +467,12 @@ def _enviar_archivo(serie, ruta, nombre_en_placa, indice=0, total=1):
         presentacion.mostrar_barra(
             indice + ((i + 1) / float(trozos)),
             total,
-            nombre_en_placa,
+            nombre_en_placa.replace(copiar.SUFIJO_NUEVO, ""),
         )
-        ejecutar(serie, orden, 4)
-    salida = ejecutar(serie, copiar.orden_de_tamano(nombre_en_placa), 4)
+        # Antes de cada trozo: por si el perro guardián siguiera en marcha.
+        _soltar_perro(serie)
+        ejecutar_seguro(serie, orden, 4)
+    salida = ejecutar_seguro(serie, copiar.orden_de_tamano(nombre_en_placa), 4)
     esperado = "TAM|" + str(len(contenido))
     if esperado not in salida:
         raise RuntimeError(
@@ -412,6 +510,7 @@ def main():
         try:
             return copiar_y_cerrar(anteriores[0])
         except Exception as error:
+            presentacion.cerrar_linea()
             decir("No pude copiar el programa.")
             decir(str(error))
             esperar_enter_final()
@@ -438,6 +537,7 @@ def main():
             try:
                 return copiar_y_cerrar(puerto)
             except Exception as error:
+                presentacion.cerrar_linea()
                 decir("No pude copiar el programa.")
                 decir(str(error))
                 esperar_enter_final()

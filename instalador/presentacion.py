@@ -98,4 +98,21 @@ def mostrar_barra(hecho, total, etiqueta="", destino=None, terminar=False):
     if terminar or hecho >= total:
         destino.write("\n")
         destino.flush()
+    global _linea_abierta
+    _linea_abierta = not (terminar or hecho >= total)
     return linea
+
+
+_linea_abierta = False
+
+
+def cerrar_linea(destino=None):
+    """Si la barra se quedó a medias en su línea, salta de línea."""
+    global _linea_abierta
+    if not _linea_abierta:
+        return
+    if destino is None:
+        destino = sys.stdout
+    destino.write("\n")
+    destino.flush()
+    _linea_abierta = False
