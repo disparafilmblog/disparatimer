@@ -1,6 +1,7 @@
 # DisparaTimer — lo primero que ejecuta la Pico, antes del programa.
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 #
 # Este programa es software libre: puedes redistribuirlo y/o modificarlo
 # bajo los términos de la Licencia Pública General de GNU, versión 3
@@ -9,7 +10,6 @@
 # garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO
 # PARTICULAR. Consulta el archivo LICENSE.
 #
-# Autor original del firmware y del proyecto DisparaTimer: visogonzalez
 # https://github.com/visogonzalez/DisparaTimer
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.

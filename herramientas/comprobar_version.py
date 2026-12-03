@@ -1,5 +1,7 @@
 # DisparaTimer — la publicación y el programa deben llevar el mismo número.
-# Copyright (C) 2026 Disparafilm
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 
 import os

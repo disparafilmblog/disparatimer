@@ -13,7 +13,8 @@ distinguir el chip: la placa lo dice en la respuesta de versión.
 - Firmware de esta entrega: **1.0.0**
 
 Licencia del programa: GNU GPL v3.0 únicamente.
-Autor original del firmware y del proyecto: visogonzalez,
+© 2026 Jesús Rodríguez de Medina (Disparafilm).
+Basado en el trabajo original de Juan Carlos Viso (visogonzalez),
 <https://github.com/visogonzalez/DisparaTimer>.
 App Android original:
 <https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer>.

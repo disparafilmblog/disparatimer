@@ -1,8 +1,8 @@
 # DisparaTimer — cuenta del tiempo de exposición.
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
-# Autor original del firmware y del proyecto DisparaTimer: visogonzalez
 # https://github.com/visogonzalez/DisparaTimer
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.

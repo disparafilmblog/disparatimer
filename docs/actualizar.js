@@ -1,6 +1,7 @@
 /* DisparaTimer — copiar el programa por el cable USB.
+   © 2026 Jesús Rodríguez de Medina (Disparafilm)
+   Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
    Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-   Copyright (C) 2026 Disparafilm
    Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
    La misma idea de trozos está en instalador/copiar.py. */
 

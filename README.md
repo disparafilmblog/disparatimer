@@ -8,12 +8,14 @@ Al enchufar, la ampliadora está apagada y la luz de seguridad encendida. Si alg
 
 ## De quién es
 
-El firmware y el proyecto DisparaTimer los empezó **visogonzalez** (Juan Carlos Viso).
+© 2026 Jesús Rodríguez de Medina (Disparafilm).
+
+Basado en el trabajo original de Juan Carlos Viso (visogonzalez).
 
 - Repositorio original: <https://github.com/visogonzalez/DisparaTimer>
 - App Android: <https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer>
 
-Este repositorio es una versión modificada en diciembre de 2026 por Disparafilm. El programa de la placa ahora cuenta el tiempo, tiene página de ajustes y se puede actualizar. Un paquete que no es una orden sigue intercambiando los dos relés, como el programa original, para que las apps que ya están instaladas no cambien.
+El programa de la placa ahora cuenta el tiempo, tiene página de ajustes y se puede actualizar. Un paquete que no es una orden sigue intercambiando los dos relés, como el programa original, para que las apps que ya están instaladas no cambien.
 
 Licencia: **GNU GPL v3.0** únicamente. El texto está en `LICENSE`. Se puede copiar, modificar y vender el aparato. Quien reciba el programa puede pedir el código y cambiarlo. No se puede cerrar. No hay garantía.
 

@@ -1,6 +1,7 @@
 # DisparaTimer — prepara los archivos de una publicación.
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 
 import hashlib
@@ -49,7 +50,8 @@ def empaquetar(destino):
             "solo se instala por USB.\n\n"
             "Detalle del protocolo: docs/PROTOCOLO.md del repositorio.\n"
             "Licencia: GNU GPL v3.0 únicamente.\n"
-            "Autor original del firmware y del proyecto: visogonzalez.\n"
+            "© 2026 Jesús Rodríguez de Medina (Disparafilm).\n"
+            "Basado en el trabajo original de Juan Carlos Viso (visogonzalez).\n"
         )
     return nombres
 

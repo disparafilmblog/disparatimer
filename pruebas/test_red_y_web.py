@@ -1,5 +1,6 @@
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
 
 import json
@@ -255,7 +256,8 @@ class Aviso(unittest.TestCase):
     def test_cabeceras_citan_al_autor_original(self):
         for nombre in ("main.py", "boot.py", "dt_protocolo.py"):
             texto = open(os.path.join(soporte.FIRMWARE, nombre), encoding="utf-8").read()
-            self.assertIn("visogonzalez", texto, nombre)
+            self.assertIn("Jesús Rodríguez de Medina (Disparafilm)", texto, nombre)
+            self.assertIn("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)", texto, nombre)
             self.assertIn("GPL", texto, nombre)
             self.assertIn("com.ebookfrenzy.disparafilmtimer", texto, nombre)
 

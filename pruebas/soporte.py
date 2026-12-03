@@ -1,6 +1,7 @@
 # DisparaTimer — utilidades de prueba (no se copian a la placa).
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 
 import os

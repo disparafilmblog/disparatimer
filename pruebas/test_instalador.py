@@ -1,5 +1,6 @@
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
 
 import base64
@@ -172,6 +173,8 @@ class Paginas(unittest.TestCase):
         pagina = open(os.path.join(soporte.RAIZ, "docs", "index.html"), encoding="utf-8").read()
         for frase in ("Chrome", "Edge", "Safari", "BOOTSEL", "MicroPython", "main.py"):
             self.assertIn(frase, pagina)
+        self.assertIn("© 2026 Jesús Rodríguez de Medina (Disparafilm)", pagina)
+        self.assertIn("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)", pagina)
         estilo = open(os.path.join(soporte.RAIZ, "docs", "estilo.css"), encoding="utf-8").read()
         self.assertIn("--color-fondo", estilo)
         self.assertIn("--color-acento", estilo)

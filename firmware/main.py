@@ -1,6 +1,7 @@
 # DisparaTimer — programa principal del temporizador de ampliadora.
+# © 2026 Jesús Rodríguez de Medina (Disparafilm)
+# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
-# Copyright (C) 2026 Disparafilm
 #
 # Este programa es software libre: puedes redistribuirlo y/o modificarlo
 # bajo los términos de la Licencia Pública General de GNU, versión 3,
@@ -9,12 +10,11 @@
 # garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO
 # PARTICULAR. Consulta el archivo LICENSE.
 #
-# Autor original del firmware y del proyecto DisparaTimer: visogonzalez
 #   https://github.com/visogonzalez/DisparaTimer
 # App Android de visogonzalez:
 #   https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 #
-# Modificado en diciembre de 2026 por Disparafilm:
+# Modificado en diciembre de 2026 por Jesús Rodríguez de Medina (Disparafilm):
 # la placa cuenta el tiempo, acepta órdenes de texto, sirve una página
 # de ajustes y puede actualizarse. Un paquete que no es una orden sigue
 # intercambiando los dos relés, como el main.py original.
@@ -162,8 +162,8 @@ def _programa():
     perro = _Perro()
     perro.alimentar()
     print("DisparaTimer", dt_version.VERSION)
-    print("Copyright (C) 2024 Juan Carlos Viso (visogonzalez)")
-    print("Copyright (C) 2026 Disparafilm")
+    print("© 2026 Jesús Rodríguez de Medina (Disparafilm)")
+    print("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)")
     print("Licencia GNU GPL v3.0. Sin garantia.")
 
     disco = dt_archivos.Disco()
