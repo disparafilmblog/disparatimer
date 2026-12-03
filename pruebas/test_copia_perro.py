@@ -17,6 +17,8 @@ import soporte  # noqa: F401
 
 _ub = types.ModuleType("ubinascii")
 _ub.a2b_base64 = base64.b64decode
+import binascii
+_ub.hexlify = binascii.hexlify
 sys.modules["ubinascii"] = _ub
 
 sys.path.insert(0, os.path.join(soporte.RAIZ, "instalador"))
@@ -237,6 +239,19 @@ class CopiaConPerroViejo(Base):
                     self.assertEqual(a.read(), b.read(), nombre)
         self.assertFalse(os.path.exists(os.path.join(self.placa_dir, "instalador.aqui")))
         self.assertFalse(os.path.exists(os.path.join(self.placa_dir, "main.py.aparte")))
+
+    def test_segunda_pasada_salta_lo_igual(self):
+        self.copiar()
+        escrituras = self.placa.ordenes
+        self.assertLess(escrituras, 80, self.salida.getvalue())
+        # Segunda vez: los archivos ya son los nuevos.
+        self.placa.ordenes = 0
+        self.salida = __import__("io").StringIO()
+        self.placa.wdt = True
+        self.placa.limite = self.placa.ahora + 8.0
+        self.copiar()
+        self.assertLess(self.placa.ordenes, escrituras)
+        self.assertIn("ya estaba", self.salida.getvalue())
 
     def test_corte_a_mitad_reanuda_y_no_deja_boot_a_medias(self):
         # Corta el cable en una orden durante la copia de boot.py.

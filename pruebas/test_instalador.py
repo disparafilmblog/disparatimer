@@ -216,6 +216,24 @@ class Copia(unittest.TestCase):
         self.assertIn("dt_version.py", con_modulos)
         compile(copiar.orden_de_respaldo("dt_version.py"), "<respaldo>", "exec")
 
+    def test_un_archivo_cabe_en_pocos_trozos(self):
+        firmware = os.path.join(soporte.RAIZ, "firmware")
+        total = 0
+        for nombre in copiar.leer_manifiesto(os.path.join(firmware, "MANIFEST.txt")):
+            with open(os.path.join(firmware, nombre), "rb") as archivo:
+                contenido = archivo.read()
+            n = len(copiar.trozos(nombre + ".nuevo", contenido))
+            self.assertLessEqual(n, 2, nombre)
+            total += n
+        # Antes, con trozos de 192 bytes, había casi 600 viajes.
+        self.assertLessEqual(total, 20)
+
+    def test_sha_y_respuesta(self):
+        codigo = copiar.orden_sha("boot.py")
+        compile(codigo, "<sha>", "exec")
+        self.assertEqual(copiar.sha_de_respuesta("SHA|abc\n"), "abc")
+        self.assertEqual(copiar.sha_de_respuesta("nada"), "")
+
     def test_manifiesto_lleva_main(self):
         nombres = copiar.leer_manifiesto(os.path.join(soporte.FIRMWARE, "MANIFEST.txt"))
         directos, principal = copiar.orden_de_copia(nombres)

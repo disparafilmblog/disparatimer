@@ -160,7 +160,7 @@ class Serie(object):
             fcntl = None
         self.antes = conexion.preparar_puerto(self.fd, termios, tty, fcntl)
         self.buf = b""
-        time.sleep(0.2)
+        time.sleep(0.05)
 
     def cerrar(self):
         try:
@@ -218,7 +218,7 @@ def ejecutar(serie, codigo, segundos=4):
     while time.time() < limite:
         if copiar.respuesta_completa(serie.buf):
             break
-        serie._leer_un_rato(0.2)
+        serie._leer_un_rato(0.05)
     bruto = serie.tomar()
     if not copiar.respuesta_completa(bruto):
         raise RuntimeError(
@@ -422,11 +422,16 @@ def copiar_programa(ruta_serie):
         decir("Copio el programa (" + str(total) + " archivos)…")
         cortes = 0
         indice = 0
+        pendientes = []
         while indice < total:
             nombre = cola[indice]
             ruta = os.path.join(firmware, nombre)
             try:
-                _enviar_archivo(serie, ruta, copiar.nombre_nuevo(nombre), indice, total)
+                cambio = _enviar_archivo(
+                    serie, ruta, copiar.nombre_nuevo(nombre), indice, total
+                )
+                if cambio:
+                    pendientes.append(nombre)
                 indice += 1
             except Exception as error:
                 if not _es_corte(error) or cortes >= REINTENTOS_CORTE:
@@ -439,11 +444,14 @@ def copiar_programa(ruta_serie):
                     pass
                 serie, ruta_serie = _reconectar(ruta_serie)
                 # Repite este archivo desde el principio (se escribe en .nuevo).
-        presentacion.mostrar_barra(total, total, "main.py", terminar=True)
-        decir("Cambio el programa y reinicio la placa.")
+        presentacion.mostrar_barra(total, total, "listo", terminar=True)
+        if pendientes:
+            decir("Cambio el programa y reinicio la placa.")
+        else:
+            decir("El programa ya estaba al día. Reinicio la placa.")
         _soltar_perro(serie)
         try:
-            ejecutar(serie, copiar.orden_canje_todos(cola), 3)
+            ejecutar(serie, copiar.orden_canje_todos(pendientes), 3)
         except RuntimeError as error:
             if "Traceback" in str(error):
                 raise
@@ -458,26 +466,45 @@ def copiar_programa(ruta_serie):
             pass
 
 
+def _sha_en_placa(serie, nombre):
+    try:
+        texto = ejecutar_seguro(serie, copiar.orden_sha(nombre), 4)
+    except Exception:
+        return ""
+    return copiar.sha_de_respuesta(texto)
+
+
 def _enviar_archivo(serie, ruta, nombre_en_placa, indice=0, total=1):
+    """Escribe el archivo en .nuevo. Devuelve True si había que copiarlo."""
     with open(ruta, "rb") as archivo:
         contenido = archivo.read()
+    local = hashlib.sha256(contenido).hexdigest()
+    visto = nombre_en_placa.replace(copiar.SUFIJO_NUEVO, "")
+    candidatos = [nombre_en_placa, visto]
+    if visto == "main.py":
+        candidatos.append("main.py.aparte")
+    for candidato in candidatos:
+        if _sha_en_placa(serie, candidato) == local:
+            presentacion.mostrar_barra(indice + 1, total, visto + " (ya estaba)")
+            return False
     ordenes = copiar.trozos(nombre_en_placa, contenido)
     trozos = len(ordenes)
+    salida = ""
     for i, orden in enumerate(ordenes):
         presentacion.mostrar_barra(
             indice + ((i + 1) / float(trozos)),
             total,
-            nombre_en_placa.replace(copiar.SUFIJO_NUEVO, ""),
+            visto,
         )
-        # Antes de cada trozo: por si el perro guardián siguiera en marcha.
-        _soltar_perro(serie)
-        ejecutar_seguro(serie, orden, 4)
-    salida = ejecutar_seguro(serie, copiar.orden_de_tamano(nombre_en_placa), 4)
+        salida = ejecutar_seguro(serie, orden, 8)
     esperado = "TAM|" + str(len(contenido))
+    if esperado not in (salida or ""):
+        salida = ejecutar_seguro(serie, copiar.orden_de_tamano(nombre_en_placa), 4)
     if esperado not in salida:
         raise RuntimeError(
-            "El archivo " + nombre_en_placa + " no llegó entero. Repite la instalación."
+            "El archivo " + visto + " no llegó entero. Repite la instalación."
         )
+    return True
 
 
 def version_de_esta_copia():

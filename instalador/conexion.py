@@ -22,9 +22,9 @@ CTRL_B = b"\x02"
 CTRL_D = b"\x04"
 
 INTENTOS_BRUTO = 5
-ESPERA_BRUTO_S = 2.0
+ESPERA_BRUTO_S = 1.2
 ESPERA_PUERTOS_S = 20
-VENTANA_TRAS_REINICIO_S = 0.8
+VENTANA_TRAS_REINICIO_S = 0.5
 
 MENSAJE_SIN_PASO = (
     "No he podido hablar con la placa después de varios intentos. "
@@ -44,7 +44,7 @@ def esperar_puertos(limite_s, listar, dormir, reloj=None):
         hallados = listar() or []
         if hallados:
             return list(hallados)
-        dormir(0.4)
+        dormir(0.25)
     return list(listar() or [])
 
 
@@ -54,9 +54,9 @@ def estimular_bruto(serie, dormir):
     n = 0
     while n < 4:
         serie.escribir(CTRL_C)
-        dormir(0.15)
+        dormir(0.08)
         n += 1
-    dormir(0.2)
+    dormir(0.1)
     serie.tomar()
     serie.escribir(CTRL_A)
 
@@ -73,10 +73,10 @@ def intento_bruto(serie, dormir, espera_s=None):
 def pedir_reinicio_suave(serie, dormir):
     """Vuelve al intérprete normal y manda Ctrl-D (rearranque suave)."""
     serie.escribir(CTRL_B)
-    dormir(0.2)
+    dormir(0.1)
     serie.tomar()
     serie.escribir(CTRL_D)
-    dormir(0.3)
+    dormir(0.2)
 
 
 def _cerrar(serie):

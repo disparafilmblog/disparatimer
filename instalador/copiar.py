@@ -32,25 +32,69 @@ SONDA_PROGRAMA = (
 )
 
 
-def trozos(nombre, contenido, tamano=192):
+# Un trozo grande: un archivo de 16 KB cabe de una vez en el REPL en bruto.
+# El valor viejo (192) hacía cientos de viajes por el cable y alargaba minutos.
+TAMANO_TROZO = 16384
+
+
+def trozos(nombre, contenido, tamano=None, con_perro=True):
+    """Órdenes para escribir un archivo. El perro se atiende en el mismo viaje."""
+    if tamano is None:
+        tamano = TAMANO_TROZO
     if not isinstance(contenido, (bytes, bytearray)) or not contenido:
         raise ValueError("vacio")
     ordenes = []
     primero = True
     inicio = 0
+    cabeza = orden_perro() if con_perro else ""
     while inicio < len(contenido):
         parte = bytes(contenido[inicio : inicio + tamano])
         inicio += tamano
         codigo = base64.b64encode(parte).decode("ascii")
         modo = "wb" if primero else "ab"
         primero = False
+        cola = ""
+        if inicio >= len(contenido):
+            cola = "print('TAM|' + str({0}))\n".format(len(contenido))
         ordenes.append(
-            "import ubinascii\n"
+            cabeza
+            + "import ubinascii\n"
             "f=open({0!r},{1!r})\n"
             "f.write(ubinascii.a2b_base64({2!r}))\n"
             "f.close()\n".format(nombre, modo, codigo)
+            + cola
         )
+        # El perro solo hace falta al empezar cada viaje.
+        cabeza = orden_perro() if con_perro else ""
     return ordenes
+
+
+def orden_sha(nombre):
+    """Pide a la placa el SHA-256 de un archivo, o SHA| si no está."""
+    return (
+        "h=''\n"
+        "try:\n"
+        "    import hashlib as _h\n"
+        "    x=_h.sha256()\n"
+        "    f=open({0!r},'rb')\n"
+        "    b=f.read(1024)\n"
+        "    while b:\n"
+        "        x.update(b)\n"
+        "        b=f.read(1024)\n"
+        "    f.close()\n"
+        "    import ubinascii\n"
+        "    h=ubinascii.hexlify(x.digest()).decode()\n"
+        "except Exception:\n"
+        "    h=''\n"
+        "print('SHA|'+h)\n"
+    ).format(nombre)
+
+
+def sha_de_respuesta(texto):
+    for linea in (texto or "").splitlines():
+        if linea.startswith("SHA|"):
+            return linea.split("|", 1)[1].strip().lower()
+    return ""
 
 
 def orden_de_tamano(nombre):
@@ -205,19 +249,23 @@ def orden_canje_todos(nombres):
         "        os.remove(n)\n"
         "    except OSError:\n"
         "        pass\n"
-        "f=open('actualizacion.pendiente','w')\n"
-        "f.write('\\n'.join(ns)+'\\n')\n"
-        "f.close()\n"
-        "rm('intentos.arranque')\n"
+        "if ns:\n"
+        "    f=open('actualizacion.pendiente','w')\n"
+        "    f.write('\\n'.join(ns)+'\\n')\n"
+        "    f.close()\n"
+        "    rm('intentos.arranque')\n"
         "rm('instalador.aqui')\n"
         "for n in ns:\n"
-        "    if ex(n):\n"
-        "        rm(n+'.copia')\n"
-        "        os.rename(n,n+'.copia')\n"
-        "    elif n=='main.py' and ex('main.py.aparte'):\n"
-        "        rm('main.py.copia')\n"
-        "        os.rename('main.py.aparte','main.py.copia')\n"
-        "    os.rename(n+'.nuevo',n)\n"
+        "    if ex(n+'.nuevo'):\n"
+        "        if ex(n):\n"
+        "            rm(n+'.copia')\n"
+        "            os.rename(n,n+'.copia')\n"
+        "        elif n=='main.py' and ex('main.py.aparte'):\n"
+        "            rm('main.py.copia')\n"
+        "            os.rename('main.py.aparte','main.py.copia')\n"
+        "        os.rename(n+'.nuevo',n)\n"
+        "if ex('main.py.aparte') and not ex('main.py'):\n"
+        "    os.rename('main.py.aparte','main.py')\n"
         "for n in ('instalador.aqui','main.py.aparte','main.py.copia.aparte','actualizacion.pendiente.aparte'):\n"
         "    rm(n)\n"
         "import machine\n"
