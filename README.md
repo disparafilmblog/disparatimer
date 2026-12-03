@@ -26,7 +26,7 @@ No uses GP4 ni GP5. Quedan libres para una sonda de luz más adelante.
 
 - Nombre: `DISPARATIMER`
 - Clave: `DISPARAFILM`
-- Página de ajustes: <http://192.168.4.1>
+- Página de ajustes: <http://192.168.4.1> o <http://disparatimer.local>
 
 En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas usan `DISPARATIMER`. Este programa mantiene ese nombre para que los móviles no haya que reconfigurarlos.
 
@@ -54,16 +54,16 @@ La primera vez, hazlo por el cable. Así entra también el archivo que deshace u
 5. Si avisa de que MicroPython no está o es antiguo, usa el instalador del Mac. No sigas.
 6. Elige los archivos de la carpeta `firmware`, o «Traer la versión publicada» cuando exista.
 7. Pulsa «Copiar el programa».
-8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1`. Tiene que salir la versión `1.0.0`.
+8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1` o `http://disparatimer.local`. Tiene que salir la versión `1.0.0`.
 
 ## 3. Cambiar el nombre si hay varios en el mismo cuarto
 
 1. Conéctate a la red del temporizador.
-2. Abre `http://192.168.4.1`.
+2. Abre `http://192.168.4.1` o `http://disparatimer.local`.
 3. Escribe otro nombre. La clave, si la cambias, tiene que tener entre 8 y 63 caracteres. En blanco significa «dejar la de ahora».
 4. Guarda. La placa se reinicia. En el móvil, entra en la red nueva.
 
-El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página dice el motivo (clave, red no encontrada o tiempo) y sigue con su red. Si entra, muestra la dirección de casa y también responde en `http://disparatimer.local`. No hace falta para exponer. Para mirar si hay programa nuevo, sí hace falta: el móvil unido solo a `DISPARATIMER` no tiene internet.
+El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página dice el motivo (clave, red no encontrada o tiempo) y sigue con su red. Si entra, muestra la dirección de casa. `http://disparatimer.local` vale en la red del temporizador y en la de casa. No hace falta para exponer. Para mirar si hay programa nuevo, sí hace falta: el móvil unido solo a `DISPARATIMER` no tiene internet.
 
 ## 4. Volver a los ajustes de fábrica
 

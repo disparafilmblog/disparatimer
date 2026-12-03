@@ -107,7 +107,7 @@ a { color: var(--rosa); }
 
   <section class="tarjeta">
     <h2>Red del temporizador</h2>
-    <p>El móvil se conecta a esta red. Si tienes varios aparatos en el mismo cuarto, ponle a cada uno un nombre distinto.</p>
+    <p>El móvil se conecta a esta red. Si tienes varios aparatos en el mismo cuarto, ponle a cada uno un nombre distinto. En el navegador abre http://192.168.4.1 o http://disparatimer.local.</p>
     <label for="nombre">Nombre de la red</label>
     <input id="nombre" type="text" maxlength="32" autocomplete="off">
     <label for="clave">Clave nueva</label>

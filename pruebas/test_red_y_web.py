@@ -10,6 +10,7 @@ import unittest
 import soporte
 
 import dt_actualizacion
+import dt_mdns
 import dt_config
 import dt_http
 import dt_pagina
@@ -262,6 +263,7 @@ class Web(unittest.TestCase):
         self.assertIn("Otra red (escribir a mano)".encode("utf-8"), pagina)
         self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
         self.assertIn(b"disparatimer.local", pagina)
+        self.assertIn(b"http://192.168.4.1 o http://disparatimer.local", pagina)
         self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
         self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
         self.assertIn("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.".encode("utf-8"), pagina)
@@ -456,6 +458,57 @@ class DnsYSalida(unittest.TestCase):
                 "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
             )
         )
+
+
+class Mdns(unittest.TestCase):
+    def test_pregunta_y_respuesta_a(self):
+        consulta = (
+            dt_mdns._u16(0x1234)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("disparatimer.local")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+        va, unicast = dt_mdns.es_pregunta_nuestra(consulta)
+        self.assertTrue(va)
+        self.assertFalse(unicast)
+        paquete = dt_mdns.construir_respuesta(consulta, "192.168.4.1")
+        self.assertEqual(paquete[:2], dt_mdns._u16(0x1234))
+        self.assertIn(bytes([192, 168, 4, 1]), paquete)
+        self.assertTrue(dt_mdns.es_pregunta_nuestra(consulta)[0])
+        otra = consulta[:-4] + dt_mdns._u16(12) + dt_mdns._u16(1)  # PTR
+        self.assertFalse(dt_mdns.es_pregunta_nuestra(otra)[0])
+
+    def test_ip_segun_el_origen(self):
+        self.assertEqual(
+            dt_mdns.ip_para("192.168.4.8", "192.168.4.1", "192.168.0.24"),
+            "192.168.4.1",
+        )
+        self.assertEqual(
+            dt_mdns.ip_para("192.168.0.11", "192.168.4.1", "192.168.0.24"),
+            "192.168.0.24",
+        )
+
+    def test_atender_no_bloquea_si_no_hay_datos(self):
+        class Sock(object):
+            def recvfrom(self, _n):
+                raise OSError("vacio")
+        self.assertFalse(dt_mdns.atender(Sock(), "192.168.4.1", ""))
+
+
+class VentanaInstalador(unittest.TestCase):
+    def test_ventana(self):
+        import main as programa
+        self.assertTrue(programa.ventana_instalador(lambda _ms: [1], 100))
+        self.assertFalse(programa.ventana_instalador(lambda _ms: [], 100))
+        def falla(_ms):
+            raise OSError("stdin")
+        self.assertFalse(programa.ventana_instalador(falla, 100))
+
 
 
 class Manifiesto(unittest.TestCase):

@@ -35,6 +35,30 @@ def _apagar_ya():
         pass
 
 
+VENTANA_INSTALADOR_MS = 3000
+
+
+def ventana_instalador(esperar, milis=None):
+    """True si el cable manda algo al arrancar: dejamos el intérprete libre."""
+    if milis is None:
+        milis = VENTANA_INSTALADOR_MS
+    try:
+        return bool(esperar(milis))
+    except Exception:
+        return False
+
+
+def _hay_usb_hablando(milis):
+    import select
+
+    sonda = select.poll()
+    try:
+        sonda.register(sys.stdin, select.POLLIN)
+        return bool(sonda.poll(milis))
+    except Exception:
+        return False
+
+
 class _Perro(object):
     def __init__(self):
         self._wdt = None
@@ -149,6 +173,19 @@ def _programa():
     exposicion = dt_exposicion.Exposicion(reloj, reles, ajustes["ajuste_ms"])
     udp = _abrir_udp()
     web = _abrir_web()
+    import dt_mdns
+
+    ip_ap, ip_sta = "", ""
+    try:
+        ip_ap = red["ap"].ifconfig()[0]
+    except Exception:
+        pass
+    try:
+        if red["sta"].isconnected():
+            ip_sta = red["sta"].ifconfig()[0]
+    except Exception:
+        pass
+    mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
     dt_actualizacion.confirmar_arranque(disco)
 
     class Ctx(object):
@@ -212,6 +249,11 @@ def _programa():
     sonda = select.poll()
     sonda.register(udp, select.POLLIN)
     sonda.register(web, select.POLLIN)
+    if mdns is not None:
+        try:
+            sonda.register(mdns, select.POLLIN)
+        except Exception:
+            mdns = None
     vueltas = 0
     ultimo_led = time.ticks_ms()
     while True:
@@ -253,6 +295,16 @@ def _programa():
                     time.sleep_ms(300)
                     import machine
                     machine.reset()
+            elif mdns is not None and _mismo_socket(entrada, mdns):
+                try:
+                    ip_ap = red["ap"].ifconfig()[0]
+                except Exception:
+                    ip_ap = ""
+                try:
+                    ip_sta = red["sta"].ifconfig()[0] if red["sta"].isconnected() else ""
+                except Exception:
+                    ip_sta = ""
+                dt_mdns.atender(mdns, ip_ap, ip_sta)
         vueltas += 1
         if vueltas >= 200:
             vueltas = 0
@@ -262,7 +314,20 @@ def _programa():
 def arranque():
     _apagar_ya()
     try:
+        if ventana_instalador(_hay_usb_hablando):
+            try:
+                print("Instalador en el cable. Interprete listo.")
+            except Exception:
+                pass
+            return
         _programa()
+    except KeyboardInterrupt:
+        _apagar_ya()
+        try:
+            import machine
+            machine.soft_reset()
+        except Exception:
+            return
     except Exception as error:
         _apagar_ya()
         try:

@@ -18,6 +18,7 @@ INSTALADOR = os.path.join(soporte.RAIZ, "instalador")
 if INSTALADOR not in sys.path:
     sys.path.insert(0, INSTALADOR)
 
+import conexion
 import copiar
 import decision
 import presentacion
@@ -159,6 +160,8 @@ class Decision(unittest.TestCase):
         self.assertIn("me salto ese paso", pruebas)
         self.assertIn("presentacion", texto)
         self.assertIn("mostrar_barra", texto)
+        self.assertIn("conexion", texto)
+        self.assertIn("abrir_en_bruto", texto)
         comando = open(
             os.path.join(INSTALADOR, "Instalar DisparaTimer.command"), encoding="utf-8"
         ).read()
@@ -267,6 +270,100 @@ class Paginas(unittest.TestCase):
         self.assertIn("EXPONER", texto)
         self.assertIn("boot.py", texto)
         self.assertIn("visogonzalez", texto)
+
+
+class SerieFalsa(object):
+    def __init__(self, plan):
+        """plan: lista de lecturas que devuelve esperar(), en orden."""
+        self.plan = list(plan)
+        self.escritos = []
+        self.buf = b""
+        self.cerrado = False
+
+    def escribir(self, datos):
+        if isinstance(datos, str):
+            datos = datos.encode("utf-8")
+        self.escritos.append(datos)
+
+    def esperar(self, marca, segundos):
+        if self.plan:
+            self.buf = self.plan.pop(0)
+        return self.buf
+
+    def tomar(self):
+        datos = self.buf
+        self.buf = b""
+        return datos
+
+    def cerrar(self):
+        self.cerrado = True
+
+
+class Conexion(unittest.TestCase):
+    def test_espera_al_puerto(self):
+        vistos = [[], [], ["/dev/cu.usbmodem1"]]
+        def listar():
+            return vistos.pop(0) if vistos else ["/dev/cu.usbmodem1"]
+        pasos = []
+        def dormir(_s):
+            pasos.append(1)
+        hallados = conexion.esperar_puertos(10, listar, dormir, reloj=lambda: 0 if len(pasos) < 5 else 20)
+        # With reloj jumping to 20 after some sleeps, may get empty or the port
+        # Use a reloj that stays inside the window until the port appears.
+        vistos2 = [[], ["/dev/cu.usbmodem1"]]
+        reloj = [0]
+        def ahora():
+            return reloj[0]
+        def listar2():
+            return vistos2.pop(0) if vistos2 else ["/dev/cu.usbmodem1"]
+        def dormir2(s):
+            reloj[0] += 0.4
+        self.assertEqual(
+            conexion.esperar_puertos(10, listar2, dormir2, reloj=ahora),
+            ["/dev/cu.usbmodem1"],
+        )
+
+    def test_entra_a_la_segunda(self):
+        serie = SerieFalsa([b"", b"raw REPL; CTRL-B to exit\r\n>"])
+        dormidos = []
+        self.assertTrue(conexion.entrar_en_bruto(serie, lambda s: dormidos.append(s), intentos=5, espera_s=0.01))
+        self.assertGreaterEqual(serie.escritos.count(conexion.CTRL_A), 2)
+        self.assertGreaterEqual(serie.escritos.count(conexion.CTRL_C), 8)
+        self.assertTrue(any(d > 0 for d in dormidos))
+
+    def test_agota_los_intentos_antes_de_pedir_desenchufar(self):
+        serie = SerieFalsa([b""] * 10)
+        with self.assertRaises(RuntimeError) as error:
+            conexion.entrar_en_bruto(serie, lambda s: None, intentos=5, espera_s=0.01)
+        self.assertIn("varios intentos", str(error.exception))
+        self.assertEqual(serie.escritos.count(conexion.CTRL_A), 5)
+
+    def test_abrir_reintenta_y_hace_reinicio_suave(self):
+        planes = [
+            SerieFalsa([b"raw REPL>"]),  # primer intento ok, luego soft reset
+            SerieFalsa([b"raw REPL>"]),  # reentrada
+        ]
+        creadas = []
+        def fabrica(_ruta):
+            serie = planes.pop(0)
+            creadas.append(serie)
+            return serie
+        serie, ruta = conexion.abrir_en_bruto(
+            "/dev/cu.usbmodem1",
+            fabrica,
+            lambda s: None,
+            intentos=3,
+            espera_s=0.01,
+            espera_tras_reinicio=0,
+        )
+        self.assertEqual(ruta, "/dev/cu.usbmodem1")
+        self.assertEqual(len(creadas), 2)
+        self.assertIn(conexion.CTRL_B, creadas[0].escritos)
+        self.assertIn(conexion.CTRL_D, creadas[0].escritos)
+        self.assertTrue(creadas[0].cerrado)
+        self.assertIs(serie, creadas[1])
+        self.assertFalse(serie.cerrado)
+
 
 
 if __name__ == "__main__":

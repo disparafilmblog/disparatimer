@@ -24,7 +24,7 @@ desenchufa el temporizador.
 ## 3. La página
 
 1. Abre el navegador del móvil.
-2. Escribe `http://192.168.4.1` y abre esa dirección.
+2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
 3. Arriba se lee la marca «DISPARATIMER», el título «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0». No hay sección Avanzado ni calibración.
 4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
@@ -63,7 +63,7 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 1. Pulsa «Actualizar». Tiene que salir una lista. Elige tu red de 2,4 GHz, o «Otra red (escribir a mano)».
 2. Marca «Usar también el Wi-Fi de casa», escribe la clave y guarda.
 3. Espera un minuto y vuelve a entrar en la red del temporizador.
-4. Si entró, la página muestra la dirección de casa y `http://disparatimer.local`. Ábrelo desde un aparato que esté en esa misma red.
+4. Si entró, la página muestra la dirección de casa y `http://disparatimer.local`. Ese nombre también vale en la red del temporizador (ahí apunta a `192.168.4.1`) y en la de casa (ahí apunta a la dirección de casa). Ábrelo desde un aparato que esté en esa misma red.
 5. Si no entró, el aviso dice el motivo: clave incorrecta, red no encontrada o se agotó el tiempo. No es la misma frase para los tres.
 6. Prueba un nombre que no exista, por ejemplo `RED-QUE-NO-ESTA`. Tiene que decir que no encuentra esa red.
 7. Quita la marca, guarda, y comprueba que el aviso ya no sale al volver a entrar.
@@ -97,7 +97,7 @@ Si la placa es nueva y no tiene sistema:
 Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
 
 1. Enchufa por USB. No pulses el botón blanco.
-2. Haz doble clic en el instalador.
+2. Haz doble clic en el instalador. Si tarda unos segundos en hablar con la placa, espera: lo reintenta solo. No hace falta desenchufar a la primera.
 3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso». Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.0».
 4. No tiene que pedirte ninguna tecla para elegir.
 5. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.

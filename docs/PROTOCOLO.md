@@ -5,7 +5,7 @@ Raspberry Pi Pico W o Pico 2 W con MicroPython. La app no tiene que
 distinguir el chip: la placa lo dice en la respuesta de versión.
 
 - Puerto UDP: **5005**
-- Dirección: la IP de la placa. En su propia red es `192.168.4.1`
+- Dirección: la IP de la placa. En su propia red es `192.168.4.1`. También `http://disparatimer.local`, en la red propia y en la de casa.
 - Texto UTF-8, una orden por paquete
 - Las palabras de la orden van en ASCII, sin tilde
 - La respuesta no lleva salto de línea al final
@@ -265,8 +265,9 @@ página dice el motivo:
 - se agotó el tiempo
 
 Si entra, la página muestra la dirección de casa (por ejemplo
-`192.168.1.40`) y también vale `http://disparatimer.local` desde un
-móvil o un ordenador que estén en esa misma red.
+`192.168.1.40`). `http://disparatimer.local` vale tanto en la red del
+temporizador (responde `192.168.4.1`) como en la de casa (responde la
+dirección de casa).
 
 La calibración se suma a los milisegundos de `EXPONER`. Un valor
 positivo alarga la luz. `FIN` no cambia: sigue siendo el tiempo pedido.

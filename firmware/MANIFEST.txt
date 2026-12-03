@@ -10,6 +10,7 @@ dt_config.py
 dt_archivos.py
 dt_actualizacion.py
 dt_red.py
+dt_mdns.py
 dt_http.py
 dt_ordenes.py
 dt_rutas.py

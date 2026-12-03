@@ -21,6 +21,7 @@ import time
 import tty
 import urllib.request
 
+import conexion
 import copiar
 import decision
 import placas
@@ -153,9 +154,13 @@ def esperar_puerto(anteriores):
 class Serie(object):
     def __init__(self, ruta):
         self.fd = os.open(ruta, os.O_RDWR | os.O_NOCTTY)
-        self.antes = termios.tcgetattr(self.fd)
-        tty.setraw(self.fd)
+        try:
+            import fcntl
+        except ImportError:
+            fcntl = None
+        self.antes = conexion.preparar_puerto(self.fd, termios, tty, fcntl)
         self.buf = b""
+        time.sleep(0.2)
 
     def cerrar(self):
         try:
@@ -200,17 +205,7 @@ class Serie(object):
 
 
 def entrar_en_bruto(serie):
-    serie.escribir(b"\x03")
-    time.sleep(0.15)
-    serie.escribir(b"\x03")
-    time.sleep(0.3)
-    serie.tomar()
-    serie.escribir(b"\x01")
-    visto = serie.esperar("raw REPL", 3)
-    if b"raw REPL" not in visto:
-        raise RuntimeError(
-            "La placa no dejó paso al instalador. Desenchúfala, enchúfala otra vez y repite enseguida."
-        )
+    conexion.entrar_en_bruto(serie, time.sleep)
 
 
 def ejecutar(serie, codigo, segundos=4):
@@ -234,9 +229,11 @@ def ejecutar(serie, codigo, segundos=4):
 
 def sondear(ruta_serie):
     """Lee MicroPython y, si está, la versión del programa. None si no contesta."""
-    serie = Serie(ruta_serie)
+    serie = None
     try:
-        entrar_en_bruto(serie)
+        serie, _ruta = conexion.abrir_en_bruto(
+            ruta_serie, Serie, time.sleep, listar=puertos_serie
+        )
         texto = ejecutar(serie, copiar.SONDA, 4)
         try:
             texto += "\n" + ejecutar(serie, copiar.SONDA_PROGRAMA, 4)
@@ -248,7 +245,11 @@ def sondear(ruta_serie):
     except Exception:
         return None
     finally:
-        serie.cerrar()
+        if serie is not None:
+            try:
+                serie.cerrar()
+            except Exception:
+                pass
 
 
 def sondear_primero(puertos):
@@ -300,6 +301,7 @@ def instalar_sistema(clave, ruta, anteriores):
 
 def terminar_bien(version):
     decir(decision.mensaje_programa(version))
+    avisar_si_hay_version_en_internet(version)
     decir("")
     decir("Hecho. Desenchufa el cable USB.")
     decir("Enchufa el temporizador a su fuente de 5 V.")
@@ -324,9 +326,10 @@ def copiar_programa(ruta_serie):
     manifiesto = os.path.join(firmware, "MANIFEST.txt")
     nombres = copiar.leer_manifiesto(manifiesto)
     directos, nombre_main = copiar.orden_de_copia(nombres)
-    serie = Serie(ruta_serie)
+    serie, ruta_serie = conexion.abrir_en_bruto(
+        ruta_serie, Serie, time.sleep, listar=puertos_serie
+    )
     try:
-        entrar_en_bruto(serie)
         decir("La placa responde. Miro qué sistema tiene.")
         texto = ejecutar(serie, copiar.SONDA, 4)
         decir(texto.strip() or "(sin datos de versión)")
@@ -420,6 +423,11 @@ def main():
         return 1
     if not volumenes:
         decir("Miro si la placa ya tiene el sistema, por el cable USB.")
+        if not anteriores:
+            decir("Espero a que el Mac vea la placa por el cable…")
+            anteriores = conexion.esperar_puertos(
+                conexion.ESPERA_PUERTOS_S, puertos_serie, time.sleep
+            )
         puerto, texto = sondear_primero(anteriores)
         esperada = placas.MICROPYTHON_RECOMENDADO
         if puerto and decision.decidir(False, texto, esperada) == "copiar":
@@ -427,7 +435,6 @@ def main():
             decir(decision.mensaje_ya_instalado(datos.get("MP") or datos.get("RELEASE")))
             if datos.get("FW"):
                 decir("El programa que hay ahora es la versión " + datos["FW"] + ".")
-            avisar_si_hay_version_en_internet(version_de_esta_copia())
             try:
                 return copiar_y_cerrar(puerto)
             except Exception as error:
