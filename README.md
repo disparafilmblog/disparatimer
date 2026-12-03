@@ -37,29 +37,23 @@ En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas
 
 ## 1. Placa nueva, en un Mac
 
-1. Desenchufa la placa.
-2. Mantén pulsado el botón blanco (BOOTSEL).
-3. Sin soltarlo, enchufa el cable USB al Mac. Tiene que ser un cable de datos.
-4. Suelta el botón. Aparece un disco.
-5. En la carpeta `instalador`, haz doble clic en `Instalar DisparaTimer.command`.
-6. Lee la ventana. Dice si ha visto una Pico W o una Pico 2 W, y qué hace cada paso:
-   1. Busca la placa.
-   2. Te dice qué modelo va a preparar.
-   3. Descarga el sistema MicroPython de ese modelo y comprueba que no se ha cortado.
-   4. Lo copia. El disco desaparece: la placa se reinicia sola.
-   5. Copia el programa DisparaTimer y reinicia otra vez.
-7. Si la ventana dice que falta Python, instálalo desde <https://www.python.org/downloads/macos/> y vuelve a hacer doble clic.
-8. Al terminar, quita el USB y enchufa la fuente de 5 V.
-9. La ampliadora sigue apagada. En el móvil, entra en la red `DISPARATIMER`.
+1. Enchufa la Pico al Mac con un cable USB de datos. No pulses ningún botón.
+2. En la carpeta `instalador`, haz doble clic en `Instalar DisparaTimer.command`.
+3. La ventana mira sola la placa:
+   - Si MicroPython 1.29.0 (o más nuevo) ya está, dice que se salta ese paso y copia el programa.
+   - Si no está, o es más viejo, te pide el botón blanco (BOOTSEL): desenchufa, mantén el botón, enchufa sin soltar y suelta. Ella sigue sola cuando ve el disco.
+4. Si la ventana dice que falta Python, instálalo desde <https://www.python.org/downloads/macos/> y vuelve a hacer doble clic.
+5. Al terminar, quita el USB y enchufa la fuente de 5 V.
+6. La ampliadora sigue apagada. En el móvil, entra en la red `DISPARATIMER`.
 
-Si cierras la ventana a mitad, no pasa nada grave: desenchufa y empieza de nuevo desde el botón blanco.
+Si cierras la ventana a mitad, no pasa nada grave: vuelve a hacer doble clic.
 
 ## 2. Placa que ya está en un temporizador
 
 La primera vez, hazlo por el cable. Así entra también el archivo que deshace un programa malo. Después, la app podrá actualizar por la red de la propia placa, sin el Wi-Fi de casa.
 
 1. Abre Chrome o Edge. Safari no sirve.
-2. Cuando el repositorio sea público, la página estará en `https://disparafilmblog.github.io/disparatimer/`. Cómo activarla está en `docs/PUBLICAR.md`. Mientras sea privado, en el Mac puedes usar el mismo instalador del apartado 1: si la placa ya tiene sistema, la ventana te deja pulsar C para copiar solo el programa.
+2. Cuando el repositorio sea público, la página estará en `https://disparafilmblog.github.io/disparatimer/`. Cómo activarla está en `docs/PUBLICAR.md`. Mientras sea privado, en el Mac usa el mismo instalador del apartado 1: enchufa por USB, sin el botón blanco, y haz doble clic. Si el sistema ya está, copia el programa solo.
 3. Enchufa la Pico por USB, sin el botón blanco.
 4. Pulsa «Conectar» y elige la placa.
 5. Si avisa de que MicroPython no está o es antiguo, usa el instalador del Mac. No sigas.

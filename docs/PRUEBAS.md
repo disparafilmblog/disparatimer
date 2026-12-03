@@ -84,16 +84,23 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 6. La ampliadora sigue apagada.
 7. Si dejas el cable puesto, cada encendido borra los ajustes. Tiene que estar quitado para trabajar.
 
-## 10. Placa nueva, en un Mac
+## 10. Instalar desde el Mac
 
-1. Desenchufa la placa.
-2. Mantén el botón blanco BOOTSEL.
-3. Sin soltarlo, enchufa el cable USB al Mac.
-4. Suelta el botón. Aparece un disco.
-5. Haz doble clic en `Instalar DisparaTimer.command`.
-6. La ventana dice si es Pico W o Pico 2 W. Si no es esa placa, cierra la ventana.
-7. Al terminar, desenchufa el USB y enchufa la fuente de 5 V.
-8. Repite las pruebas 1, 2 y 4.
+Si la placa es nueva y no tiene sistema:
+
+1. Haz doble clic en `Instalar DisparaTimer.command` con la Pico desenchufada, o enchufada sin el botón.
+2. La ventana te pide el botón blanco. Desenchufa, mantén BOOTSEL, enchufa sin soltar y suelta.
+3. No pulses teclas. Ella dice el modelo (Pico W o Pico 2 W), copia el sistema y luego el programa.
+4. Al terminar, desenchufa el USB y enchufa la fuente de 5 V.
+5. Repite las pruebas 1, 2 y 4.
+
+Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
+
+1. Enchufa por USB. No pulses el botón blanco.
+2. Haz doble clic en el instalador.
+3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso» y después «Programa actualizado a la versión 1.0.0».
+4. No tiene que pedirte ninguna tecla para elegir.
+5. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.
 
 ## 11. Placa antigua, por Chrome
 

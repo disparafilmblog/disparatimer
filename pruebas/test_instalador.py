@@ -19,6 +19,7 @@ if INSTALADOR not in sys.path:
     sys.path.insert(0, INSTALADOR)
 
 import copiar
+import decision
 import placas
 
 
@@ -105,6 +106,56 @@ if (respuestaCompleta(new TextEncoder().encode("OK\x04\x04"))) {
             text=True,
         )
         self.assertEqual(hecho.returncode, 0, hecho.stderr or hecho.stdout)
+
+
+class Decision(unittest.TestCase):
+    def test_se_salta_el_sistema_si_ya_esta_al_dia(self):
+        texto = (
+            "MP|1.29.0\n"
+            "MAQUINA|Raspberry Pi Pico W with RP2040\n"
+            "RELEASE|1.29.0\n"
+            "FW|1.0.0\n"
+        )
+        self.assertEqual(decision.decidir(False, texto, (1, 29, 0)), "copiar")
+        self.assertEqual(
+            decision.mensaje_ya_instalado("1.29.0"),
+            "MicroPython 1.29.0 ya instalado, me salto ese paso",
+        )
+        self.assertTrue(decision.micropython_sirve("MP|1.30.0\n", (1, 29, 0)))
+
+    def test_pide_el_boton_si_falta_o_es_viejo(self):
+        self.assertEqual(decision.decidir(False, "", (1, 29, 0)), "uf2")
+        self.assertEqual(decision.decidir(False, "MP|1.26.0\n", (1, 29, 0)), "uf2")
+        self.assertEqual(
+            decision.decidir(True, "MP|1.29.0\n", (1, 29, 0)),
+            "uf2",
+        )
+
+    def test_internet_opcional(self):
+        self.assertEqual(
+            decision.version_de_publicacion('{"tag_name": "v1.2.0"}'),
+            "1.2.0",
+        )
+        self.assertIsNone(decision.version_de_publicacion("no es json"))
+        self.assertIsNone(decision.consultar_publicacion(lambda url: (_ for _ in ()).throw(OSError("sin red"))))
+        aviso = decision.aviso_publicacion("1.2.0", "1.0.0")
+        self.assertIn("1.2.0", aviso)
+        self.assertIn("1.0.0", aviso)
+        self.assertIsNone(decision.aviso_publicacion(None, "1.0.0"))
+
+    def test_el_instalador_ya_no_pide_la_tecla_c(self):
+        texto = open(os.path.join(INSTALADOR, "instalar.py"), encoding="utf-8").read()
+        frases = open(os.path.join(INSTALADOR, "decision.py"), encoding="utf-8").read()
+        self.assertNotIn("Pulsa C", texto)
+        self.assertIn("mensaje_ya_instalado", texto)
+        self.assertIn("ya instalado, me salto ese paso", frases)
+        self.assertIn("Programa actualizado a la versión", frases)
+        self.assertIn("DISPARATIMER_SOLO_COPIAR", texto)
+        readme = open(os.path.join(soporte.RAIZ, "README.md"), encoding="utf-8").read()
+        pruebas = open(os.path.join(soporte.RAIZ, "docs", "PRUEBAS.md"), encoding="utf-8").read()
+        self.assertNotIn("pulsar C", readme)
+        self.assertIn("se salta ese paso", readme)
+        self.assertIn("me salto ese paso", pruebas)
 
 
 class Copia(unittest.TestCase):

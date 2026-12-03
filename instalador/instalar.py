@@ -22,6 +22,7 @@ import tty
 import urllib.request
 
 import copiar
+import decision
 import placas
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -225,6 +226,93 @@ def ejecutar(serie, codigo, segundos=4):
     return copiar.texto_de_respuesta(bruto)
 
 
+def sondear(ruta_serie):
+    """Lee MicroPython y, si está, la versión del programa. None si no contesta."""
+    serie = Serie(ruta_serie)
+    try:
+        entrar_en_bruto(serie)
+        texto = ejecutar(serie, copiar.SONDA, 4)
+        try:
+            texto += "\n" + ejecutar(serie, copiar.SONDA_PROGRAMA, 4)
+        except Exception:
+            pass
+        if "MP|" not in texto:
+            return None
+        return texto
+    except Exception:
+        return None
+    finally:
+        serie.cerrar()
+
+
+def sondear_primero(puertos):
+    for puerto in puertos:
+        texto = sondear(puerto)
+        if texto:
+            return puerto, texto
+    return None, ""
+
+
+def explicar_bootsel(version_vista):
+    if version_vista:
+        decir("MicroPython es " + version_vista + ". Hace falta 1.29.0 o más nuevo.")
+        decir("Hay que instalar el sistema de la placa otra vez.")
+    else:
+        decir("No veo MicroPython en la placa.")
+        decir("Hay que instalar el sistema antes del programa.")
+    decir("")
+    decir("1. Desenchufa la Pico.")
+    decir("2. Mantén pulsado el botón blanco. Se llama BOOTSEL y es pequeño.")
+    decir("3. Sin soltarlo, enchufa el cable USB al Mac. Tiene que servir para datos.")
+    decir("4. Suelta el botón.")
+    decir("")
+    decir("Cuando el Mac vea la placa, sigo yo solo. No pulses ninguna tecla.")
+
+
+def esperar_un_volumen(segundos):
+    limite = time.time() + segundos
+    while time.time() < limite:
+        hallados = buscar_volumenes()
+        if len(hallados) > 1:
+            raise RuntimeError(
+                "Hay más de una placa enchufada. Deja solo una y vuelve a empezar."
+            )
+        if len(hallados) == 1:
+            return hallados[0]
+        time.sleep(0.5)
+    return None
+
+
+def instalar_sistema(clave, ruta, anteriores):
+    datos = placas.PLACAS[clave]
+    decir("Instalo el sistema de la " + datos["nombre"] + " (chip " + datos["chip"] + ").")
+    uf2 = descargar(clave)
+    copiar_uf2(uf2, ruta)
+    time.sleep(2)
+    return esperar_puerto(anteriores)
+
+
+def terminar_bien(version):
+    decir(decision.mensaje_programa(version))
+    decir("")
+    decir("Hecho. Desenchufa el cable USB.")
+    decir("Enchufa el temporizador a su fuente de 5 V.")
+    decir("La ampliadora debe seguir apagada y la luz de seguridad encendida.")
+    decir("En el móvil, la red se llama DISPARATIMER y la clave es DISPARAFILM.")
+    esperar_enter_final()
+
+
+def avisar_si_hay_version_en_internet(local):
+    def leer(url):
+        with urllib.request.urlopen(url, timeout=4) as respuesta:
+            return respuesta.read()
+
+    publicada = decision.consultar_publicacion(leer)
+    aviso = decision.aviso_publicacion(publicada, local)
+    if aviso:
+        decir(aviso)
+
+
 def copiar_programa(ruta_serie):
     firmware = copiar.carpeta_firmware(__file__)
     manifiesto = os.path.join(firmware, "MANIFEST.txt")
@@ -273,6 +361,19 @@ def _enviar_archivo(serie, ruta, nombre_en_placa):
         )
 
 
+def version_de_esta_copia():
+    ruta = os.path.join(copiar.carpeta_firmware(__file__), "dt_version.py")
+    with open(ruta, encoding="utf-8") as archivo:
+        return decision.version_local(archivo.read())
+
+
+def copiar_y_cerrar(puerto):
+    decir("Copio el programa.")
+    copiar_programa(puerto)
+    terminar_bien(version_de_esta_copia())
+    return 0
+
+
 def main():
     decir("DisparaTimer — instalación")
     decir("© 2026 Jesús Rodríguez de Medina (Disparafilm)")
@@ -285,76 +386,64 @@ def main():
         decir("después de copiar a mano el archivo UF2. Está explicado en el README.")
         esperar_enter_final()
         return 1
-    decir("Paso 1 de 5. Busco la placa en modo de instalación.")
-    decir("Si no la has preparado: desenchúfala, mantén el botón blanco BOOTSEL,")
-    decir("enchufa el USB sin soltar y suelta el botón cuando aparezca un disco.")
     anteriores = puertos_serie()
-    volumenes = buscar_volumenes()
-    if not volumenes:
-        decir("")
-        decir("No veo la placa en modo de instalación.")
-        decir("Pulsa C y Enter si MicroPython ya está y solo quieres copiar el programa.")
-        decir("Cualquier otra tecla sale para que repitas el paso del botón BOOTSEL.")
+    # Respaldo oculto, por si el cable contesta pero la lectura falla.
+    if os.environ.get("DISPARATIMER_SOLO_COPIAR") == "1" and anteriores:
         try:
-            opcion = input("> ").strip().upper()
-        except EOFError:
-            opcion = ""
-        if opcion != "C":
-            esperar_enter_final()
-            return 1
-        if not anteriores:
-            decir("Tampoco veo la placa por el cable. Revisa el cable y vuelve a empezar.")
-            esperar_enter_final()
-            return 1
-        puerto = anteriores[0]
-        decir("Uso " + puerto)
-        try:
-            copiar_programa(puerto)
+            return copiar_y_cerrar(anteriores[0])
         except Exception as error:
             decir("No pude copiar el programa.")
             decir(str(error))
             esperar_enter_final()
             return 1
-        decir("Paso 5 de 5. Hecho. Desenchufa el USB y enchufa el temporizador a su fuente de 5 V.")
-        esperar_enter_final()
-        return 0
+    volumenes = buscar_volumenes()
     if len(volumenes) > 1:
         decir("Hay más de una placa enchufada. Deja solo una y vuelve a empezar.")
         esperar_enter_final()
         return 1
+    if not volumenes:
+        decir("Miro si la placa ya tiene el sistema, por el cable USB.")
+        puerto, texto = sondear_primero(anteriores)
+        esperada = placas.MICROPYTHON_RECOMENDADO
+        if puerto and decision.decidir(False, texto, esperada) == "copiar":
+            datos = decision.interpretar_sonda(texto)
+            decir(decision.mensaje_ya_instalado(datos.get("MP") or datos.get("RELEASE")))
+            if datos.get("FW"):
+                decir("El programa que hay ahora es la versión " + datos["FW"] + ".")
+            avisar_si_hay_version_en_internet(version_de_esta_copia())
+            try:
+                return copiar_y_cerrar(puerto)
+            except Exception as error:
+                decir("No pude copiar el programa.")
+                decir(str(error))
+                esperar_enter_final()
+                return 1
+        explicar_bootsel((decision.interpretar_sonda(texto).get("MP") if texto else "") or "")
+        try:
+            hallado = esperar_un_volumen(180)
+        except RuntimeError as error:
+            decir(str(error))
+            esperar_enter_final()
+            return 1
+        if not hallado:
+            decir("No apareció la placa. Vuelve a hacer doble clic y repite el botón blanco.")
+            esperar_enter_final()
+            return 1
+        volumenes = [hallado]
+        anteriores = puertos_serie()
     clave, ruta, info = volumenes[0]
-    datos = placas.PLACAS[clave]
-    decir("")
-    decir("He encontrado una " + datos["nombre"] + " (chip " + datos["chip"] + ").")
-    decir("El disco dice:")
+    decir("Veo la placa lista para el sistema.")
     decir(info.strip())
-    decir("")
-    decir("Paso 2 de 5. Voy a instalar MicroPython " + datos["nombre"] + ".")
-    decir("Es el sistema que permite ejecutar el programa. Cada chip lleva el suyo.")
-    pausa("Si esta placa no es esa, cierra la ventana. Si sí, pulsa Enter.")
     try:
-        decir("Paso 3 de 5. Descargo el archivo oficial y compruebo que no se ha cortado.")
-        uf2 = descargar(clave)
-        decir("Paso 4 de 5. Lo copio a la placa. Ella se reinicia sola: el disco desaparece.")
-        copiar_uf2(uf2, ruta)
-        time.sleep(2)
-        decir("Paso 5 de 5. Copio el programa DisparaTimer.")
-        puerto = esperar_puerto(anteriores)
+        puerto = instalar_sistema(clave, ruta, anteriores)
         decir("Placa en " + puerto)
-        copiar_programa(puerto)
+        return copiar_y_cerrar(puerto)
     except Exception as error:
         decir("")
         decir("La instalación se ha detenido.")
         decir(str(error))
         esperar_enter_final()
         return 1
-    decir("")
-    decir("Hecho. Desenchufa el cable USB.")
-    decir("Enchufa el temporizador a su fuente de 5 V.")
-    decir("La ampliadora debe seguir apagada y la luz de seguridad encendida.")
-    decir("En el móvil, la red se llama DISPARATIMER y la clave es DISPARAFILM.")
-    esperar_enter_final()
-    return 0
 
 
 if __name__ == "__main__":
