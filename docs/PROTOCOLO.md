@@ -224,15 +224,15 @@ responde 409 y `error: ocupado`.
 
 Si el móvil está en la red `DISPARATIMER` y la placa no tiene el
 Wi-Fi de casa, ni el móvil ni la placa llegan a GitHub. La página lo
-dice en unos segundos: «No puedo mirar si hay programa nuevo: sin
-internet.» No se queda en «Mirando…».
+dice en unos segundos: «Para buscar actualizaciones, conecta el
+temporizador al Wi-Fi de casa.» No se queda en «Mirando…».
 
-Si la placa sí está en el Wi-Fi de casa pero todavía no hay una
-publicación, o el repositorio no es público, la consulta a GitHub no
-puede ver un programa nuevo. La página no dice «sin internet»: dice
-que todavía no hay un programa nuevo publicado y que vale el
-instalador del ordenador. Cuando el repositorio sea público y exista
-una publicación, la placa podrá verla.
+Si la placa sí está en el Wi-Fi de casa y no hay una versión más
+nueva (o todavía no hay una publicación, o el repositorio no es
+público), la página dice «Tienes la última versión (1.0.0).», con el
+número instalado. Cuando el repositorio sea público y exista una
+publicación más nueva, dice «Hay una versión nueva: X.Y.Z» y aparece
+el botón Instalar.
 
 El instalador del Mac copia los archivos por el cable USB. No usa
 esta página.
@@ -240,9 +240,11 @@ esta página.
 ## 6. Página de la placa y Wi-Fi
 
 `http://192.168.4.1` deja cambiar el nombre y la clave de su red, el
-Wi-Fi de casa y probar los relés. La calibración y la nota del cable
-GP22 están en Avanzado. Sirve para una persona; la app no tiene que
-usarla.
+Wi-Fi de casa y probar los relés. Sirve para una persona; la app no
+tiene que usarla. La calibración no se enseña en la página: se
+conserva el valor guardado (de fábrica es 0). El cable de GP22 para
+volver a los ajustes de fábrica, si se olvida la clave, está
+explicado en `README.md` y en `docs/PRUEBAS.md`, no en esta página.
 
 La red de casa se elige en una lista. «Actualizar» vuelve a buscar.
 «Otra red (escribir a mano)» sirve si la lista no la muestra. El

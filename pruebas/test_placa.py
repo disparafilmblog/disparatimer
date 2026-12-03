@@ -93,6 +93,18 @@ class Configuracion(unittest.TestCase):
         disco = soporte.Memoria()
         dt_config.guardar(disco, nuevo)
         self.assertEqual(dt_config.cargar(disco)["ajuste_ms"], 40)
+        ok, conservado = dt_config.validar(
+            {
+                "nombre_red": "CUARTO-2",
+                "clave_red": "",
+                "wifi_casa_activo": False,
+                "wifi_casa_nombre": "",
+                "wifi_casa_clave": "",
+            },
+            nuevo,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(conservado["ajuste_ms"], 40)
 
     def test_rechazos(self):
         base = dt_config.fabrica()

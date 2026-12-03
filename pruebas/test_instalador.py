@@ -20,6 +20,7 @@ if INSTALADOR not in sys.path:
 
 import copiar
 import decision
+import presentacion
 import placas
 
 
@@ -156,6 +157,30 @@ class Decision(unittest.TestCase):
         self.assertNotIn("pulsar C", readme)
         self.assertIn("se salta ese paso", readme)
         self.assertIn("me salto ese paso", pruebas)
+        self.assertIn("presentacion", texto)
+        self.assertIn("mostrar_barra", texto)
+        comando = open(
+            os.path.join(INSTALADOR, "Instalar DisparaTimer.command"), encoding="utf-8"
+        ).read()
+        self.assertIn("python3", comando)
+        self.assertIn("Actualización de software · DisparaTimer", comando)
+
+
+class Presentacion(unittest.TestCase):
+    def test_cabecera_y_barra(self):
+        caja = presentacion.cabecera("1.0.0")
+        self.assertIn("Actualización de software · DisparaTimer", caja)
+        self.assertIn("Versión a instalar: 1.0.0", caja)
+        self.assertIn("1. Compruebo si la placa ya tiene el sistema.", caja)
+        self.assertIn("2. Instalo MicroPython solo si hace falta.", caja)
+        self.assertEqual(
+            presentacion.barra(1, 2, "dt_pagina.py", ancho=8),
+            "[████░░░░] 50 % · dt_pagina.py",
+        )
+        self.assertEqual(
+            presentacion.barra(2, 2, "main.py", ancho=8),
+            "[████████] 100 % · main.py",
+        )
 
 
 class Copia(unittest.TestCase):

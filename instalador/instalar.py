@@ -24,6 +24,7 @@ import urllib.request
 import copiar
 import decision
 import placas
+import presentacion
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 DESCARGAS = os.path.join(AQUI, "descargas")
@@ -95,15 +96,20 @@ def _coincide(ruta, datos):
 
 def copiar_uf2(origen, volumen):
     destino = os.path.join(volumen, os.path.basename(origen))
-    decir("Copiando el sistema a la placa…")
+    decir("Copiando el sistema (MicroPython) a la placa…")
+    total = os.path.getsize(origen)
+    escrito = 0
     with open(origen, "rb") as entrada, open(destino, "wb") as salida:
         while True:
             bloque = entrada.read(65536)
             if not bloque:
                 break
             salida.write(bloque)
+            escrito += len(bloque)
+            presentacion.mostrar_barra(escrito, total, "MicroPython")
         salida.flush()
         os.fsync(salida.fileno())
+    presentacion.mostrar_barra(total, total, "MicroPython", terminar=True)
     decir("Esperando a que la placa se reinicie…")
     limite = time.time() + 40
     while time.time() < limite:
@@ -328,10 +334,16 @@ def copiar_programa(ruta_serie):
             raise RuntimeError(
                 "La placa no dijo su versión. Desenchúfala, enchúfala y vuelve a empezar."
             )
-        for nombre in directos:
-            ejecutar(serie, copiar.orden_de_respaldo(nombre), 4)
-            _enviar_archivo(serie, os.path.join(firmware, nombre), nombre)
-        _enviar_archivo(serie, os.path.join(firmware, "main.py"), nombre_main)
+        cola = list(directos) + ["main.py"]
+        total = len(cola)
+        decir("Copio el programa (" + str(total) + " archivos)…")
+        for indice, nombre in enumerate(cola):
+            ruta = os.path.join(firmware, nombre)
+            destino = nombre_main if nombre == "main.py" else nombre
+            if nombre != "main.py":
+                ejecutar(serie, copiar.orden_de_respaldo(nombre), 4)
+            _enviar_archivo(serie, ruta, destino, indice, total)
+        presentacion.mostrar_barra(total, total, "main.py", terminar=True)
         decir("Cambio el programa y reinicio la placa.")
         try:
             ejecutar(serie, copiar.orden_de_canje(directos + ["main.py"]), 3)
@@ -347,11 +359,17 @@ def copiar_programa(ruta_serie):
         serie.cerrar()
 
 
-def _enviar_archivo(serie, ruta, nombre_en_placa):
+def _enviar_archivo(serie, ruta, nombre_en_placa, indice=0, total=1):
     with open(ruta, "rb") as archivo:
         contenido = archivo.read()
-    decir("Copiando " + nombre_en_placa + " (" + str(len(contenido)) + " bytes)…")
-    for orden in copiar.trozos(nombre_en_placa, contenido):
+    ordenes = copiar.trozos(nombre_en_placa, contenido)
+    trozos = len(ordenes)
+    for i, orden in enumerate(ordenes):
+        presentacion.mostrar_barra(
+            indice + ((i + 1) / float(trozos)),
+            total,
+            nombre_en_placa,
+        )
         ejecutar(serie, orden, 4)
     salida = ejecutar(serie, copiar.orden_de_tamano(nombre_en_placa), 4)
     esperado = "TAM|" + str(len(contenido))
@@ -368,14 +386,13 @@ def version_de_esta_copia():
 
 
 def copiar_y_cerrar(puerto):
-    decir("Copio el programa.")
     copiar_programa(puerto)
     terminar_bien(version_de_esta_copia())
     return 0
 
 
 def main():
-    decir("DisparaTimer — instalación")
+    decir(presentacion.cabecera(version_de_esta_copia()))
     decir("© 2026 Disparafilm")
     decir("Basado en el trabajo original de visogonzalez (GPL-3.0)")
     decir("Licencia GNU GPL v3.0. Sin garantía.")

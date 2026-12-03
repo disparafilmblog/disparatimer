@@ -210,6 +210,19 @@ class Web(unittest.TestCase):
         )
         self.assertTrue(reiniciar)
         self.assertEqual(self.ctx.ajustes["nombre_red"], "CUARTO-B")
+        self.ctx.ajustes["ajuste_ms"] = 25
+        self.ctx.exposicion.fijar_ajuste(25)
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"nombre_red": "CUARTO-B"}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertEqual(self.ctx.ajustes["ajuste_ms"], 25)
+        self.assertEqual(self.ctx.exposicion.ajuste_ms, 25)
 
     def test_reles_y_prueba(self):
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(
@@ -233,18 +246,25 @@ class Web(unittest.TestCase):
         self.assertEqual(codigo, 404)
         codigo, tipo, pagina, _r = dt_rutas.atender(self.ctx, "GET", "/", {}, b"")
         self.assertEqual(codigo, 200)
-        self.assertIn(b"GP22", pagina)
-        self.assertIn(b"Avanzado", pagina)
-        self.assertIn(b"Calibraci", pagina)
+        self.assertNotIn(b"GP22", pagina)
+        self.assertNotIn(b"Avanzado", pagina)
+        self.assertNotIn(b'id="ajuste"', pagina)
         self.assertIn(b"id6744536272", pagina)
         self.assertNotIn("Jesús".encode("utf-8"), pagina)
         self.assertIn(b"DISPARATIMER", pagina)
+        self.assertIn(b'class="marca"', pagina)
+        self.assertIn(b"#993333", pagina)
+        self.assertIn(b"#0F0F0F", pagina)
+        self.assertIn(b"#F4F4EF", pagina)
+        self.assertIn(b"#FBE4E0", pagina)
+        self.assertNotIn(b"Futura", pagina)
         self.assertIn(b"elegir_red", pagina)
         self.assertIn("Otra red (escribir a mano)".encode("utf-8"), pagina)
         self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
         self.assertIn(b"disparatimer.local", pagina)
-        self.assertIn("sin internet".encode("utf-8"), pagina)
-        self.assertIn("Todavía no hay un programa nuevo publicado".encode("utf-8"), pagina)
+        self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
+        self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
+        self.assertIn("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.".encode("utf-8"), pagina)
         self.assertIn(b"leerEstado(true)", pagina)
         self.assertNotIn(b"mirarPrograma(d.version", pagina)
         self.assertIn("Mandando".encode("utf-8"), pagina)

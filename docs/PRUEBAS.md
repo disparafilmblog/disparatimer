@@ -25,7 +25,7 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` y abre esa dirección.
-3. Arriba solo dice «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0».
+3. Arriba se lee la marca «DISPARATIMER», el título «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0». No hay sección Avanzado ni calibración.
 4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
 ## 4. Probar los relés
@@ -68,19 +68,21 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 6. Prueba un nombre que no exista, por ejemplo `RED-QUE-NO-ESTA`. Tiene que decir que no encuentra esa red.
 7. Quita la marca, guarda, y comprueba que el aviso ya no sale al volver a entrar.
 
-## 8. Calibración
-
-1. Pon el ajuste en `0` y prueba 5 segundos. Cuenta en voz alta o con el móvil.
-2. Pon el ajuste en `1000` y vuelve a probar 5 segundos.
-3. La luz tiene que durar un segundo más.
-4. Vuelve a dejar el ajuste en `0` y guarda.
-
-## 9. Programa y fábrica
+## 8. Programa y fábrica
 
 1. En «Programa» se lee «Programa de DisparaTimer — versión instalada …». Habla del programa del temporizador, no de MicroPython.
-2. La tarjeta no se queda en «Mirando…». Si el temporizador no tiene internet, en unos segundos sale «No puedo mirar si hay programa nuevo: sin internet.» Si tiene internet pero todavía no hay una publicación (o el repositorio no es público), sale que todavía no hay un programa nuevo publicado, y que vale el instalador del ordenador. Cuando sí haya una publicación, o sale «Tienes la última versión» o «Hay un programa nuevo» con Instalar.
+2. La tarjeta no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.» Si está en el Wi-Fi de casa y no hay una versión más nueva (o todavía no hay una publicación), sale «Tienes la última versión (1.0.0).» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z» y el botón Instalar.
 3. Pulsa «Volver a los ajustes de fábrica» y confirma. La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
-4. El cable de GP22 a GND solo hace falta si olvidaste la clave y no entras a la página. Está explicado en Avanzado.
+
+## 9. Si olvidas la clave (cable en GP22)
+
+No está en la página. Solo hace falta si no puedes entrar a los ajustes.
+
+1. Apaga el temporizador.
+2. Une el pin GP22 con el GND que está entre GP22 y GP21.
+3. Enchufa. El piloto parpadea.
+4. Quita el cable.
+5. Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DISPARATIMER` / `DISPARAFILM`.
 
 ## 10. Instalar desde el Mac
 
@@ -88,7 +90,7 @@ Si la placa es nueva y no tiene sistema:
 
 1. Haz doble clic en `Instalar DisparaTimer.command` con la Pico desenchufada, o enchufada sin el botón.
 2. La ventana te pide el botón blanco. Desenchufa, mantén BOOTSEL, enchufa sin soltar y suelta.
-3. No pulses teclas. Ella dice el modelo (Pico W o Pico 2 W), copia el sistema y luego el programa.
+3. No pulses teclas. Al abrir se ve el recuadro «Actualización de software · DisparaTimer» y la versión. Ella dice el modelo (Pico W o Pico 2 W), copia el sistema (con una barra de progreso, si hace falta) y luego el programa, también con barra y el nombre de cada archivo.
 4. Al terminar, desenchufa el USB y enchufa la fuente de 5 V.
 5. Repite las pruebas 1, 2 y 4.
 
@@ -96,7 +98,7 @@ Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
 
 1. Enchufa por USB. No pulses el botón blanco.
 2. Haz doble clic en el instalador.
-3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso» y después «Programa actualizado a la versión 1.0.0».
+3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso». Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.0».
 4. No tiene que pedirte ninguna tecla para elegir.
 5. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.
 

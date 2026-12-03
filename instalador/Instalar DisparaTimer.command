@@ -10,10 +10,10 @@
 cd "$(dirname "$0")" || exit 1
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
-echo "DisparaTimer — instalación"
-echo ""
-
 if ! command -v python3 >/dev/null 2>&1; then
+  echo ""
+  echo "Actualización de software · DisparaTimer"
+  echo ""
   echo "En este Mac no está Python 3, y el instalador lo necesita para copiar el programa."
   echo "1. Abre Chrome."
   echo "2. Entra en https://www.python.org/downloads/macos/"

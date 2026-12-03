@@ -78,10 +78,16 @@ def validar(datos, anterior):
         clave = _clave(clave_nueva, False)
     if _clave(clave, False) is None:
         return False, "clave_red"
-    try:
-        ajuste = int(datos.get("ajuste_ms", 0))
-    except (TypeError, ValueError):
-        return False, "ajuste"
+    if "ajuste_ms" not in datos:
+        try:
+            ajuste = int(anterior.get("ajuste_ms", 0))
+        except (TypeError, ValueError):
+            ajuste = 0
+    else:
+        try:
+            ajuste = int(datos.get("ajuste_ms", 0))
+        except (TypeError, ValueError):
+            return False, "ajuste"
     if ajuste < AJUSTE_MIN or ajuste > AJUSTE_MAX:
         return False, "ajuste"
     casa_activa = bool(datos.get("wifi_casa_activo", False))

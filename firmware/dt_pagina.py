@@ -15,85 +15,95 @@ PAGINA = """<!DOCTYPE html>
 <title>Ajustes de DisparaTimer</title>
 <style>
 :root {
-  --color-fondo: #141311;
-  --color-superficie: #221f1b;
-  --color-texto: #f3efe4;
-  --color-texto-suave: #c9c0b0;
-  --color-linea: #3c362e;
-  --color-acento: #e6c36a;
-  --color-acento-texto: #1c160c;
-  --color-peligro: #e07a5f;
-  --color-ok: #8fbfa2;
-  --espacio-xs: 0.5rem;
-  --espacio-s: 0.75rem;
-  --espacio-m: 1rem;
-  --espacio-l: 1.5rem;
-  --espacio-xl: 2rem;
-  --radio: 0.75rem;
-  --texto-base: 1.125rem;
-  --texto-grande: 1.5rem;
-  --texto-pequeno: 0.9rem;
+  --fondo: #0F0F0F;
+  --tarjeta: #181816;
+  --texto: #F4F4EF;
+  --rosa: #FBE4E0;
+  --acento: #993333;
+  --linea: #3a2a2a;
+  --blanco: #FFFFFF;
+  --radio: 0.85rem;
   --ancho: 40rem;
-  --linea: 0.0625rem;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: var(--color-fondo);
-  color: var(--color-texto);
+  background: var(--fondo);
+  color: var(--texto);
   font-family: system-ui, sans-serif;
-  font-size: var(--texto-base);
+  font-size: 1.125rem;
   line-height: 1.45;
 }
-main {
-  max-width: var(--ancho);
-  margin: 0 auto;
-  padding: var(--espacio-l) var(--espacio-m) var(--espacio-xl);
+main { max-width: var(--ancho); margin: 0 auto; padding: 1.5rem 1rem 2.25rem; }
+.cabecera { padding-bottom: 1rem; margin-bottom: 0.25rem; border-bottom: 0.125rem solid var(--acento); }
+.marca {
+  margin: 0 0 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.22em;
+  color: var(--texto);
 }
-h1 { font-size: var(--texto-grande); margin: 0 0 var(--espacio-s); }
-h2 { font-size: var(--texto-base); margin: var(--espacio-l) 0 var(--espacio-s); }
-p, li { color: var(--color-texto-suave); }
+h1 { font-size: 1.5rem; font-weight: 650; margin: 0 0 0.35rem; color: var(--texto); }
+#version { margin: 0; color: var(--rosa); font-size: 0.95rem; }
+h2 { font-size: 1.125rem; margin: 0 0 0.65rem; color: var(--texto); }
+p, li, label { color: var(--rosa); }
 .tarjeta {
-  background: var(--color-superficie);
-  border: var(--linea) solid var(--color-linea);
+  background: var(--tarjeta);
+  border: 0.0625rem solid var(--linea);
   border-radius: var(--radio);
-  padding: var(--espacio-m);
-  margin-top: var(--espacio-m);
+  padding: 1.1rem 1rem;
+  margin-top: 1rem;
 }
-label { display: block; margin: var(--espacio-s) 0 var(--espacio-xs); }
-input[type="text"], input[type="password"], input[type="number"], select {
+label { display: block; margin: 0.7rem 0 0.35rem; }
+input[type="text"], input[type="password"], select {
   width: 100%;
-  padding: var(--espacio-s);
+  padding: 0.7rem 0.8rem;
   border-radius: var(--radio);
-  border: var(--linea) solid var(--color-linea);
-  background: var(--color-fondo);
-  color: var(--color-texto);
+  border: 0.0625rem solid var(--linea);
+  background: var(--fondo);
+  color: var(--texto);
   font: inherit;
 }
-.fila { display: flex; flex-wrap: wrap; gap: var(--espacio-s); }
+input:focus, select:focus, button:focus {
+  outline: 0.125rem solid var(--rosa);
+  outline-offset: 0.1rem;
+}
+.fila { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.35rem; }
 button, .boton {
   font: inherit;
-  border: 0;
+  border: 0.0625rem solid var(--acento);
   border-radius: var(--radio);
-  padding: var(--espacio-s) var(--espacio-m);
-  background: var(--color-acento);
-  color: var(--color-acento-texto);
+  padding: 0.7rem 1rem;
+  background: var(--acento);
+  color: var(--texto);
   min-height: 3rem;
 }
-button.secundario { background: var(--color-linea); color: var(--color-texto); }
-button.peligro { background: var(--color-peligro); color: var(--color-fondo); }
-.aviso { color: var(--color-acento); }
-.ok { color: var(--color-ok); }
-.pie { margin-top: var(--espacio-xl); font-size: var(--texto-pequeno); }
-a { color: var(--color-acento); }
+button:hover { background: #7a2828; }
+button.secundario {
+  background: transparent;
+  color: var(--texto);
+  border-color: var(--rosa);
+}
+button.secundario:hover { background: var(--rosa); color: var(--fondo); }
+button.peligro {
+  background: transparent;
+  color: var(--rosa);
+  border-color: var(--acento);
+}
+button.peligro:hover { background: var(--acento); color: var(--texto); }
+.aviso, .ok { color: var(--rosa); }
+.pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); }
+a { color: var(--rosa); }
 .oculto { display: none; }
-summary { cursor: pointer; color: var(--color-texto); }
 </style>
 </head>
 <body>
 <main>
-  <h1>Ajustes de DisparaTimer</h1>
-  <p id="version">Versión …</p>
+  <header class="cabecera">
+    <p class="marca">DISPARATIMER</p>
+    <h1>Ajustes de DisparaTimer</h1>
+    <p id="version">Versión …</p>
+  </header>
 
   <section class="tarjeta">
     <h2>Red del temporizador</h2>
@@ -155,16 +165,6 @@ summary { cursor: pointer; color: var(--color-texto); }
     <button id="fabrica" type="button" class="peligro">Volver a los ajustes de fábrica</button>
   </div>
 
-  <details class="tarjeta">
-    <summary>Avanzado</summary>
-    <h2>Calibración</h2>
-    <p>Déjalo en 0. La app manda el tiempo exacto y la placa lo cuenta. Este número solo compensa si el relé o la bombilla tardan un poco. Positivo alarga la luz. 1000 son un segundo.</p>
-    <label for="ajuste">Ajuste en milisegundos (de -2000 a 2000)</label>
-    <input id="ajuste" type="number" min="-2000" max="2000" step="1" value="0">
-    <h2>Si olvidas la clave</h2>
-    <p>Apaga el temporizador. Une el pin GP22 con el GND que está entre GP22 y GP21. Enchufa. El piloto parpadea. Quita el cable. Se borran los ajustes. El programa se queda. La red vuelve a ser DISPARATIMER y la clave DISPARAFILM.</p>
-  </details>
-
   <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0). <a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> - <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a>.</p>
 </main>
 <script>
@@ -184,7 +184,6 @@ function leerEstado(tambienPrograma) {
     document.getElementById("nombre").value = d.nombre_red || "";
     document.getElementById("casa_activa").checked = !!d.wifi_casa_activo;
     llenarRedes([], d.wifi_casa_nombre || "");
-    document.getElementById("ajuste").value = d.ajuste_ms;
     if (d.ip_casa) {
       texto("ip_casa", "Dirección en casa: " + d.ip_casa + ". También http://disparatimer.local", "ok");
     } else {
@@ -192,7 +191,7 @@ function leerEstado(tambienPrograma) {
     }
     if (d.aviso_red) texto("nota_redes", d.aviso_red, "aviso");
     if (d.estado) texto("nota_reles", "Estado: " + d.estado, "ok");
-    if (tambienPrograma) mirarPrograma(!d.wifi_casa_conectada);
+    if (tambienPrograma) mirarPrograma(!d.wifi_casa_conectada, d.version);
   }).catch(function () {
     document.getElementById("version").textContent = "Versión";
   });
@@ -205,43 +204,37 @@ function terminarMirada(mensaje, clase, hayBoton) {
   texto("nota_version", mensaje, clase);
   document.getElementById("instalar").className = hayBoton ? "" : "oculto";
 }
-function mensajeDePrograma(d) {
-  if (!d || !d.internet || d.error === "sin_internet") {
-    return "No puedo mirar si hay programa nuevo: sin internet.";
-  }
-  if (d.error === "no_publicacion") {
-    return "Todavía no hay un programa nuevo publicado. Para instalar uno nuevo, usa el instalador del ordenador.";
-  }
-  if (d.error) {
-    return "No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.";
-  }
-  if (d.version_remota) return "Tienes la última versión";
-  return "No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.";
+function ultimaVersion(d, local) {
+  var ver = (d && d.version_local) || local || "";
+  return "Tienes la última versión (" + ver + ").";
 }
-function mirarPrograma(sinInternet) {
+function mirarPrograma(sinInternet, local) {
   if (mirandoPrograma || miradaAcabada) return;
   texto("nota_version", "Mirando…", "");
   miradaAcabada = false;
   mirandoPrograma = true;
   relojMirada = setTimeout(function () {
-    terminarMirada("No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.", "aviso", false);
+    terminarMirada(sinInternet ? "Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa." : ultimaVersion(null, local), "ok", false);
   }, 15000);
   if (sinInternet) {
-    terminarMirada("No puedo mirar si hay programa nuevo: sin internet.", "aviso", false);
+    terminarMirada("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.", "aviso", false);
     return;
   }
   fetch("/api/actualizacion").then(function (r) { return r.json(); }).then(function (d) {
     if (d && d.hay_nueva && d.version_remota) {
       plan = d;
       plan.modo = "pico";
-      terminarMirada("Hay un programa nuevo (versión " + d.version_remota + ")", "aviso", true);
+      terminarMirada("Hay una versión nueva: " + d.version_remota, "aviso", true);
       return;
     }
     plan = null;
-    var mensaje = mensajeDePrograma(d);
-    terminarMirada(mensaje, mensaje === "Tienes la última versión" ? "ok" : "aviso", false);
+    if (!d || !d.internet || d.error === "sin_internet") {
+      terminarMirada("Para buscar actualizaciones, conecta el temporizador al Wi-Fi de casa.", "aviso", false);
+      return;
+    }
+    terminarMirada(ultimaVersion(d, local), "ok", false);
   }).catch(function () {
-    terminarMirada("No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.", "aviso", false);
+    terminarMirada(ultimaVersion(null, local), "ok", false);
   });
 }
 document.getElementById("guardar").onclick = function () {
@@ -250,8 +243,7 @@ document.getElementById("guardar").onclick = function () {
     clave_red: document.getElementById("clave").value,
     wifi_casa_activo: document.getElementById("casa_activa").checked,
     wifi_casa_nombre: nombreDeCasa(),
-    wifi_casa_clave: document.getElementById("casa_clave").value,
-    ajuste_ms: document.getElementById("ajuste").value
+    wifi_casa_clave: document.getElementById("casa_clave").value
   };
   fetch("/api/ajustes", {method: "POST", body: JSON.stringify(cuerpo)}).then(function (r) {
     return r.json();
