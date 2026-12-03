@@ -188,11 +188,11 @@ Si llega un paquete clásico en medio de un `EXPONER`, se cancela la
 cuenta y además se intercambian los relés (el paquete clásico siempre
 los intercambia). La ampliadora, que estaba encendida, queda apagada.
 
-## 5. Actualizar el programa por la red de la placa
+## 5. Actualizar el programa
 
-La app baja los archivos **mientras el móvil todavía tiene internet**.
-Después se une a la red del temporizador y los sube. Un móvil casi
-nunca puede usar internet y la red de la placa a la vez.
+El programa de DisparaTimer (no MicroPython) se mira en la página, en
+la tarjeta «Programa». La placa lo comprueba ella misma solo si ya
+entró en el Wi-Fi de casa.
 
 La publicación está en:
 
@@ -200,70 +200,60 @@ La publicación está en:
 GET https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest
 ```
 
-De los archivos adjuntos, subir cada `.py` **menos `boot.py`**.
-`boot.py` solo se instala por USB. Si se cambiara por la red y fallara,
-la placa no podría volver atrás.
-
-Para cada archivo, a `http://192.168.4.1`:
+Si hay una versión más nueva, el botón Instalar pide a la placa que
+baje los `.py` (menos `boot.py`), compruebe el SHA-256 y reinicie.
+`boot.py` solo se instala por USB.
 
 ```text
-POST /api/firmware
-X-Archivo: main.py
-X-Sha256: <64 hex en minúsculas, SHA-256 del archivo tal cual>
-X-Tamano: <bytes>
-```
-
-El cuerpo es el archivo, sin formulario y sin JSON. La placa lo guarda
-con otro nombre, vuelve a calcular el SHA-256 y el tamaño, y solo
-entonces lo acepta.
-
-Respuesta:
-
-```json
-{"ok": true, "archivo": "main.py", "sha256": "…", "tamano": 12345}
-```
-
-Si no cuadra: `{"ok": false, "error": "hash"}` o `"tamano"` o `"nombre"`.
-Nombres admitidos: `main.py` y `dt_*.py` en minúsculas. Nada de rutas.
-
-Cuando todos están subidos:
-
-```text
-POST /api/firmware/aplicar
+POST /api/actualizacion/instalar
 Content-Type: application/json
 
-{"archivos": ["dt_version.py", "main.py"], "hashes": {"main.py": "…"}}
+{"archivos": [{"nombre": "main.py", "url": "https://…", "sha256": "…"}]}
 ```
 
-La placa apaga la ampliadora, cambia los archivos, anota que el
-arranque está pendiente y se reinicia. Respuesta
-`{"ok": true, "reinicio": true}` y el enlace se corta.
+La placa apaga la ampliadora, cambia los archivos y se reinicia.
+Respuesta `{"ok": true, "reinicio": true}`. Durante una exposición
+responde 409 y `error: ocupado`.
 
-Esperar unos 8 segundos. Enviar `VERSION`. El primer número tiene que
-ser el de la publicación. Si el programa nuevo no llega a arrancar,
-la placa lo intenta dos veces y a la tercera recupera la copia
-anterior. En ese caso `VERSION` vuelve a decir la versión vieja, o
-no responde si la copia era el programa original.
+Si el móvil está en la red `DISPARATIMER` y la placa no tiene el
+Wi-Fi de casa, ni el móvil ni la placa llegan a GitHub. La página lo
+dice en unos segundos: «No puedo mirar si hay programa nuevo: sin
+internet.» No se queda en «Mirando…».
 
-Durante una exposición la subida responde 409 y `error: ocupado`.
+El instalador del Mac copia los archivos por el cable USB. No usa
+esta página.
 
-La comprobación es de integridad (tamaño y SHA-256), no una firma.
-Quien esté en la red de la placa puede subir un programa. La clave
-Wi-Fi es la cerradura.
-
-## 6. Página de la placa
+## 6. Página de la placa y Wi-Fi
 
 `http://192.168.4.1` deja cambiar el nombre y la clave de su red, el
-Wi-Fi de casa, la calibración en milisegundos, probar los relés y
-subir el programa. Sirve para una persona; la app no tiene que
+Wi-Fi de casa y probar los relés. La calibración y la nota del cable
+GP22 están en Avanzado. Sirve para una persona; la app no tiene que
 usarla.
+
+La red de casa se elige en una lista. «Actualizar» vuelve a buscar.
+«Otra red (escribir a mano)» sirve si la lista no la muestra. El
+nombre se recorta. La clave no: los espacios y los signos cuentan.
+Una clave en blanco conserva la anterior.
+
+Antes de entrar en casa la placa pone el país en España (canales 12
+y 13), el nombre `disparatimer` y apaga el ahorro de energía del
+chip. Apaga su propia red, entra en casa y luego vuelve a encender
+su red en el mismo canal. El chip no puede usar dos canales a la vez.
+
+Espera hasta 30 segundos y, si se le acaba el tiempo, lo intenta una
+vez más. Si la clave es mala o la red no existe, para enseguida. La
+página dice el motivo:
+
+- clave incorrecta
+- red no encontrada (tiene que ser de 2,4 GHz)
+- se agotó el tiempo
+
+Si entra, la página muestra la dirección de casa (por ejemplo
+`192.168.1.40`) y también vale `http://disparatimer.local` desde un
+móvil o un ordenador que estén en esa misma red.
 
 La calibración se suma a los milisegundos de `EXPONER`. Un valor
 positivo alarga la luz. `FIN` no cambia: sigue siendo el tiempo pedido.
-
-Si el Wi-Fi de casa está activado y no responde, la placa vuelve sola
-a su red. Cuando los dos funcionan, su red usa el mismo canal que el
-router de casa: el chip no puede emitir en dos canales a la vez.
 
 ## 7. Qué no entra en este protocolo
 

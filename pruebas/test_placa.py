@@ -106,6 +106,20 @@ class Configuracion(unittest.TestCase):
             base,
         )
         self.assertEqual(motivo, "wifi_casa")
+        ok, nuevo = dt_config.validar(
+            {
+                "nombre_red": "DISPARATIMER",
+                "clave_red": "",
+                "wifi_casa_activo": True,
+                "wifi_casa_nombre": "  Casa  ",
+                "wifi_casa_clave": "a!b@c#12",
+                "ajuste_ms": 0,
+            },
+            base,
+        )
+        self.assertTrue(ok, nuevo)
+        self.assertEqual(nuevo["wifi_casa_nombre"], "Casa")
+        self.assertEqual(nuevo["wifi_casa_clave"], "a!b@c#12")
 
     def test_la_vista_no_lleva_claves(self):
         vista = dt_config.vista_publica(dt_config.fabrica())

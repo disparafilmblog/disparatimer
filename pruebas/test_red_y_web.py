@@ -87,19 +87,62 @@ class Red(unittest.TestCase):
     def test_si_la_casa_falla_sigue_la_red_propia(self):
         resultado, fabrica, alimentados = self._arrancar(False, True)
         self.assertFalse(resultado["casa"])
-        self.assertIn("Wi-Fi de casa", resultado["aviso"])
-        ap = fabrica.creados[-1]
+        self.assertEqual(resultado["motivo"], "tiempo")
+        self.assertIn("tiempo", resultado["aviso"])
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
         self.assertTrue(ap.activo)
-        self.assertEqual(ap.kwargs["pm"], dt_red.PM_ORIGINAL)
+        self.assertEqual(ap.kwargs["pm"], dt_red.PM_RENDIMIENTO)
         self.assertTrue(alimentados)
 
     def test_casa_ok_comparte_canal(self):
         resultado, fabrica, _alimentados = self._arrancar(True, True)
         self.assertTrue(resultado["casa"])
         self.assertEqual(resultado["aviso"], "")
-        ap = fabrica.creados[-1]
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
         self.assertEqual(ap.kwargs["channel"], 6)
         self.assertEqual(ap.kwargs["essid"], "DISPARATIMER")
+
+    def test_clave_mala_corta_enseguida(self):
+        class Sta(object):
+            def __init__(self):
+                self.nombre = ""
+                self.clave = ""
+
+            def active(self, valor=None):
+                return True
+
+            def config(self, *args, **kwargs):
+                return 11
+
+            def disconnect(self):
+                return None
+
+            def connect(self, nombre, clave=""):
+                self.nombre = nombre
+                self.clave = clave
+
+            def isconnected(self):
+                return False
+
+            def status(self):
+                return -3
+
+        reloj = RelojPaso()
+
+        def dormir(ms):
+            reloj.ms += ms
+
+        sta = Sta()
+        ok, _canal, motivo = dt_red.intentar_casa(
+            sta, "  Mi Red  ", "p@ss w0rd!", reloj, dormir, lambda: None, 30000
+        )
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "clave")
+        self.assertEqual(sta.nombre, "Mi Red")
+        self.assertEqual(sta.clave, "p@ss w0rd!")
+        self.assertLess(reloj.ms, 1000)
+        self.assertIn("clave", dt_red.texto_aviso("clave"))
+        self.assertIn("2,4", dt_red.texto_aviso("no_encontrada"))
 
     def test_espera(self):
         reloj = RelojPaso()
@@ -183,42 +226,48 @@ class Web(unittest.TestCase):
         )
         self.assertEqual(self.ctx.reles.ampliadora, 0)
 
-    def test_subida_y_pagina(self):
-        cuerpo = b"print('hola')\n"
+    def test_pagina_sin_subida_manual(self):
         codigo, _tipo, respuesta, _r = dt_rutas.atender(
-            self.ctx,
-            "POST",
-            "/api/firmware",
-            {"x-archivo": "main.py", "x-tamano": str(len(cuerpo))},
-            cuerpo,
+            self.ctx, "POST", "/api/firmware", {"x-archivo": "main.py"}, b"print(1)\n"
         )
-        datos = json.loads(respuesta.decode())
-        self.assertTrue(datos["ok"], datos)
-        codigo, _tipo, respuesta, reiniciar = dt_rutas.atender(
-            self.ctx,
-            "POST",
-            "/api/firmware/aplicar",
-            {},
-            json.dumps({"archivos": ["main.py"], "hashes": {"main.py": datos["sha256"]}}).encode(),
-        )
-        self.assertTrue(reiniciar)
-        self.assertEqual(self.ctx.disco.leer("main.py"), cuerpo)
-        self.assertEqual(self.ctx.reles.ampliadora, 0)
+        self.assertEqual(codigo, 404)
         codigo, tipo, pagina, _r = dt_rutas.atender(self.ctx, "GET", "/", {}, b"")
         self.assertEqual(codigo, 200)
         self.assertIn(b"GP22", pagina)
         self.assertIn(b"Avanzado", pagina)
+        self.assertIn(b"Calibraci", pagina)
         self.assertIn(b"id6744536272", pagina)
         self.assertNotIn("Jesús".encode("utf-8"), pagina)
         self.assertIn(b"DISPARATIMER", pagina)
+        self.assertIn(b"elegir_red", pagina)
+        self.assertIn("Otra red (escribir a mano)".encode("utf-8"), pagina)
+        self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
+        self.assertIn(b"disparatimer.local", pagina)
+        self.assertIn("sin internet".encode("utf-8"), pagina)
+        self.assertNotIn(b'type="file"', pagina)
+        self.assertNotIn("Subir archivos".encode("utf-8"), pagina)
         self.assertEqual(pagina, dt_pagina.html_pagina())
 
-    def test_no_sube_durante_una_exposicion(self):
+    def test_no_instala_durante_una_exposicion(self):
         self.ctx.exposicion.iniciar(3)
         codigo, _tipo, respuesta, _r = dt_rutas.atender(
-            self.ctx, "POST", "/api/firmware", {"x-archivo": "main.py"}, b"print(1)\n"
+            self.ctx, "POST", "/api/actualizacion/instalar", {}, b"{}"
         )
         self.assertEqual(codigo, 409)
+
+    def test_estado_muestra_la_ip_de_casa(self):
+        class Sta(object):
+            def isconnected(self):
+                return True
+
+            def ifconfig(self):
+                return ("192.168.1.40", "", "", "")
+
+        self.ctx.sta = Sta()
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/estado", {}, b"")
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["ip_casa"], "192.168.1.40")
+        self.assertTrue(datos["wifi_casa_conectada"])
 
     def test_parser_http(self):
         crudo = (

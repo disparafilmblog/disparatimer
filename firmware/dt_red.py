@@ -9,14 +9,48 @@
 
 """La red propia siempre se enciende.
 
-Si el Wi-Fi de casa está activado y no responde, se apaga el intento
-y se sigue solo con la red del temporizador. El valor pm = 0x111022
-es el mismo que usaba el main.py original de visogonzalez.
+El Wi-Fi de casa se intenta antes, en el mismo canal, y sin el modo
+de ahorro que corta la conexión. Si falla, se sigue con la red propia
+y se dice el motivo (clave, red no encontrada o tiempo).
 """
 
-PM_ORIGINAL = 0x111022
-ESPERA_CASA_MS = 15000
-PASO_MS = 200
+# Sin ahorro de energía. El valor viejo 0x111022 dejaba el chip dormido
+# y el Wi-Fi de casa no llegaba a entrar.
+PM_RENDIMIENTO = 0xA11140
+ESPERA_CASA_MS = 30000
+PASO_MS = 250
+NOMBRE_LOCAL = "disparatimer"
+
+
+def texto_aviso(motivo):
+    if motivo == "clave":
+        return "La clave del Wi-Fi de casa no es correcta."
+    if motivo == "no_encontrada":
+        return "No encuentro esa red. Tiene que ser de 2,4 GHz."
+    if motivo == "tiempo":
+        return (
+            "Se agotó el tiempo al entrar en el Wi-Fi de casa. "
+            "Sigo con la red del temporizador."
+        )
+    if motivo == "ok" or not motivo:
+        return ""
+    return (
+        "No pude entrar en el Wi-Fi de casa. "
+        "Sigo con la red del temporizador."
+    )
+
+
+def motivo_de_estado(codigo, conectado):
+    """Traduce wlan.status() de la Pico."""
+    if conectado or codigo == 3:
+        return "ok"
+    if codigo == -3:
+        return "clave"
+    if codigo == -2:
+        return "no_encontrada"
+    if codigo == -1:
+        return "fallo"
+    return "espera"
 
 
 def nombres_de_escaneo(filas):
@@ -59,8 +93,26 @@ def esperar_conexion(listo, reloj, dormir, alimentar, limite_ms, paso_ms):
     return False
 
 
+def preparar_radio():
+    """País España (canales 12 y 13) y nombre disparatimer.local."""
+    try:
+        import rp2
+        rp2.country("ES")
+    except Exception:
+        try:
+            import network
+            network.country("ES")
+        except Exception:
+            pass
+    try:
+        import network
+        network.hostname(NOMBRE_LOCAL)
+    except Exception:
+        pass
+
+
 def _configurar_ap(ap, nombre, clave, canal):
-    datos = {"essid": nombre, "password": clave, "pm": PM_ORIGINAL}
+    datos = {"essid": nombre, "password": clave, "pm": PM_RENDIMIENTO}
     if canal:
         datos["channel"] = canal
     try:
@@ -76,8 +128,78 @@ def _configurar_ap(ap, nombre, clave, canal):
         ap.config(essid=nombre, password=clave)
 
 
+def _estado(sta):
+    try:
+        return sta.status()
+    except Exception:
+        try:
+            return 3 if sta.isconnected() else 1
+        except Exception:
+            return 1
+
+
+def _canal(sta):
+    try:
+        return sta.config("channel")
+    except Exception:
+        return None
+
+
+def _un_intento(sta, nombre, clave, reloj, dormir, alimentar, limite_ms):
+    sta.active(True)
+    try:
+        sta.config(pm=PM_RENDIMIENTO)
+    except Exception:
+        pass
+    try:
+        sta.disconnect()
+    except Exception:
+        pass
+    if clave:
+        sta.connect(nombre, clave)
+    else:
+        sta.connect(nombre)
+    inicio = reloj.ahora()
+    ultimo = 1
+    while reloj.transcurrido(inicio) < limite_ms:
+        alimentar()
+        try:
+            conectado = bool(sta.isconnected())
+        except Exception:
+            conectado = False
+        ultimo = _estado(sta)
+        motivo = motivo_de_estado(ultimo, conectado)
+        if motivo == "ok":
+            return True, _canal(sta), "ok"
+        # -1 aparece un momento mientras asocia. Solo cortamos ya
+        # si la clave es mala o la red no existe.
+        if motivo in ("clave", "no_encontrada"):
+            return False, None, motivo
+        dormir(PASO_MS)
+    if ultimo == -1:
+        return False, None, "fallo"
+    return False, None, "tiempo"
+
+
+def intentar_casa(sta, nombre, clave, reloj, dormir, alimentar, limite_ms=None):
+    if limite_ms is None:
+        limite_ms = ESPERA_CASA_MS
+    nombre = (nombre or "").strip()
+    ultimo = "tiempo"
+    for _intento in (1, 2):
+        ok, canal, motivo = _un_intento(
+            sta, nombre, clave, reloj, dormir, alimentar, limite_ms
+        )
+        if ok or motivo in ("clave", "no_encontrada"):
+            return ok, canal, motivo
+        ultimo = motivo
+    return False, None, ultimo
+
+
 def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
-    if fabrica_wlan is None:
+    en_placa = fabrica_wlan is None
+    if en_placa:
+        preparar_radio()
         import network
 
         def fabrica_wlan(modo):
@@ -88,47 +210,29 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     else:
         modo_ap = fabrica_wlan.AP_IF
         modo_sta = fabrica_wlan.STA_IF
-
+    ap = fabrica_wlan(modo_ap)
+    try:
+        ap.active(False)
+    except Exception:
+        pass
     sta = fabrica_wlan(modo_sta)
     casa_ok = False
     canal = None
-    aviso = ""
-    if ajustes.get("wifi_casa_activo") and ajustes.get("wifi_casa_nombre"):
+    motivo = ""
+    if ajustes.get("wifi_casa_activo") and (ajustes.get("wifi_casa_nombre") or "").strip():
         try:
-            sta.active(True)
-            clave = ajustes.get("wifi_casa_clave") or ""
-            if clave:
-                sta.connect(ajustes["wifi_casa_nombre"], clave)
-            else:
-                sta.connect(ajustes["wifi_casa_nombre"])
-            casa_ok = esperar_conexion(
-                sta.isconnected,
+            casa_ok, canal, motivo = intentar_casa(
+                sta,
+                ajustes.get("wifi_casa_nombre") or "",
+                ajustes.get("wifi_casa_clave") or "",
                 reloj,
                 dormir,
                 alimentar,
-                ESPERA_CASA_MS,
-                PASO_MS,
             )
-            if casa_ok:
-                try:
-                    canal = sta.config("channel")
-                except Exception:
-                    canal = None
-            else:
-                aviso = (
-                    "No entré en el Wi-Fi de casa. "
-                    "Sigo con la red del temporizador."
-                )
-                try:
-                    sta.active(False)
-                except Exception:
-                    pass
         except Exception:
             casa_ok = False
-            aviso = (
-                "No entré en el Wi-Fi de casa. "
-                "Sigo con la red del temporizador."
-            )
+            motivo = "fallo"
+        if not casa_ok:
             try:
                 sta.active(False)
             except Exception:
@@ -138,8 +242,7 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
             sta.active(False)
         except Exception:
             pass
-
-    ap = fabrica_wlan(modo_ap)
+    aviso = texto_aviso(motivo)
     _configurar_ap(ap, ajustes["nombre_red"], ajustes["clave_red"], canal)
     ap.active(True)
     encendido = esperar_conexion(
@@ -157,4 +260,5 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
         "sta": sta,
         "casa": casa_ok,
         "aviso": aviso,
+        "motivo": motivo,
     }

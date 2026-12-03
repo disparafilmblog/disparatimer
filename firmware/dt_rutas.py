@@ -100,10 +100,6 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         ctx.exposicion.parar()
         ctx.destino_fin = None
         return _json(200, {"ok": True, "estado": "reposo"})
-    if metodo == "POST" and ruta == "/api/firmware":
-        return _firmware(ctx, cabeceras, cuerpo)
-    if metodo == "POST" and ruta == "/api/firmware/aplicar":
-        return _aplicar(ctx, cuerpo)
     if metodo == "POST" and ruta == "/api/reiniciar":
         ctx.reles.apagar_ampliadora()
         return _json(200, {"ok": True, "reinicio": True}, True)
@@ -278,37 +274,3 @@ def _exponer(ctx, cuerpo):
     return _json(200, {"ok": True, "milisegundos": milis})
 
 
-def _firmware(ctx, cabeceras, cuerpo):
-    if _ocupado(ctx):
-        return _json(409, {"ok": False, "error": "ocupado"})
-    nombre = cabeceras.get("x-archivo", "")
-    sha = cabeceras.get("x-sha256") or None
-    tamano = cabeceras.get("x-tamano")
-    if isinstance(cuerpo, str):
-        cuerpo = cuerpo.encode("utf-8")
-    ok, info = dt_actualizacion.guardar_temporal(
-        ctx.disco, nombre, cuerpo, sha, tamano
-    )
-    if not ok:
-        codigo = 413 if info == "tamano" else 400
-        return _json(codigo, {"ok": False, "error": info})
-    return _json(200, {"ok": True, "archivo": nombre, "sha256": info, "tamano": len(cuerpo)})
-
-
-def _aplicar(ctx, cuerpo):
-    if _ocupado(ctx):
-        return _json(409, {"ok": False, "error": "ocupado"})
-    datos = _leer_json(cuerpo)
-    if datos is None:
-        return _json(400, {"ok": False, "error": "json"})
-    nombres = datos.get("archivos")
-    hashes = datos.get("hashes")
-    if nombres is not None and not isinstance(nombres, list):
-        return _json(400, {"ok": False, "error": "nombre"})
-    if hashes is not None and not isinstance(hashes, dict):
-        return _json(400, {"ok": False, "error": "hash"})
-    ctx.reles.apagar_ampliadora()
-    ok, motivo = dt_actualizacion.aplicar(ctx.disco, nombres, hashes)
-    if not ok:
-        return _json(400, {"ok": False, "error": motivo})
-    return _json(200, {"ok": True, "reinicio": True}, True)

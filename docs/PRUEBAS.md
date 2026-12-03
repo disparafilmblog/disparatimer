@@ -58,14 +58,15 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 6. Abre otra vez `http://192.168.4.1`. El nombre nuevo tiene que salir en la página.
 7. Para volver atrás, escribe otra vez `DISPARATIMER` y guarda.
 
-## 7. Wi-Fi de casa que no existe
+## 7. Wi-Fi de casa
 
-1. Marca «Usar también el Wi-Fi de casa».
-2. Escribe un nombre que no exista, por ejemplo `RED-QUE-NO-ESTA`, y una clave de 8 letras.
-3. Guarda.
-4. Espera medio minuto y vuelve a entrar en la red del temporizador.
-5. En la página tiene que salir un aviso de que no entró en el Wi-Fi de casa y que sigue con su red.
-6. Quita la marca, guarda, y comprueba que el aviso ya no sale al volver a entrar.
+1. Pulsa «Actualizar». Tiene que salir una lista. Elige tu red de 2,4 GHz, o «Otra red (escribir a mano)».
+2. Marca «Usar también el Wi-Fi de casa», escribe la clave y guarda.
+3. Espera un minuto y vuelve a entrar en la red del temporizador.
+4. Si entró, la página muestra la dirección de casa y `http://disparatimer.local`. Ábrelo desde un aparato que esté en esa misma red.
+5. Si no entró, el aviso dice el motivo: clave incorrecta, red no encontrada o se agotó el tiempo. No es la misma frase para los tres.
+6. Prueba un nombre que no exista, por ejemplo `RED-QUE-NO-ESTA`. Tiene que decir que no encuentra esa red.
+7. Quita la marca, guarda, y comprueba que el aviso ya no sale al volver a entrar.
 
 ## 8. Calibración
 
@@ -76,8 +77,8 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 
 ## 9. Programa y fábrica
 
-1. En la página, en «Programa», o sale «Tienes la última versión» o «Hay un programa nuevo (versión …)» con un botón Instalar.
-2. Si no hay internet, sale que no puede mirar. No es un fallo de los relés.
+1. En «Programa» se lee «Programa de DisparaTimer — versión instalada …». Habla del programa del temporizador, no de MicroPython.
+2. Con internet en casa, o sale «Tienes la última versión» o «Hay un programa nuevo» con Instalar. Sin internet, en unos 15 segundos sale «No puedo mirar si hay programa nuevo: sin internet.» No se queda en «Mirando…».
 3. Pulsa «Volver a los ajustes de fábrica» y confirma. La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
 4. El cable de GP22 a GND solo hace falta si olvidaste la clave y no entras a la página. Está explicado en Avanzado.
 

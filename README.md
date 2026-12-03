@@ -63,7 +63,7 @@ La primera vez, hazlo por el cable. Así entra también el archivo que deshace u
 3. Escribe otro nombre. La clave, si la cambias, tiene que tener entre 8 y 63 caracteres. En blanco significa «dejar la de ahora».
 4. Guarda. La placa se reinicia. En el móvil, entra en la red nueva.
 
-El Wi-Fi de casa es opcional. Si no consigue entrar, vuelve solo a su red. No hace falta para exponer ni para actualizar.
+El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página dice el motivo (clave, red no encontrada o tiempo) y sigue con su red. Si entra, muestra la dirección de casa y también responde en `http://disparatimer.local`. No hace falta para exponer. Para mirar si hay programa nuevo, sí hace falta: el móvil unido solo a `DISPARATIMER` no tiene internet.
 
 ## 4. Volver a los ajustes de fábrica
 
