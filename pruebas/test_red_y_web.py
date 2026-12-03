@@ -402,14 +402,14 @@ class PaginaNueva(unittest.TestCase):
 class DnsYSalida(unittest.TestCase):
     def test_misma_subred(self):
         self.assertTrue(dt_red.misma_subred("192.168.4.1", "192.168.4.20"))
-        self.assertFalse(dt_red.misma_subred("192.168.4.1", "192.168.0.11"))
+        self.assertFalse(dt_red.misma_subred("192.168.4.1", "192.168.1.10"))
         self.assertFalse(dt_red.misma_subred("no-ip", "192.168.4.1"))
 
     def test_reafirmar_salida(self):
         class Sta(object):
             def __init__(self):
                 self.conectado = True
-                self.cfg = ("192.168.0.24", "255.255.255.0", "192.168.0.1", "192.168.0.1")
+                self.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.1.1")
                 self.puesto = None
 
             def isconnected(self):
@@ -421,7 +421,7 @@ class DnsYSalida(unittest.TestCase):
                 self.puesto = valor
 
         sta = Sta()
-        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.0.1")
+        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.1.1")
         self.assertTrue(dt_red.reafirmar_salida(sta))
         self.assertEqual(sta.puesto, sta.cfg)
         sta.conectado = False
@@ -441,12 +441,12 @@ class DnsYSalida(unittest.TestCase):
         self.assertEqual(dt_actualizacion.parsear_respuesta_dns(respuesta, 0x1234), "1.2.3.4")
 
         def udp(peticion, servidor):
-            self.assertEqual(servidor, "192.168.0.1")
+            self.assertEqual(servidor, "192.168.1.1")
             return respuesta
 
         self.assertEqual(
             dt_actualizacion.resolver_host(
-                "api.github.com", dns="192.168.0.1", _udp=udp
+                "api.github.com", dns="192.168.1.1", _udp=udp
             ),
             "1.2.3.4",
         )
@@ -491,12 +491,12 @@ class Mdns(unittest.TestCase):
 
     def test_ip_segun_el_origen(self):
         self.assertEqual(
-            dt_mdns.ip_para("192.168.4.8", "192.168.4.1", "192.168.0.24"),
+            dt_mdns.ip_para("192.168.4.8", "192.168.4.1", "192.168.1.40"),
             "192.168.4.1",
         )
         self.assertEqual(
-            dt_mdns.ip_para("192.168.0.11", "192.168.4.1", "192.168.0.24"),
-            "192.168.0.24",
+            dt_mdns.ip_para("192.168.1.10", "192.168.4.1", "192.168.1.40"),
+            "192.168.1.40",
         )
 
     def test_atender_no_bloquea_si_no_hay_datos(self):
