@@ -16,6 +16,7 @@ Opciones para pruebas:
 """
 
 import locale
+import re
 import os
 import sys
 
@@ -65,7 +66,11 @@ def idioma_del_sistema():
             codigo = locale.getlocale()[0] or ""
         except Exception:
             codigo = ""
-    return "es" if "es" in codigo.lower()[:40] else "en"
+    codigo = codigo.lower()
+    # Inglés solo si el sistema está claramente en inglés; si no se sabe, español.
+    if re.search(r"(^|[^a-z])en([^a-z]|$)", codigo) and not re.search(r"(^|[^a-z])es([^a-z]|$)", codigo):
+        return "en"
+    return "es"
 
 
 def _opcion(nombre):
