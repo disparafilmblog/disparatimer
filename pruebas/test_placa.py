@@ -1,0 +1,224 @@
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Copyright (C) 2026 Disparafilm
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
+
+import os
+import unittest
+
+import soporte
+
+import boot
+import dt_actualizacion
+import dt_config
+import dt_exposicion
+import dt_reles
+import dt_version
+
+
+class Pines(unittest.TestCase):
+    def test_arranque_seguro_e_intercambio(self):
+        class Pin(object):
+            OUT = 1
+
+            def __init__(self, numero, modo):
+                self.numero = numero
+                self.v = 0
+
+            def on(self):
+                self.v = 1
+
+            def off(self):
+                self.v = 0
+
+            def toggle(self):
+                self.v ^= 1
+
+            def value(self):
+                return self.v
+
+        reles = dt_reles.Reles(Pin)
+        self.assertEqual(reles.ampliadora.numero, 16)
+        self.assertEqual(reles.seguridad.numero, 17)
+        self.assertEqual(reles.ampliadora.value(), 0)
+        self.assertEqual(reles.seguridad.value(), 1)
+        reles.intercambiar()
+        self.assertEqual(reles.ampliadora.value(), 1)
+        self.assertEqual(reles.seguridad.value(), 0)
+        reles.apagar_ampliadora()
+        self.assertEqual(reles.ampliadora.value(), 0)
+
+    def test_no_se_usan_gp4_ni_gp5(self):
+        for nombre in os.listdir(soporte.FIRMWARE):
+            if not nombre.endswith(".py"):
+                continue
+            ruta = os.path.join(soporte.FIRMWARE, nombre)
+            texto = open(ruta, encoding="utf-8").read()
+            self.assertNotIn("Pin(4", texto, nombre)
+            self.assertNotIn("Pin(5", texto, nombre)
+            self.assertNotIn("Pin(PIN_I2C", texto, nombre)
+
+
+class Configuracion(unittest.TestCase):
+    def test_fabrica_es_la_de_las_unidades_vendidas(self):
+        datos = dt_config.fabrica()
+        self.assertEqual(datos["nombre_red"], "DISPARATIMER")
+        self.assertEqual(datos["clave_red"], "DISPARAFILM")
+        self.assertEqual(datos["ajuste_ms"], 0)
+        self.assertFalse(datos["wifi_casa_activo"])
+
+    def test_archivo_ausente_o_roto(self):
+        disco = soporte.Memoria()
+        self.assertEqual(dt_config.cargar(disco)["nombre_red"], "DISPARATIMER")
+        disco.escribir("config.json", b"{roto")
+        self.assertEqual(dt_config.cargar(disco)["clave_red"], "DISPARAFILM")
+
+    def test_guardar_calibracion_no_borra_la_clave(self):
+        anterior = dt_config.fabrica()
+        ok, nuevo = dt_config.validar(
+            {
+                "nombre_red": "CUARTO-2",
+                "clave_red": "",
+                "wifi_casa_activo": False,
+                "wifi_casa_nombre": "",
+                "wifi_casa_clave": "",
+                "ajuste_ms": "40",
+            },
+            anterior,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(nuevo["clave_red"], "DISPARAFILM")
+        self.assertEqual(nuevo["ajuste_ms"], 40)
+        self.assertTrue(dt_config.cambia_la_red(anterior, dict(nuevo, nombre_red="OTRA")))
+        disco = soporte.Memoria()
+        dt_config.guardar(disco, nuevo)
+        self.assertEqual(dt_config.cargar(disco)["ajuste_ms"], 40)
+
+    def test_rechazos(self):
+        base = dt_config.fabrica()
+        ok, motivo = dt_config.validar(dict(base, clave_red="corta"), base)
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "clave_red")
+        ok, motivo = dt_config.validar(dict(base, ajuste_ms=9000), base)
+        self.assertEqual(motivo, "ajuste")
+        ok, motivo = dt_config.validar(
+            dict(base, wifi_casa_activo=True, wifi_casa_nombre="", wifi_casa_clave=""),
+            base,
+        )
+        self.assertEqual(motivo, "wifi_casa")
+
+    def test_la_vista_no_lleva_claves(self):
+        vista = dt_config.vista_publica(dt_config.fabrica())
+        self.assertNotIn("clave_red", vista)
+        self.assertNotIn("wifi_casa_clave", vista)
+
+
+class Actualizacion(unittest.TestCase):
+    def test_hash_tamano_y_nombre(self):
+        disco = soporte.Memoria({"main.py": b"print(1)\n"})
+        ok, motivo = dt_actualizacion.guardar_temporal(disco, "../main.py", b"print(2)\n")
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "nombre")
+        ok, motivo = dt_actualizacion.guardar_temporal(disco, "boot.py", b"print(2)\n")
+        self.assertEqual(motivo, "nombre")
+        ok, motivo = dt_actualizacion.guardar_temporal(
+            disco, "main.py", b"print(2)\n", "deadbeef"
+        )
+        self.assertEqual(motivo, "hash")
+        self.assertEqual(disco.leer("main.py"), b"print(1)\n")
+        ok, digest = dt_actualizacion.guardar_temporal(
+            disco, "main.py", b"print(2)\n", None, len(b"print(2)\n")
+        )
+        self.assertTrue(ok)
+        self.assertEqual(len(digest), 64)
+
+    def test_cambio_y_vuelta_atras(self):
+        disco = soporte.Memoria({"main.py": b"viejo\n", "dt_version.py": b"v=1\n"})
+        self.assertTrue(dt_actualizacion.guardar_temporal(disco, "main.py", b"nuevo\n")[0])
+        self.assertTrue(
+            dt_actualizacion.guardar_temporal(disco, "dt_version.py", b"v=2\n")[0]
+        )
+        ok, motivo = dt_actualizacion.aplicar(disco)
+        self.assertTrue(ok, motivo)
+        self.assertEqual(disco.leer("main.py"), b"nuevo\n")
+        self.assertEqual(disco.leer("main.py.copia"), b"viejo\n")
+        self.assertTrue(disco.existe(boot.ARCHIVO_PENDIENTE))
+        self.assertEqual(boot.revisar_actualizacion(disco), "seguir")
+        self.assertEqual(boot.revisar_actualizacion(disco), "seguir")
+        self.assertEqual(boot.revisar_actualizacion(disco), "reiniciar")
+        self.assertEqual(disco.leer("main.py"), b"viejo\n")
+        self.assertEqual(disco.leer("dt_version.py"), b"v=1\n")
+        self.assertFalse(disco.existe(boot.ARCHIVO_PENDIENTE))
+
+    def test_corte_a_medias_restaura_enseguida(self):
+        disco = soporte.Memoria({"main.py": b"viejo\n"})
+        dt_actualizacion.guardar_temporal(disco, "main.py", b"nuevo\n")
+        dt_actualizacion.aplicar(disco)
+        del disco.datos["main.py"]
+        self.assertEqual(boot.revisar_actualizacion(disco), "reiniciar")
+        self.assertEqual(disco.leer("main.py"), b"viejo\n")
+
+    def test_copia_suelta_sin_nota_se_recupera(self):
+        disco = soporte.Memoria({"dt_version.py.copia": b"v=1\n"})
+        self.assertEqual(boot.revisar_actualizacion(disco), "reiniciar")
+        self.assertEqual(disco.leer("dt_version.py"), b"v=1\n")
+
+    def test_confirmar_borra_la_nota(self):
+        disco = soporte.Memoria({"main.py": b"viejo\n"})
+        dt_actualizacion.guardar_temporal(disco, "main.py", b"nuevo\n")
+        dt_actualizacion.aplicar(disco)
+        dt_actualizacion.confirmar_arranque(disco)
+        self.assertEqual(boot.revisar_actualizacion(disco), "seguir")
+        self.assertEqual(disco.leer("main.py"), b"nuevo\n")
+
+    def test_mismos_nombres_que_boot(self):
+        self.assertEqual(dt_actualizacion.ARCHIVO_PENDIENTE, boot.ARCHIVO_PENDIENTE)
+        self.assertEqual(dt_actualizacion.ARCHIVO_INTENTOS, boot.ARCHIVO_INTENTOS)
+        self.assertEqual(dt_actualizacion.UMBRAL_INTENTOS, boot.UMBRAL_INTENTOS)
+        texto = open(os.path.join(soporte.FIRMWARE, "boot.py"), encoding="utf-8").read()
+        self.assertNotIn("import dt_", texto)
+
+
+class Fabrica(unittest.TestCase):
+    def test_puente(self):
+        lecturas = [0, 0, 0]
+
+        def leer():
+            return lecturas.pop(0)
+
+        self.assertTrue(boot.puente_fabrica(leer, lambda ms: None))
+        self.assertFalse(boot.puente_fabrica(lambda: 1, lambda ms: None))
+        sueltas = [0, 1]
+
+        def leer_suelta():
+            return sueltas.pop(0)
+
+        self.assertFalse(boot.puente_fabrica(leer_suelta, lambda ms: None))
+
+
+class Chip(unittest.TestCase):
+    def test_deteccion(self):
+        self.assertEqual(
+            dt_version.detectar_chip("Raspberry Pi Pico W with RP2040"), "rp2040"
+        )
+        self.assertEqual(
+            dt_version.detectar_chip("Raspberry Pi Pico 2 W with RP2350"), "rp2350"
+        )
+        self.assertEqual(dt_version.detectar_chip("otra"), "desconocido")
+
+
+class Decimas(unittest.TestCase):
+    def test_tiempos_que_no_son_exactos_en_binario(self):
+        reloj = soporte.RelojManual()
+        reles = soporte.RelesFalsos()
+        exp = dt_exposicion.Exposicion(reloj, reles, 0)
+        ok, _motivo, milis = exp.iniciar(0.1)
+        self.assertTrue(ok)
+        self.assertEqual(milis, 100)
+        ok, _motivo, milis = dt_exposicion.Exposicion(
+            soporte.RelojManual(), soporte.RelesFalsos(), 0
+        ).iniciar(0.3)
+        self.assertEqual(milis, 300)
+
+
+if __name__ == "__main__":
+    unittest.main()

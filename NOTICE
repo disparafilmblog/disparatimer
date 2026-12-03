@@ -1,0 +1,14 @@
+DisparaTimer
+Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+Copyright (C) 2026 Disparafilm
+
+El firmware deriva de Raspberry/main.py, obra de visogonzalez,
+publicada en https://github.com/visogonzalez/DisparaTimer
+bajo la Licencia Pública General de GNU, versión 3.
+
+App Android de visogonzalez:
+https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
+
+Este repositorio completo se distribuye bajo la GNU GPL v3.0 únicamente.
+El texto de la licencia está en el archivo LICENSE.
+No hay garantía. Ver las secciones 15 y 16 de esa licencia.

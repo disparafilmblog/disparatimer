@@ -1,0 +1,60 @@
+# DisparaTimer — prepara los archivos de una publicación.
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Copyright (C) 2026 Disparafilm
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
+
+import hashlib
+import os
+import zipfile
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIRMWARE = os.path.join(RAIZ, "firmware")
+
+
+def lista_firmware():
+    nombres = []
+    with open(os.path.join(FIRMWARE, "MANIFEST.txt"), encoding="utf-8") as archivo:
+        for linea in archivo:
+            linea = linea.split("#", 1)[0].strip()
+            if linea:
+                nombres.append(linea)
+    return nombres
+
+
+def empaquetar(destino):
+    os.makedirs(destino, exist_ok=True)
+    nombres = lista_firmware()
+    sumas = []
+    for nombre in nombres:
+        origen = os.path.join(FIRMWARE, nombre)
+        with open(origen, "rb") as archivo:
+            contenido = archivo.read()
+        with open(os.path.join(destino, nombre), "wb") as salida:
+            salida.write(contenido)
+        digest = hashlib.sha256(contenido).hexdigest()
+        sumas.append((digest, nombre))
+    zip_ruta = os.path.join(destino, "firmware.zip")
+    with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as paquete:
+        for nombre in nombres:
+            paquete.write(os.path.join(FIRMWARE, nombre), nombre)
+    lineas = ["{}  {}".format(digest, nombre) for digest, nombre in sumas]
+    with open(os.path.join(destino, "SHA256SUMS.txt"), "w", encoding="utf-8") as archivo:
+        archivo.write("\n".join(lineas) + "\n")
+    notas = os.path.join(destino, "NOTAS.md")
+    with open(notas, "w", encoding="utf-8") as archivo:
+        archivo.write(
+            "Firmware DisparaTimer.\n\n"
+            "La app con internet descarga estos archivos y los sube a la Pico "
+            "por la red del propio temporizador. No subas boot.py por esa vía: "
+            "solo se instala por USB.\n\n"
+            "Detalle del protocolo: docs/PROTOCOLO.md del repositorio.\n"
+            "Licencia: GNU GPL v3.0 únicamente.\n"
+            "Autor original del firmware y del proyecto: visogonzalez.\n"
+        )
+    return nombres
+
+
+if __name__ == "__main__":
+    ruta = os.path.join(RAIZ, "dist")
+    creados = empaquetar(ruta)
+    print("Empaquetados", len(creados), "archivos en", ruta)

@@ -1,0 +1,126 @@
+# DisparaTimer — órdenes para copiar archivos a MicroPython.
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Copyright (C) 2026 Disparafilm
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
+# Autor original del firmware y del proyecto DisparaTimer: visogonzalez
+# https://github.com/visogonzalez/DisparaTimer
+# App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
+# Modificado en diciembre de 2026.
+
+"""Texto que se envía al intérprete de la placa, en trozos pequeños.
+
+main.py se escribe como main.py.nuevo y solo al final sustituye al
+anterior. Si el nuevo no arranca, boot.py recupera la copia.
+"""
+
+import base64
+import os
+
+
+SONDA = (
+    "import sys, os\n"
+    "u = os.uname()\n"
+    "v = sys.implementation.version\n"
+    "print('MP|' + str(v[0]) + '.' + str(v[1]) + '.' + str(v[2]))\n"
+    "print('MAQUINA|' + u.machine)\n"
+    "print('RELEASE|' + u.release)\n"
+)
+
+SONDA_PROGRAMA = (
+    "import dt_version\n"
+    "print('FW|' + dt_version.VERSION)\n"
+)
+
+
+def trozos(nombre, contenido, tamano=192):
+    if not isinstance(contenido, (bytes, bytearray)) or not contenido:
+        raise ValueError("vacio")
+    ordenes = []
+    primero = True
+    inicio = 0
+    while inicio < len(contenido):
+        parte = bytes(contenido[inicio : inicio + tamano])
+        inicio += tamano
+        codigo = base64.b64encode(parte).decode("ascii")
+        modo = "wb" if primero else "ab"
+        primero = False
+        ordenes.append(
+            "import ubinascii\n"
+            "f=open({0!r},{1!r})\n"
+            "f.write(ubinascii.a2b_base64({2!r}))\n"
+            "f.close()\n".format(nombre, modo, codigo)
+        )
+    return ordenes
+
+
+def orden_de_tamano(nombre):
+    return "import os\nprint('TAM|' + str(os.stat({0!r})[6]))\n".format(nombre)
+
+
+def orden_de_respaldo(nombre):
+    """Pasa el archivo actual a nombre.copia antes de escribir el nuevo."""
+    copia = nombre + ".copia"
+    return (
+        "import os\n"
+        "try:\n"
+        "    os.remove({copia!r})\n"
+        "except OSError:\n"
+        "    pass\n"
+        "try:\n"
+        "    os.rename({nombre!r}, {copia!r})\n"
+        "except OSError:\n"
+        "    pass\n"
+    ).format(copia=copia, nombre=nombre)
+
+
+def orden_de_canje(nombres=None):
+    if not nombres:
+        nombres = ["main.py"]
+    nota = "\n".join(nombres) + "\n"
+    return (
+        "import os\n"
+        "def ren(a, b):\n"
+        "    try:\n"
+        "        os.remove(b)\n"
+        "    except OSError:\n"
+        "        pass\n"
+        "    os.rename(a, b)\n"
+        "try:\n"
+        "    ren('main.py', 'main.py.copia')\n"
+        "except OSError:\n"
+        "    pass\n"
+        "ren('main.py.nuevo', 'main.py')\n"
+        "f=open('actualizacion.pendiente','w')\n"
+        "f.write({nota})\n"
+        "f.close()\n"
+        "import machine\n"
+        "machine.reset()\n"
+    ).format(nota=repr(nota))
+
+
+def leer_manifiesto(ruta):
+    nombres = []
+    with open(ruta, encoding="utf-8") as archivo:
+        for linea in archivo:
+            linea = linea.split("#", 1)[0].strip()
+            if linea:
+                nombres.append(linea)
+    return nombres
+
+
+def orden_de_copia(nombres):
+    """Módulos y boot.py primero. main.py se queda para el canje."""
+    directos = []
+    tiene_main = False
+    for nombre in nombres:
+        if nombre == "main.py":
+            tiene_main = True
+        else:
+            directos.append(nombre)
+    if not tiene_main:
+        raise ValueError("falta main.py")
+    return directos, "main.py.nuevo"
+
+
+def carpeta_firmware(aqui):
+    return os.path.normpath(os.path.join(os.path.dirname(aqui), "..", "firmware"))

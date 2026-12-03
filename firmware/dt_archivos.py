@@ -1,0 +1,50 @@
+# DisparaTimer — lectura y escritura de archivos en la Pico.
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Copyright (C) 2026 Disparafilm
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
+# Autor original del firmware y del proyecto DisparaTimer: visogonzalez
+# https://github.com/visogonzalez/DisparaTimer
+# App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
+# Modificado en diciembre de 2026.
+
+import os
+
+
+class Disco(object):
+    """Operaciones mínimas, compartidas por la placa y las pruebas."""
+
+    def existe(self, nombre):
+        try:
+            os.stat(nombre)
+            return True
+        except OSError:
+            return False
+
+    def leer(self, nombre):
+        with open(nombre, "rb") as archivo:
+            return archivo.read()
+
+    def escribir(self, nombre, contenido):
+        if isinstance(contenido, str):
+            contenido = contenido.encode("utf-8")
+        temporal = nombre + ".parte"
+        with open(temporal, "wb") as archivo:
+            archivo.write(contenido)
+        if self.existe(nombre):
+            os.remove(nombre)
+        os.rename(temporal, nombre)
+
+    def borrar(self, nombre):
+        try:
+            os.remove(nombre)
+            return True
+        except OSError:
+            return False
+
+    def renombrar(self, origen, destino):
+        if self.existe(destino):
+            os.remove(destino)
+        os.rename(origen, destino)
+
+    def listar(self):
+        return list(os.listdir())
