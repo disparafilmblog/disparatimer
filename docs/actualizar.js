@@ -121,14 +121,15 @@ class Enlace {
     if (!codigo.endsWith("\n")) codigo += "\n";
     await this.escribir(codigo);
     await this.escribir(new Uint8Array([0x04]));
-    const visto = await this.esperar((buf) => contar(buf, 0x04) >= 2, ms || 5000);
-    const partes = partirPor(visto, 0x04);
-    const salida = textoDe(partes[1] || new Uint8Array(0));
-    const error = textoDe(partes[2] || new Uint8Array(0));
-    if (salida.includes("Traceback") || error.includes("Traceback")) {
-      throw new Error(error || salida);
+    const visto = await this.esperar((buf) => respuestaCompleta(buf), ms || 5000);
+    if (!respuestaCompleta(visto)) {
+      throw new Error("La placa no contestó entero.");
     }
-    return salida;
+    const leido = interpretarRaw(visto);
+    if (leido.salida.includes("Traceback") || leido.error.includes("Traceback")) {
+      throw new Error(leido.error || leido.salida);
+    }
+    return leido.salida;
   }
 
   async cerrar() {
@@ -143,23 +144,41 @@ function textoDe(bytes) {
   return new TextDecoder().decode(bytes);
 }
 
-function contar(bytes, marca) {
-  let n = 0;
-  for (let i = 0; i < bytes.length; i += 1) if (bytes[i] === marca) n += 1;
-  return n;
+function respuestaCompleta(bytes) {
+  let vistos = 0;
+  let segundo = -1;
+  for (let i = 0; i < bytes.length; i += 1) {
+    if (bytes[i] === 0x04) {
+      vistos += 1;
+      if (vistos === 2) segundo = i;
+    }
+  }
+  if (vistos < 2) return false;
+  for (let i = segundo + 1; i < bytes.length; i += 1) {
+    if (bytes[i] === 0x3e) return true;
+  }
+  return false;
 }
 
-function partirPor(bytes, marca) {
+/* La Pico contesta: OK + salida + 0x04 + error + 0x04 + '>'.
+   Una orden sin salida es exactamente OK 0x04 0x04 '>'.
+   La misma lectura está en instalador/copiar.py. */
+function interpretarRaw(bytes) {
   const partes = [];
   let inicio = 0;
   for (let i = 0; i < bytes.length; i += 1) {
-    if (bytes[i] === marca) {
+    if (bytes[i] === 0x04) {
       partes.push(bytes.subarray(inicio, i));
       inicio = i + 1;
     }
   }
-  partes.push(bytes.subarray(inicio));
-  return partes;
+  if (inicio <= bytes.length) partes.push(bytes.subarray(inicio));
+  let cabeza = partes[0] || new Uint8Array(0);
+  if (cabeza.length >= 2 && cabeza[0] === 0x4f && cabeza[1] === 0x4b) {
+    cabeza = cabeza.subarray(2);
+  }
+  const error = partes.length > 1 ? partes[1] : new Uint8Array(0);
+  return { salida: textoDe(cabeza), error: textoDe(error) };
 }
 
 function ordenTrozo(nombre, bytes, desde, primero) {
@@ -325,6 +344,8 @@ async function copiar() {
         2000
       );
     } catch (error) {
+      const aviso = error.message || String(error);
+      if (aviso.includes("Traceback")) throw error;
       anotar("La placa se reinició (el cable se corta: es normal).");
     }
     ponerEstado("Programa copiado. Desenchufa el USB y enchufa la fuente de 5 V. La ampliadora debe seguir apagada.", "ok");

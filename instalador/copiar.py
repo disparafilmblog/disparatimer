@@ -57,6 +57,51 @@ def orden_de_tamano(nombre):
     return "import os\nprint('TAM|' + str(os.stat({0!r})[6]))\n".format(nombre)
 
 
+def respuesta_completa(bruto):
+    """True cuando ya llegó OK/salida, el error y el aviso '>' final."""
+    if not isinstance(bruto, (bytes, bytearray)):
+        return False
+    vistos = 0
+    segundo = -1
+    for indice, byte in enumerate(bruto):
+        if byte == 4:
+            vistos += 1
+            if vistos == 2:
+                segundo = indice
+    if vistos < 2:
+        return False
+    return b">" in bruto[segundo + 1 :]
+
+
+def interpretar_respuesta_raw(bruto):
+    """Lee lo que contesta la Pico en raw REPL.
+
+    Formato medido en una Pico W con MicroPython 1.29.0:
+    b'OK' + salida + b'\\x04' + error + b'\\x04' + b'>'
+    Una orden sin salida es exactamente b'OK\\x04\\x04>'.
+    La salida va pegada a OK, no después del primer \\x04.
+    """
+    if not isinstance(bruto, (bytes, bytearray)):
+        bruto = b""
+    partes = bytes(bruto).split(b"\x04")
+    cabeza = partes[0] if partes else b""
+    if cabeza.startswith(b"OK"):
+        salida = cabeza[2:]
+    else:
+        salida = cabeza
+    error = partes[1] if len(partes) > 1 else b""
+    return salida, error
+
+
+def texto_de_respuesta(bruto):
+    """Devuelve la salida como texto, o lanza si la placa mandó un error."""
+    salida, error = interpretar_respuesta_raw(bruto)
+    if b"Traceback" in error or b"Traceback" in salida:
+        aviso = error or salida
+        raise RuntimeError(aviso.decode("utf-8", "replace"))
+    return salida.decode("utf-8", "replace")
+
+
 def orden_de_respaldo(nombre):
     """Pasa el archivo actual a nombre.copia antes de escribir el nuevo."""
     copia = nombre + ".copia"

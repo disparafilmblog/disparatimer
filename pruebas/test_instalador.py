@@ -40,6 +40,72 @@ class Placas(unittest.TestCase):
         self.assertTrue(placas.version_suficiente("pico2w", (1, 24, 0)))
 
 
+class RespuestaPlaca(unittest.TestCase):
+    def test_orden_sin_salida_como_en_la_pico_w(self):
+        # Medido en una Pico W, MicroPython 1.29.0, raw REPL.
+        bruto = b"OK\x04\x04>"
+        self.assertTrue(copiar.respuesta_completa(bruto))
+        salida, error = copiar.interpretar_respuesta_raw(bruto)
+        self.assertEqual(salida, b"")
+        self.assertEqual(error, b"")
+        self.assertEqual(copiar.texto_de_respuesta(bruto), "")
+        # El fallo era leer el trozo de después del primer 0x04: ahí está el error, vacío.
+        self.assertEqual(bruto.split(b"\x04")[1], b"")
+
+    def test_version_y_tamano_van_pegados_a_ok(self):
+        sonda = (
+            b"OKMP|1.29.0\r\n"
+            b"MAQUINA|Raspberry Pi Pico W with RP2040\r\n"
+            b"RELEASE|1.29.0\r\n"
+            b"\x04\x04>"
+        )
+        salida, error = copiar.interpretar_respuesta_raw(sonda)
+        self.assertIn(b"MP|1.29.0", salida)
+        self.assertIn(b"Pico W", salida)
+        self.assertEqual(error, b"")
+        tam = b"OKTAM|6033\r\n\x04\x04>"
+        self.assertIn(b"TAM|6033", copiar.interpretar_respuesta_raw(tam)[0])
+        self.assertFalse(copiar.respuesta_completa(b"OK\x04\x04"))
+        self.assertFalse(copiar.respuesta_completa(b"OKTAM|6033\r\n\x04"))
+
+    def test_el_error_va_entre_los_dos_cortes(self):
+        bruto = b"OK\x04Traceback (most recent call last):\r\nNameError: x\r\n\x04>"
+        salida, error = copiar.interpretar_respuesta_raw(bruto)
+        self.assertEqual(salida, b"")
+        self.assertIn(b"Traceback", error)
+        with self.assertRaises(RuntimeError):
+            copiar.texto_de_respuesta(bruto)
+
+    def test_la_pagina_web_lee_igual(self):
+        js = open(os.path.join(soporte.RAIZ, "docs", "actualizar.js"), encoding="utf-8").read()
+        inicio = js.index("function textoDe")
+        fin = js.index("function ordenTrozo")
+        programa = js[inicio:fin] + r"""
+const casos = [
+  ["OK\x04\x04>", "", ""],
+  ["OKTAM|6033\r\n\x04\x04>", "TAM|6033\r\n", ""],
+  ["OK\x04Traceback (most recent call last):\r\n\x04>", "", "Traceback (most recent call last):\r\n"],
+];
+for (const [bruto, salida, error] of casos) {
+  const bytes = new TextEncoder().encode(bruto);
+  if (!respuestaCompleta(bytes)) throw new Error("incompleta " + bruto);
+  const leido = interpretarRaw(bytes);
+  if (leido.salida !== salida || leido.error !== error) {
+    throw new Error(JSON.stringify(leido) + " != " + salida + " / " + error);
+  }
+}
+if (respuestaCompleta(new TextEncoder().encode("OK\x04\x04"))) {
+  throw new Error("falta el aviso final");
+}
+"""
+        hecho = subprocess.run(
+            ["node", "--input-type=module", "-e", programa],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(hecho.returncode, 0, hecho.stderr or hecho.stdout)
+
+
 class Copia(unittest.TestCase):
     def test_los_trozos_reconstruyen_el_archivo(self):
         contenido = os.urandom(500)

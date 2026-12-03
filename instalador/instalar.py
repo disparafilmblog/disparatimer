@@ -214,16 +214,15 @@ def ejecutar(serie, codigo, segundos=4):
     serie.escribir(b"\x04")
     limite = time.time() + segundos
     while time.time() < limite:
-        if serie.buf.count(b"\x04") >= 2:
+        if copiar.respuesta_completa(serie.buf):
             break
-        serie._leer_un_rato(0.3)
+        serie._leer_un_rato(0.2)
     bruto = serie.tomar()
-    partes = bruto.split(b"\x04")
-    salida = partes[1] if len(partes) > 1 else b""
-    error = partes[2] if len(partes) > 2 else b""
-    if b"Traceback" in error or b"Traceback" in salida:
-        raise RuntimeError(error.decode("utf-8", "replace") or salida.decode("utf-8", "replace"))
-    return salida.decode("utf-8", "replace")
+    if not copiar.respuesta_completa(bruto):
+        raise RuntimeError(
+            "La placa no contestó entero. Desenchúfala, enchúfala y vuelve a empezar."
+        )
+    return copiar.texto_de_respuesta(bruto)
 
 
 def copiar_programa(ruta_serie):
@@ -237,16 +236,25 @@ def copiar_programa(ruta_serie):
         decir("La placa responde. Miro qué sistema tiene.")
         texto = ejecutar(serie, copiar.SONDA, 4)
         decir(texto.strip() or "(sin datos de versión)")
+        if "MP|" not in texto:
+            raise RuntimeError(
+                "La placa no dijo su versión. Desenchúfala, enchúfala y vuelve a empezar."
+            )
         for nombre in directos:
             ejecutar(serie, copiar.orden_de_respaldo(nombre), 4)
             _enviar_archivo(serie, os.path.join(firmware, nombre), nombre)
         _enviar_archivo(serie, os.path.join(firmware, "main.py"), nombre_main)
         decir("Cambio el programa y reinicio la placa.")
         try:
-            ejecutar(serie, copiar.orden_de_canje(directos + ["main.py"]), 2)
-        except Exception:
-            # machine.reset() corta el cable: es lo esperado.
-            pass
+            ejecutar(serie, copiar.orden_de_canje(directos + ["main.py"]), 3)
+        except RuntimeError as error:
+            # El reinicio corta el cable antes de la respuesta completa.
+            # Un error de Python sí hay que verlo.
+            if "Traceback" in str(error):
+                raise
+            decir("La placa se reinicia. Es normal que el cable se corte.")
+        except OSError:
+            decir("La placa se reinicia. Es normal que el cable se corte.")
     finally:
         serie.cerrar()
 
