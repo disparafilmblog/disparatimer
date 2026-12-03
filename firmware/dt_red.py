@@ -1,6 +1,6 @@
 # DisparaTimer — red propia y, si se pide, Wi-Fi de casa.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 # https://github.com/visogonzalez/DisparaTimer
@@ -17,6 +17,35 @@ es el mismo que usaba el main.py original de visogonzalez.
 PM_ORIGINAL = 0x111022
 ESPERA_CASA_MS = 15000
 PASO_MS = 200
+
+
+def nombres_de_escaneo(filas):
+    """Saca los nombres de lo que devuelve el escaneo de la Pico."""
+    vistos = []
+    for fila in filas or []:
+        if not fila:
+            continue
+        nombre = fila[0]
+        if isinstance(nombre, bytes):
+            try:
+                nombre = nombre.decode("utf-8")
+            except Exception:
+                continue
+        nombre = str(nombre).replace("\x00", "").strip()
+        if nombre and nombre not in vistos:
+            vistos.append(nombre)
+    return vistos
+
+
+def escanear_nombres(sta, alimentar=None):
+    try:
+        sta.active(True)
+        if alimentar:
+            alimentar()
+        filas = sta.scan()
+    except Exception:
+        return []
+    return nombres_de_escaneo(filas)
 
 
 def esperar_conexion(listo, reloj, dormir, alimentar, limite_ms, paso_ms):

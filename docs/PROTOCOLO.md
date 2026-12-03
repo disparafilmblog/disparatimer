@@ -12,12 +12,35 @@ distinguir el chip: la placa lo dice en la respuesta de versión.
 - Versión de este protocolo: **1**
 - Firmware de esta entrega: **1.0.0**
 
-Licencia del programa: GNU GPL v3.0 únicamente.
-© 2026 Jesús Rodríguez de Medina (Disparafilm).
-Basado en el trabajo original de Juan Carlos Viso (visogonzalez),
-<https://github.com/visogonzalez/DisparaTimer>.
-App Android original:
-<https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer>.
+DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de
+[visogonzalez](https://github.com/visogonzalez/DisparaTimer) (GPL-3.0).
+[App iOS](https://apps.apple.com/es/app/disparatimer/id6744536272) -
+[App Android](https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer).
+
+## 0. Dos idiomas, y cómo pasar al nuevo
+
+La placa entiende **a la vez** el idioma viejo y el nuevo.
+
+**Idioma viejo (las apps que ya están publicadas).** Es el de
+`main.py` de visogonzalez: cualquier paquete UDP que no sea una orden
+del idioma nuevo **intercambia los dos relés y no responde**. Así
+siguen funcionando la app Android `com.ebookfrenzy.disparafilmtimer`
+y la app iOS de Ángel (DisparaTimer 1.4.0, build 77, en el App Store).
+El repositorio `angeldrj/Disparatimer` solo tiene el código 1.0 de
+abril de 2025, así que no damos por conocidos otros mensajes: si no
+reconocemos la orden, se hace el intercambio clásico.
+
+**Idioma nuevo.** Una línea de texto por mensaje (`VERSION`, `EXPONER`,
+`PARAR`, `ESTADO`). La consulta de presentación es `VERSION`. Si hay
+respuesta `OK VERSION …`, la app usa el idioma nuevo. Si no hay
+respuesta en unos 500 ms, la placa es antigua: la app usa el idioma
+viejo, manda un segundo paquete para dejar la ampliadora apagada, y
+puede decir a la persona que hay un programa nuevo. Cómo actualizar:
+entrar en la red del temporizador y abrir `http://192.168.4.1`.
+
+Las órdenes son siempre **una línea de texto UTF-8**. Más adelante el
+mismo texto podrá ir por Bluetooth. El Wi-Fi se queda como plan B.
+Esta versión no tiene Bluetooth.
 
 ## 1. Cómo saber si la placa es nueva
 

@@ -1,6 +1,6 @@
 # DisparaTimer — página de ajustes que sirve la propia Pico.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 # https://github.com/visogonzalez/DisparaTimer
@@ -86,13 +86,15 @@ button.peligro { background: var(--color-peligro); color: var(--color-fondo); }
 .ok { color: var(--color-ok); }
 .pie { margin-top: var(--espacio-xl); font-size: var(--texto-pequeno); }
 a { color: var(--color-acento); }
+#lista_redes { display: flex; flex-wrap: wrap; gap: var(--espacio-s); }
+.oculto { display: none; }
+summary { cursor: pointer; color: var(--color-texto); }
 </style>
 </head>
 <body>
 <main>
   <h1>Ajustes de DisparaTimer</h1>
-  <p id="resumen">Cargando…</p>
-  <p id="aviso" class="aviso"></p>
+  <p id="version">Versión …</p>
 
   <section class="tarjeta">
     <h2>Red del temporizador</h2>
@@ -106,19 +108,18 @@ a { color: var(--color-acento); }
 
   <section class="tarjeta">
     <h2>Wi-Fi de casa (opcional)</h2>
-    <p>Si no entra en el Wi-Fi de casa, el temporizador vuelve solo a su red.</p>
+    <p>Si no entra en el Wi-Fi de casa, el temporizador vuelve solo a su red. Hace falta para mirar si hay un programa nuevo.</p>
     <label><input id="casa_activa" type="checkbox"> Usar también el Wi-Fi de casa</label>
-    <label for="casa_nombre">Nombre del Wi-Fi de casa</label>
-    <input id="casa_nombre" type="text" maxlength="32" autocomplete="off">
+    <div class="fila">
+      <button id="buscar_redes" type="button" class="secundario">Buscar redes</button>
+      <button id="red_a_mano" type="button" class="secundario">Escribir a mano</button>
+    </div>
+    <div id="lista_redes"></div>
+    <p id="nota_redes"></p>
+    <label for="casa_nombre" id="etiqueta_casa" class="oculto">Nombre del Wi-Fi de casa</label>
+    <input id="casa_nombre" class="oculto" type="text" maxlength="32" autocomplete="off">
     <label for="casa_clave">Clave del Wi-Fi de casa</label>
     <input id="casa_clave" type="password" maxlength="63" autocomplete="new-password" placeholder="En blanco = no cambiar">
-  </section>
-
-  <section class="tarjeta">
-    <h2>Calibración</h2>
-    <p>Si la ampliadora se queda encendida un poco menos de lo que pides, pon un número positivo. Si se queda más, pon un número negativo. 1000 son un segundo. De fábrica está en 0.</p>
-    <label for="ajuste">Ajuste en milisegundos (de -2000 a 2000)</label>
-    <input id="ajuste" type="number" min="-2000" max="2000" step="1" value="0">
     <div class="fila">
       <button id="guardar" type="button">Guardar ajustes</button>
     </div>
@@ -139,27 +140,36 @@ a { color: var(--color-acento); }
   </section>
 
   <section class="tarjeta">
-    <h2>Instalar un programa nuevo</h2>
-    <p>Elige los archivos <strong>main.py</strong> y los que empiezan por <strong>dt_</strong>. No subas boot.py por aquí.</p>
+    <h2>Programa</h2>
+    <p id="nota_version">Mirando…</p>
+    <div class="fila">
+      <button id="instalar" type="button" class="oculto">Instalar</button>
+    </div>
+  </section>
+
+  <div class="fila">
+    <button id="fabrica" type="button" class="peligro">Volver a los ajustes de fábrica</button>
+  </div>
+
+  <details class="tarjeta">
+    <summary>Avanzado</summary>
+    <h2>Calibración</h2>
+    <p>Déjalo en 0. La app manda el tiempo exacto y la placa lo cuenta. Este número solo compensa si el relé o la bombilla tardan un poco. Positivo alarga la luz. 1000 son un segundo.</p>
+    <label for="ajuste">Ajuste en milisegundos (de -2000 a 2000)</label>
+    <input id="ajuste" type="number" min="-2000" max="2000" step="1" value="0">
+    <h2>Si olvidas la clave</h2>
+    <p>Apaga el temporizador. Une el pin GP22 con el GND que está entre GP22 y GP21. Enchufa. El piloto parpadea. Quita el cable. Se borran los ajustes. El programa se queda. La red vuelve a ser DISPARATIMER y la clave DISPARAFILM.</p>
+    <h2>Subir archivos a mano</h2>
+    <p>Solo si la instalación normal no funciona. Elige main.py y los archivos dt_. No subas boot.py.</p>
     <input id="archivos" type="file" accept=".py" multiple>
     <div class="fila">
-      <button id="subir" type="button">Subir archivos</button>
-      <button id="aplicar" type="button" class="peligro">Instalar y reiniciar</button>
+      <button id="subir" type="button" class="secundario">Subir archivos</button>
+      <button id="aplicar" type="button" class="secundario">Instalar y reiniciar</button>
     </div>
     <p id="nota_firmware"></p>
-  </section>
+  </details>
 
-  <section class="tarjeta">
-    <h2>Volver a los ajustes de fábrica</h2>
-    <p>Apaga el temporizador. Une con un cable el pin <strong>GP22</strong> y el pin <strong>GND</strong> que está entre GP22 y GP21. Enchufa. El piloto parpadea. Quita el cable y vuelve a enchufar. Se borran el nombre de la red y la calibración. El programa no se borra.</p>
-    <p>De fábrica la red vuelve a llamarse DISPARATIMER y la clave es DISPARAFILM.</p>
-  </section>
-
-  <p class="pie">DisparaTimer. Programa libre GPL-3.0, sin garantía.
-  © 2026 Jesús Rodríguez de Medina (Disparafilm).
-  Basado en el trabajo original de Juan Carlos Viso (visogonzalez).
-  <a href="https://github.com/visogonzalez/DisparaTimer">Repositorio original</a>.
-  <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a>.</p>
+  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0). <a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> - <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a>.</p>
 </main>
 <script>
 var hashes = {};
@@ -168,19 +178,83 @@ function texto(id, valor, clase) {
   n.textContent = valor || "";
   n.className = clase || "";
 }
+var plan = null;
 function leerEstado() {
   fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
-    var linea = "Versión " + d.version + " · " + d.chip + " · " + d.estado;
-    linea += " · red " + d.nombre_red + " · " + d.ip_propia;
-    if (d.ip_casa) linea += " · casa " + d.ip_casa;
-    texto("resumen", linea, "ok");
-    texto("aviso", d.aviso_red || "", "aviso");
+    document.getElementById("version").textContent = "Versión " + d.version;
     document.getElementById("nombre").value = d.nombre_red || "";
     document.getElementById("casa_activa").checked = !!d.wifi_casa_activo;
     document.getElementById("casa_nombre").value = d.wifi_casa_nombre || "";
+    if (d.wifi_casa_nombre) {
+      document.getElementById("casa_nombre").className = "";
+      document.getElementById("etiqueta_casa").className = "";
+    }
     document.getElementById("ajuste").value = d.ajuste_ms;
+    if (d.aviso_red) texto("nota_redes", d.aviso_red, "aviso");
+    mirarPrograma(d.version);
   }).catch(function () {
-    texto("resumen", "No pude leer el estado. Recarga la página.", "aviso");
+    document.getElementById("version").textContent = "Versión";
+  });
+}
+function pintarPrograma(hay, remota) {
+  var boton = document.getElementById("instalar");
+  if (hay) {
+    texto("nota_version", "Hay un programa nuevo (versión " + remota + ")", "aviso");
+    boton.className = "";
+    return;
+  }
+  if (remota) {
+    texto("nota_version", "Tienes la última versión", "ok");
+    boton.className = "oculto";
+    plan = null;
+    return;
+  }
+  texto("nota_version", "No puedo mirar si hay un programa nuevo.", "aviso");
+  boton.className = "oculto";
+  plan = null;
+}
+function numeros(texto) {
+  return String(texto || "").replace(/^v/i, "").split(".").map(function (n) { return parseInt(n, 10) || 0; });
+}
+function esMasNueva(remota, local) {
+  var a = numeros(remota);
+  var b = numeros(local);
+  var i;
+  for (i = 0; i < 3; i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+function mirarPrograma(local) {
+  texto("nota_version", "Mirando…", "");
+  fetch("/api/actualizacion").then(function (r) { return r.json(); }).then(function (d) {
+    if (d.internet && d.version_remota) {
+      plan = d;
+      plan.modo = "pico";
+      pintarPrograma(!!d.hay_nueva, d.version_remota);
+      return;
+    }
+    mirarDesdeAqui(local);
+  }).catch(function () { mirarDesdeAqui(local); });
+}
+function mirarDesdeAqui(local) {
+  fetch("https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest").then(function (r) {
+    if (!r.ok) throw new Error("no");
+    return r.json();
+  }).then(function (datos) {
+    var remota = String(datos.tag_name || "").replace(/^v/i, "");
+    var archivos = [];
+    var i;
+    for (i = 0; i < (datos.assets || []).length; i++) {
+      var asset = datos.assets[i];
+      if (asset.name === "SHA256SUMS.txt" || (asset.name.slice(-3) === ".py" && asset.name !== "boot.py")) {
+        archivos.push({nombre: asset.name, url: asset.browser_download_url, sha256: ""});
+      }
+    }
+    plan = {modo: "navegador", archivos: archivos, version_remota: remota};
+    pintarPrograma(esMasNueva(remota, local), remota);
+  }).catch(function () {
+    pintarPrograma(false, "");
   });
 }
 document.getElementById("guardar").onclick = function () {
@@ -269,6 +343,107 @@ document.getElementById("subir").onclick = function () {
   }
   siguiente();
 };
+document.getElementById("buscar_redes").onclick = function () {
+  texto("nota_redes", "Buscando redes…", "");
+  fetch("/api/redes").then(function (r) { return r.json(); }).then(function (d) {
+    var caja = document.getElementById("lista_redes");
+    caja.innerHTML = "";
+    var redes = d.redes || [];
+    if (!redes.length) {
+      texto("nota_redes", "No veo redes. Puedes escribir el nombre a mano.", "aviso");
+      return;
+    }
+    texto("nota_redes", "Elige una red.", "ok");
+    var i;
+    for (i = 0; i < redes.length; i++) {
+      var boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "secundario";
+      boton.textContent = redes[i];
+      boton.onclick = function () {
+        document.getElementById("casa_nombre").value = this.textContent;
+        document.getElementById("casa_nombre").className = "";
+        document.getElementById("etiqueta_casa").className = "";
+        document.getElementById("casa_activa").checked = true;
+      };
+      caja.appendChild(boton);
+    }
+  }).catch(function () {
+    texto("nota_redes", "No pude buscar redes.", "aviso");
+  });
+};
+document.getElementById("red_a_mano").onclick = function () {
+  document.getElementById("casa_nombre").className = "";
+  document.getElementById("etiqueta_casa").className = "";
+};
+document.getElementById("fabrica").onclick = function () {
+  if (!window.confirm("Se borran el nombre de la red, la clave, el Wi-Fi de casa y la calibración. El programa se queda.")) return;
+  fetch("/api/fabrica", {method: "POST", body: "{}"}).then(function (r) { return r.json(); }).then(function (d) {
+    texto("nota_guardar", d.ok ? "Listo. La placa se reinicia con los ajustes de fábrica." : "No se pudo.", d.ok ? "ok" : "aviso");
+  });
+};
+document.getElementById("instalar").onclick = function () {
+  if (!plan) return;
+  if (plan.modo === "pico") {
+    fetch("/api/actualizacion/instalar", {method: "POST", body: JSON.stringify({archivos: plan.archivos})}).then(function (r) {
+      return r.json();
+    }).then(function (d) {
+      texto("nota_version", d.ok ? "Instalado. La placa se reinicia." : ("No se instaló: " + d.error), d.ok ? "ok" : "aviso");
+    });
+    return;
+  }
+  instalarDesdeAqui();
+};
+function instalarDesdeAqui() {
+  var sumasUrl = "";
+  var pys = [];
+  var i;
+  for (i = 0; i < plan.archivos.length; i++) {
+    if (plan.archivos[i].nombre === "SHA256SUMS.txt") sumasUrl = plan.archivos[i].url;
+    else pys.push(plan.archivos[i]);
+  }
+  fetch(sumasUrl).then(function (r) { return r.text(); }).then(function (textoSumas) {
+    var mapa = {};
+    textoSumas.split("\\n").forEach(function (linea) {
+      var trozos = linea.trim().split(/\\s+/);
+      if (trozos.length >= 2) mapa[trozos[trozos.length - 1]] = trozos[0];
+    });
+    var indice = 0;
+    hashes = {};
+    function siguiente() {
+      if (indice >= pys.length) {
+        var nombres = [];
+        var clave;
+        for (clave in hashes) nombres.push(clave);
+        fetch("/api/firmware/aplicar", {method: "POST", body: JSON.stringify({archivos: nombres, hashes: hashes})}).then(function (r) {
+          return r.json();
+        }).then(function (d) {
+          texto("nota_version", d.ok ? "Instalado. La placa se reinicia." : ("No se instaló: " + d.error), d.ok ? "ok" : "aviso");
+        });
+        return;
+      }
+      var item = pys[indice];
+      indice += 1;
+      fetch(item.url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+        fetch("/api/firmware", {
+          method: "POST",
+          headers: {"X-Archivo": item.nombre, "X-Sha256": mapa[item.nombre] || "", "X-Tamano": String(buf.byteLength)},
+          body: buf
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d.ok) {
+            texto("nota_version", item.nombre + ": " + d.error, "aviso");
+            return;
+          }
+          hashes[item.nombre] = d.sha256;
+          siguiente();
+        });
+      });
+    }
+    siguiente();
+  }).catch(function () {
+    texto("nota_version", "No pude bajar el programa.", "aviso");
+  });
+}
 document.getElementById("aplicar").onclick = function () {
   var nombres = [];
   for (var clave in hashes) nombres.push(clave);

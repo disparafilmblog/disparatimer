@@ -1,6 +1,6 @@
 # DisparaTimer — programa principal del temporizador de ampliadora.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 #
 # Este programa es software libre: puedes redistribuirlo y/o modificarlo
@@ -14,7 +14,7 @@
 # App Android de visogonzalez:
 #   https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 #
-# Modificado en diciembre de 2026 por Jesús Rodríguez de Medina (Disparafilm):
+# Modificado en diciembre de 2026 por Disparafilm:
 # la placa cuenta el tiempo, acepta órdenes de texto, sirve una página
 # de ajustes y puede actualizarse. Un paquete que no es una orden sigue
 # intercambiando los dos relés, como el main.py original.
@@ -130,8 +130,8 @@ def _programa():
     perro = _Perro()
     perro.alimentar()
     print("DisparaTimer", dt_version.VERSION)
-    print("© 2026 Jesús Rodríguez de Medina (Disparafilm)")
-    print("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)")
+    print("© 2026 Disparafilm")
+    print("Basado en el trabajo original de visogonzalez (GPL-3.0)")
     print("Licencia GNU GPL v3.0. Sin garantia.")
 
     disco = dt_archivos.Disco()
@@ -166,6 +166,19 @@ def _programa():
     ctx.aviso_red = red["aviso"]
     ctx.ap = red["ap"]
     ctx.sta = red["sta"]
+
+    def _tiene_internet():
+        try:
+            return bool(red["sta"].isconnected())
+        except Exception:
+            return False
+
+    ctx.tiene_internet = _tiene_internet
+    ctx.escanear = lambda: dt_red.escanear_nombres(red["sta"], perro.alimentar)
+    ctx.leer_url = lambda url, alimentar=None: dt_actualizacion.leer_url(
+        url, alimentar or perro.alimentar
+    )
+    ctx.alimentar = perro.alimentar
 
     try:
         print("Red", ajustes["nombre_red"], red["ap"].ifconfig()[0])

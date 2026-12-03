@@ -1,6 +1,6 @@
 # DisparaTimer — prepara los archivos de una publicación.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 
@@ -89,8 +89,8 @@ def empaquetar(destino):
             "solo se instala por USB.\n\n"
             "Detalle del protocolo: docs/PROTOCOLO.md del repositorio.\n"
             "Licencia: GNU GPL v3.0 únicamente.\n"
-            "© 2026 Jesús Rodríguez de Medina (Disparafilm).\n"
-            "Basado en el trabajo original de Juan Carlos Viso (visogonzalez).\n"
+            "© 2026 Disparafilm.\n"
+            "Basado en el trabajo original de visogonzalez (GPL-3.0).\n"
             "El instalador de Mac está en Instalar-DisparaTimer-mac.zip "
             "y el archivo .command es ejecutable.\n"
         )

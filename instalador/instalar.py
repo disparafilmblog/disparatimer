@@ -1,6 +1,6 @@
 # DisparaTimer — instalador para el Mac.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 # https://github.com/visogonzalez/DisparaTimer
@@ -376,8 +376,8 @@ def copiar_y_cerrar(puerto):
 
 def main():
     decir("DisparaTimer — instalación")
-    decir("© 2026 Jesús Rodríguez de Medina (Disparafilm)")
-    decir("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)")
+    decir("© 2026 Disparafilm")
+    decir("Basado en el trabajo original de visogonzalez (GPL-3.0)")
     decir("Licencia GNU GPL v3.0. Sin garantía.")
     decir("")
     if sys.platform != "darwin":

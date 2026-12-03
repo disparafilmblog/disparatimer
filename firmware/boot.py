@@ -1,6 +1,6 @@
 # DisparaTimer — lo primero que ejecuta la Pico, antes del programa.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 #
 # Este programa es software libre: puedes redistribuirlo y/o modificarlo

@@ -8,12 +8,7 @@ Al enchufar, la ampliadora está apagada y la luz de seguridad encendida. Si alg
 
 ## De quién es
 
-© 2026 Jesús Rodríguez de Medina (Disparafilm).
-
-Basado en el trabajo original de Juan Carlos Viso (visogonzalez).
-
-- Repositorio original: <https://github.com/visogonzalez/DisparaTimer>
-- App Android: <https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer>
+DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de [visogonzalez](https://github.com/visogonzalez/DisparaTimer) (GPL-3.0). [App iOS](https://apps.apple.com/es/app/disparatimer/id6744536272) - [App Android](https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer).
 
 El programa de la placa ahora cuenta el tiempo, tiene página de ajustes y se puede actualizar. Un paquete que no es una orden sigue intercambiando los dos relés, como el programa original, para que las apps que ya están instaladas no cambien.
 
@@ -72,15 +67,9 @@ El Wi-Fi de casa es opcional. Si no consigue entrar, vuelve solo a su red. No ha
 
 ## 4. Volver a los ajustes de fábrica
 
-No borra el programa. Borra el nombre de la red, la clave y la calibración.
+En la página, pulsa «Volver a los ajustes de fábrica» y confirma. Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DISPARATIMER` / `DISPARAFILM`.
 
-1. Apaga el temporizador.
-2. Une con un cable el pin **GP22** y el pin **GND** que está entre GP22 y GP21.
-3. Enchufa. El piloto parpadea.
-4. Quita el cable y vuelve a enchufar.
-5. La red vuelve a ser `DISPARATIMER` / `DISPARAFILM`.
-
-Si dejas el cable puesto, cada encendido borra los ajustes.
+Si olvidaste la clave y no puedes entrar: apaga, une GP22 con el GND que está entre GP22 y GP21, enchufa, espera el parpadeo y quita el cable.
 
 ## 5. Si algo no cuadra
 

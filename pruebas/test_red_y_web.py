@@ -1,5 +1,5 @@
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
 
@@ -9,6 +9,7 @@ import unittest
 
 import soporte
 
+import dt_actualizacion
 import dt_config
 import dt_http
 import dt_pagina
@@ -206,6 +207,9 @@ class Web(unittest.TestCase):
         codigo, tipo, pagina, _r = dt_rutas.atender(self.ctx, "GET", "/", {}, b"")
         self.assertEqual(codigo, 200)
         self.assertIn(b"GP22", pagina)
+        self.assertIn(b"Avanzado", pagina)
+        self.assertIn(b"id6744536272", pagina)
+        self.assertNotIn("Jesús".encode("utf-8"), pagina)
         self.assertIn(b"DISPARATIMER", pagina)
         self.assertEqual(pagina, dt_pagina.html_pagina())
 
@@ -234,6 +238,60 @@ class Web(unittest.TestCase):
         self.assertIn(b"\r\n\r\nok", respuesta)
 
 
+class PaginaNueva(unittest.TestCase):
+    def setUp(self):
+        self.ctx = soporte.Contexto()
+        self.ctx.disco = soporte.Memoria()
+        self.ctx.ajustes = dt_config.fabrica()
+        self.ctx.ap = self
+        self.ctx.sta = self
+        self.ctx.version = "1.0.0"
+        self.ctx.tiene_internet = lambda: False
+
+    def ifconfig(self):
+        return ("192.168.4.1", "", "", "")
+
+    def isconnected(self):
+        return False
+
+    def test_fabrica_deja_el_programa(self):
+        self.ctx.disco.escribir(dt_config.ARCHIVO, b'{"nombre_red":"OTRA"}')
+        codigo, _t, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx, "POST", "/api/fabrica", {}, b"{}"
+        )
+        self.assertEqual(codigo, 200)
+        self.assertTrue(reiniciar)
+        self.assertFalse(self.ctx.disco.existe(dt_config.ARCHIVO))
+        self.assertTrue(json.loads(cuerpo.decode())["ok"])
+
+    def test_lista_de_redes(self):
+        self.ctx.escanear = lambda: ["Casa", "Taller"]
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/redes", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["redes"], ["Casa", "Taller"])
+        self.assertEqual(
+            dt_red.nombres_de_escaneo([(b"Casa\x00",), ("",), (b"Otra",), (b"Casa",)]),
+            ["Casa", "Otra"],
+        )
+
+    def test_publicacion_mas_nueva(self):
+        cuerpo = json.dumps({
+            "tag_name": "v1.2.0",
+            "assets": [
+                {"name": "main.py", "browser_download_url": "https://example/main.py"},
+                {"name": "boot.py", "browser_download_url": "https://example/boot.py"},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "https://example/sums"},
+            ],
+        })
+        resumen = dt_actualizacion.resumir_publicacion("1.0.0", cuerpo)
+        self.assertTrue(resumen["hay_nueva"])
+        nombres = [item["nombre"] for item in resumen["archivos"]]
+        self.assertIn("main.py", nombres)
+        self.assertNotIn("boot.py", nombres)
+        self.assertFalse(dt_actualizacion.resumir_publicacion("1.2.0", cuerpo)["hay_nueva"])
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        self.assertFalse(json.loads(datos.decode())["internet"])
+
+
 class Manifiesto(unittest.TestCase):
     def test_todos_los_py_estan_en_la_lista(self):
         ruta = os.path.join(soporte.FIRMWARE, "MANIFEST.txt")
@@ -256,8 +314,9 @@ class Aviso(unittest.TestCase):
     def test_cabeceras_citan_al_autor_original(self):
         for nombre in ("main.py", "boot.py", "dt_protocolo.py"):
             texto = open(os.path.join(soporte.FIRMWARE, nombre), encoding="utf-8").read()
-            self.assertIn("Jesús Rodríguez de Medina (Disparafilm)", texto, nombre)
-            self.assertIn("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)", texto, nombre)
+            self.assertIn("© 2026 Disparafilm", texto, nombre)
+            self.assertNotIn("Jesús", texto, nombre)
+            self.assertIn("Basado en el trabajo original de visogonzalez (GPL-3.0)", texto, nombre)
             self.assertIn("GPL", texto, nombre)
             self.assertIn("com.ebookfrenzy.disparafilmtimer", texto, nombre)
 

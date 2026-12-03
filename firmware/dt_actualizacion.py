@@ -1,6 +1,6 @@
 # DisparaTimer — guardar un firmware nuevo y cambiarlo con red de seguridad.
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
 # https://github.com/visogonzalez/DisparaTimer
@@ -21,6 +21,7 @@ instalara por la red, ya no habría quién deshiciera el cambio.
 """
 
 import hashlib
+import json
 
 ARCHIVO_PENDIENTE = "actualizacion.pendiente"
 ARCHIVO_INTENTOS = "intentos.arranque"
@@ -125,3 +126,147 @@ def aplicar(disco, nombres=None, hashes=None):
 def confirmar_arranque(disco):
     disco.borrar(ARCHIVO_PENDIENTE)
     disco.borrar(ARCHIVO_INTENTOS)
+
+
+def version_a_numeros(texto):
+    if not texto:
+        return None
+    limpio = str(texto).strip()
+    if limpio[:1] in ("v", "V"):
+        limpio = limpio[1:]
+    numeros = []
+    for parte in limpio.split("."):
+        if not parte.isdigit():
+            return None
+        numeros.append(int(parte))
+    if not numeros:
+        return None
+    while len(numeros) < 3:
+        numeros.append(0)
+    return tuple(numeros[:3])
+
+
+def parsear_sumas(texto):
+    if isinstance(texto, bytes):
+        texto = texto.decode("utf-8", "replace")
+    mapa = {}
+    for linea in (texto or "").splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        trozos = linea.split()
+        if len(trozos) < 2:
+            continue
+        mapa[trozos[-1]] = trozos[0].lower()
+    return mapa
+
+
+def resumir_publicacion(version_local, cuerpo_json):
+    """Qué dice la última publicación de GitHub respecto a esta placa."""
+    if isinstance(cuerpo_json, bytes):
+        cuerpo_json = cuerpo_json.decode("utf-8", "replace")
+    datos = json.loads(cuerpo_json)
+    etiqueta = str(datos.get("tag_name") or "").strip()
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    archivos = []
+    for asset in datos.get("assets") or []:
+        nombre = asset.get("name") or ""
+        url = asset.get("browser_download_url") or ""
+        if nombre == "SHA256SUMS.txt" or (nombre.endswith(".py") and nombre != "boot.py"):
+            archivos.append({"nombre": nombre, "url": url, "sha256": ""})
+    local = version_a_numeros(version_local)
+    remota = version_a_numeros(etiqueta)
+    hay_nueva = bool(local and remota and remota > local)
+    return {
+        "version_local": version_local,
+        "version_remota": etiqueta,
+        "hay_nueva": hay_nueva,
+        "archivos": archivos,
+    }
+
+
+def partir_respuesta_http(datos):
+    if not datos or b"\r\n\r\n" not in datos:
+        return 0, {}, b""
+    cabeza, cuerpo = datos.split(b"\r\n\r\n", 1)
+    lineas = cabeza.decode("latin-1").split("\r\n")
+    try:
+        codigo = int(lineas[0].split(" ")[1])
+    except (IndexError, ValueError):
+        codigo = 0
+    cabeceras = {}
+    for linea in lineas[1:]:
+        if ":" not in linea:
+            continue
+        clave, valor = linea.split(":", 1)
+        cabeceras[clave.strip().lower()] = valor.strip()
+    largo = cabeceras.get("content-length")
+    if largo and largo.isdigit():
+        cuerpo = cuerpo[: int(largo)]
+    return codigo, cabeceras, cuerpo
+
+
+def leer_url(url, alimentar=None, _abrir=None, saltos=0):
+    """Lee una https. Si no hay red, devuelve None. Sigue un salto."""
+    if saltos > 2 or not url or not url.startswith("https://"):
+        return None
+    resto = url[len("https://") :]
+    host, barra, ruta = resto.partition("/")
+    ruta = "/" + ruta
+    try:
+        datos = _pedir_https(host, ruta, alimentar, _abrir)
+    except Exception:
+        return None
+    if not datos:
+        return None
+    codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
+    if codigo in (301, 302, 303, 307, 308):
+        destino = cabeceras.get("location") or ""
+        if destino.startswith("/"):
+            destino = "https://" + host + destino
+        return leer_url(destino, alimentar, _abrir, saltos + 1)
+    if codigo != 200:
+        return None
+    return cuerpo
+
+
+def _pedir_https(host, ruta, alimentar, abrir):
+    if abrir is not None:
+        return abrir(host, ruta)
+    import socket
+    import ssl
+
+    info = socket.getaddrinfo(host, 443)[0][-1]
+    crudo = socket.socket()
+    crudo.settimeout(8)
+    seguro = None
+    try:
+        crudo.connect(info)
+        if hasattr(ssl, "wrap_socket"):
+            seguro = ssl.wrap_socket(crudo, server_hostname=host)
+        else:
+            contexto = ssl.create_default_context()
+            seguro = contexto.wrap_socket(crudo, server_hostname=host)
+        peticion = (
+            "GET {ruta} HTTP/1.0\r\nHost: {host}\r\n"
+            "User-Agent: DisparaTimer\r\nConnection: close\r\n\r\n"
+        ).format(ruta=ruta, host=host)
+        seguro.write(peticion.encode("ascii"))
+        datos = b""
+        while len(datos) < 400000:
+            if alimentar:
+                alimentar()
+            parte = seguro.read(512)
+            if not parte:
+                break
+            datos += parte
+        return datos
+    finally:
+        try:
+            if seguro:
+                seguro.close()
+            else:
+                crudo.close()
+        except Exception:
+            pass

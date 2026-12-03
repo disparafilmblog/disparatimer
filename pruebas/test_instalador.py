@@ -1,5 +1,5 @@
-# © 2026 Jesús Rodríguez de Medina (Disparafilm)
-# Basado en el trabajo original de Juan Carlos Viso (visogonzalez)
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
 # Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
 # Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
 
@@ -229,8 +229,9 @@ class Paginas(unittest.TestCase):
         pagina = open(os.path.join(soporte.RAIZ, "docs", "index.html"), encoding="utf-8").read()
         for frase in ("Chrome", "Edge", "Safari", "BOOTSEL", "MicroPython", "main.py"):
             self.assertIn(frase, pagina)
-        self.assertIn("© 2026 Jesús Rodríguez de Medina (Disparafilm)", pagina)
-        self.assertIn("Basado en el trabajo original de Juan Carlos Viso (visogonzalez)", pagina)
+        self.assertIn("© 2026 Disparafilm", pagina)
+        self.assertIn("github.com/visogonzalez/DisparaTimer", pagina)
+        self.assertIn("id6744536272", pagina)
         estilo = open(os.path.join(soporte.RAIZ, "docs", "estilo.css"), encoding="utf-8").read()
         self.assertIn("--color-fondo", estilo)
         self.assertIn("--color-acento", estilo)

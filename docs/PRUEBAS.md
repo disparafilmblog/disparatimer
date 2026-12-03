@@ -25,7 +25,7 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` y abre esa dirección.
-3. Tienes que ver el título «Ajustes de DisparaTimer» y una línea con la versión `1.0.0`.
+3. Arriba solo dice «Ajustes de DisparaTimer» y, debajo, «Versión 1.0.0».
 4. Si el móvil dice que la página no es segura por ser `http` y no `https`, entra igual. La placa no tiene certificado: es su propia red.
 
 ## 4. Probar los relés
@@ -74,15 +74,12 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 3. La luz tiene que durar un segundo más.
 4. Vuelve a dejar el ajuste en `0` y guarda.
 
-## 9. Volver a los ajustes de fábrica
+## 9. Programa y fábrica
 
-1. Apaga el temporizador.
-2. Con un cable, une el pin GP22 y el pin GND que está entre GP22 y GP21.
-3. Enchufa. El piloto parpadea.
-4. Quita el cable y vuelve a enchufar.
-5. La red vuelve a llamarse `DISPARATIMER` y la clave `DISPARAFILM`.
-6. La ampliadora sigue apagada.
-7. Si dejas el cable puesto, cada encendido borra los ajustes. Tiene que estar quitado para trabajar.
+1. En la página, en «Programa», o sale «Tienes la última versión» o «Hay un programa nuevo (versión …)» con un botón Instalar.
+2. Si no hay internet, sale que no puede mirar. No es un fallo de los relés.
+3. Pulsa «Volver a los ajustes de fábrica» y confirma. La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
+4. El cable de GP22 a GND solo hace falta si olvidaste la clave y no entras a la página. Está explicado en Avanzado.
 
 ## 10. Instalar desde el Mac
 
