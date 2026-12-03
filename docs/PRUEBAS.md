@@ -78,7 +78,7 @@ Hazlo solo si tienes dos temporizadores en el mismo cuarto, o si quieres probar 
 ## 9. Programa y fábrica
 
 1. En «Programa» se lee «Programa de DisparaTimer — versión instalada …». Habla del programa del temporizador, no de MicroPython.
-2. Con internet en casa, o sale «Tienes la última versión» o «Hay un programa nuevo» con Instalar. Sin internet, en unos 15 segundos sale «No puedo mirar si hay programa nuevo: sin internet.» No se queda en «Mirando…».
+2. La tarjeta no se queda en «Mirando…». Si el temporizador no tiene internet, en unos segundos sale «No puedo mirar si hay programa nuevo: sin internet.» Si tiene internet pero todavía no hay una publicación (o el repositorio no es público), sale que todavía no hay un programa nuevo publicado, y que vale el instalador del ordenador. Cuando sí haya una publicación, o sale «Tienes la última versión» o «Hay un programa nuevo» con Instalar.
 3. Pulsa «Volver a los ajustes de fábrica» y confirma. La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
 4. El cable de GP22 a GND solo hace falta si olvidaste la clave y no entras a la página. Está explicado en Avanzado.
 

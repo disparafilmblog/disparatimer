@@ -173,11 +173,31 @@ def _programa():
         except Exception:
             return False
 
+    def _salida():
+        return dt_red.datos_salida(red["sta"]) or {}
+
+    def _leer_url(url, alimentar=None):
+        datos = _salida()
+        return dt_actualizacion.leer_url(
+            url,
+            alimentar or perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
+    def _consultar_url(url, alimentar=None):
+        datos = _salida()
+        return dt_actualizacion.consultar_url(
+            url,
+            alimentar or perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
     ctx.tiene_internet = _tiene_internet
     ctx.escanear = lambda: dt_red.escanear_nombres(red["sta"], perro.alimentar)
-    ctx.leer_url = lambda url, alimentar=None: dt_actualizacion.leer_url(
-        url, alimentar or perro.alimentar
-    )
+    ctx.leer_url = _leer_url
+    ctx.consultar_url = _consultar_url
     ctx.alimentar = perro.alimentar
 
     try:

@@ -207,66 +207,320 @@ def partir_respuesta_http(datos):
     return codigo, cabeceras, cuerpo
 
 
-def leer_url(url, alimentar=None, _abrir=None, saltos=0):
-    """Lee una https. Si no hay red, devuelve None. Sigue un salto."""
-    if saltos > 2 or not url or not url.startswith("https://"):
+TIEMPO_HTTPS_S = 3
+TIEMPO_DNS_S = 2
+URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
+
+
+def es_ipv4(texto):
+    partes = (texto or "").split(".")
+    if len(partes) != 4:
+        return False
+    for parte in partes:
+        if not parte.isdigit():
+            return False
+        valor = int(parte)
+        if valor < 0 or valor > 255:
+            return False
+        if parte != str(valor):
+            return False
+    return True
+
+
+def _u16(numero):
+    return bytes([(numero >> 8) & 255, numero & 255])
+
+
+def _etiquetas(nombre):
+    partes = b""
+    for etiqueta in nombre.encode("ascii").split(b"."):
+        if not etiqueta or len(etiqueta) > 63:
+            raise ValueError("dns")
+        partes += bytes([len(etiqueta)]) + etiqueta
+    return partes + b"\x00"
+
+
+def construir_consulta_dns(nombre, ident=0x1234):
+    cabeza = _u16(ident) + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    return cabeza + _etiquetas(nombre) + b"\x00\x01\x00\x01"
+
+
+def _saltar_nombre(datos, pos):
+    vistos = 0
+    while pos < len(datos) and vistos < 20:
+        marca = datos[pos]
+        if marca == 0:
+            return pos + 1
+        if marca & 0xC0 == 0xC0:
+            if pos + 1 >= len(datos):
+                return None
+            return pos + 2
+        if marca & 0xC0:
+            return None
+        pos += 1 + marca
+        vistos += 1
+    return None
+
+
+def parsear_respuesta_dns(datos, ident=None):
+    if not datos or len(datos) < 12:
         return None
-    resto = url[len("https://") :]
-    host, barra, ruta = resto.partition("/")
-    ruta = "/" + ruta
+    recibido = (datos[0] << 8) | datos[1]
+    if ident is not None and recibido != ident:
+        return None
+    flags = (datos[2] << 8) | datos[3]
+    if flags & 0x000F:
+        return None
+    preguntas = (datos[4] << 8) | datos[5]
+    respuestas = (datos[6] << 8) | datos[7]
+    pos = 12
+    indice = 0
+    while indice < preguntas:
+        pos = _saltar_nombre(datos, pos)
+        if pos is None or pos + 4 > len(datos):
+            return None
+        pos += 4
+        indice += 1
+    indice = 0
+    while indice < respuestas:
+        pos = _saltar_nombre(datos, pos)
+        if pos is None or pos + 10 > len(datos):
+            return None
+        tipo = (datos[pos] << 8) | datos[pos + 1]
+        clase = (datos[pos + 2] << 8) | datos[pos + 3]
+        largo = (datos[pos + 8] << 8) | datos[pos + 9]
+        pos += 10
+        if pos + largo > len(datos):
+            return None
+        if tipo == 1 and clase == 1 and largo == 4:
+            return "%d.%d.%d.%d" % (
+                datos[pos],
+                datos[pos + 1],
+                datos[pos + 2],
+                datos[pos + 3],
+            )
+        pos += largo
+        indice += 1
+    return None
+
+
+def consulta_dns(nombre, servidor, alimentar=None, origen=None, tiempo=None, _udp=None):
+    """Resuelve un nombre A preguntando a un DNS concreto."""
+    if tiempo is None:
+        tiempo = TIEMPO_DNS_S
+    ident = 0x1234
     try:
-        datos = _pedir_https(host, ruta, alimentar, _abrir)
+        peticion = construir_consulta_dns(nombre, ident)
+    except (ValueError, UnicodeError, OSError):
+        return None
+    if _udp is not None:
+        try:
+            if alimentar:
+                alimentar()
+            respuesta = _udp(peticion, servidor)
+        except Exception:
+            return None
+        return parsear_respuesta_dns(respuesta, ident)
+    import socket
+
+    crudo = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    crudo.settimeout(tiempo)
+    try:
+        if origen:
+            try:
+                crudo.bind((origen, 0))
+            except OSError:
+                pass
+        if alimentar:
+            alimentar()
+        crudo.sendto(peticion, (servidor, 53))
+        if alimentar:
+            alimentar()
+        datos, _remitente = crudo.recvfrom(512)
+        return parsear_respuesta_dns(datos, ident)
+    except OSError:
+        return None
+    finally:
+        try:
+            crudo.close()
+        except OSError:
+            pass
+        if alimentar:
+            alimentar()
+
+
+def resolver_host(host, dns=None, origen=None, alimentar=None, _udp=None):
+    """Devuelve una IPv4 o None. Prefiere el DNS de casa, no el de la red propia."""
+    if es_ipv4(host):
+        return host
+    servidores = []
+    if dns and es_ipv4(dns) and dns not in ("0.0.0.0", "255.255.255.255"):
+        servidores.append(dns)
+    for extra in ("1.1.1.1", "8.8.8.8"):
+        if extra not in servidores:
+            servidores.append(extra)
+    for servidor in servidores:
+        ip = consulta_dns(
+            host, servidor, alimentar=alimentar, origen=origen, _udp=_udp
+        )
+        if ip:
+            return ip
+    if _udp is not None:
+        return None
+    try:
+        if alimentar:
+            alimentar()
+        import socket
+
+        info = socket.getaddrinfo(host, 443)[0][-1]
+        if alimentar:
+            alimentar()
+        if info and es_ipv4(info[0]):
+            return info[0]
     except Exception:
         return None
+    return None
+
+
+def _alimentar_durante(alimentar, hacer):
+    """Alimenta el perro cada segundo mientras una operación puede bloquearse."""
+    temporizador = None
+    try:
+        if alimentar:
+            alimentar()
+            try:
+                from machine import Timer
+
+                temporizador = Timer(-1)
+                temporizador.init(
+                    mode=Timer.PERIODIC,
+                    period=1000,
+                    callback=lambda _t: alimentar(),
+                )
+            except Exception:
+                temporizador = None
+        return hacer()
+    finally:
+        if temporizador is not None:
+            try:
+                temporizador.deinit()
+            except Exception:
+                pass
+        if alimentar:
+            alimentar()
+
+
+def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
+    """Lee una https y dice cómo fue. Sigue un salto."""
+    if saltos > 2 or not url or not url.startswith("https://"):
+        return {"error": "direccion", "codigo": 0, "cuerpo": b""}
+    resto = url[len("https://") :]
+    host, _barra, ruta = resto.partition("/")
+    ruta = "/" + ruta
+    try:
+        datos = _pedir_https(
+            host, ruta, alimentar, _abrir, origen=origen, dns=dns, _udp=_udp
+        )
+    except Exception:
+        return {"error": "red", "codigo": 0, "cuerpo": b""}
     if not datos:
-        return None
+        return {"error": "red", "codigo": 0, "cuerpo": b""}
     codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
     if codigo in (301, 302, 303, 307, 308):
         destino = cabeceras.get("location") or ""
         if destino.startswith("/"):
             destino = "https://" + host + destino
-        return leer_url(destino, alimentar, _abrir, saltos + 1)
+        return consultar_url(
+            destino,
+            alimentar,
+            _abrir,
+            saltos + 1,
+            origen=origen,
+            dns=dns,
+            _udp=_udp,
+        )
     if codigo != 200:
-        return None
-    return cuerpo
+        return {"error": "http", "codigo": codigo, "cuerpo": cuerpo}
+    return {"error": "", "codigo": codigo, "cuerpo": cuerpo}
 
 
-def _pedir_https(host, ruta, alimentar, abrir):
+def leer_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
+    """Lee una https. Si no hay red o no es 200, devuelve None. Sigue un salto."""
+    resultado = consultar_url(
+        url,
+        alimentar,
+        _abrir,
+        saltos,
+        origen=origen,
+        dns=dns,
+        _udp=_udp,
+    )
+    if resultado.get("codigo") == 200:
+        return resultado.get("cuerpo")
+    return None
+
+
+def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None):
     if abrir is not None:
         return abrir(host, ruta)
     import socket
     import ssl
 
-    info = socket.getaddrinfo(host, 443)[0][-1]
-    crudo = socket.socket()
-    crudo.settimeout(8)
-    seguro = None
     try:
-        crudo.connect(info)
-        if hasattr(ssl, "wrap_socket"):
-            seguro = ssl.wrap_socket(crudo, server_hostname=host)
-        else:
-            contexto = ssl.create_default_context()
-            seguro = contexto.wrap_socket(crudo, server_hostname=host)
-        peticion = (
-            "GET {ruta} HTTP/1.0\r\nHost: {host}\r\n"
-            "User-Agent: DisparaTimer\r\nConnection: close\r\n\r\n"
-        ).format(ruta=ruta, host=host)
-        seguro.write(peticion.encode("ascii"))
-        datos = b""
-        while len(datos) < 400000:
+        import gc
+
+        gc.collect()
+    except Exception:
+        pass
+
+    def _trabajo():
+        ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
+        if not ip:
+            return None
+        crudo = socket.socket()
+        crudo.settimeout(TIEMPO_HTTPS_S)
+        seguro = None
+        try:
+            if origen:
+                try:
+                    crudo.bind((origen, 0))
+                except OSError:
+                    pass
             if alimentar:
                 alimentar()
-            parte = seguro.read(512)
-            if not parte:
-                break
-            datos += parte
-        return datos
-    finally:
-        try:
-            if seguro:
-                seguro.close()
+            crudo.connect((ip, 443))
+            if alimentar:
+                alimentar()
+            if hasattr(ssl, "wrap_socket"):
+                seguro = ssl.wrap_socket(crudo, server_hostname=host)
             else:
-                crudo.close()
-        except Exception:
-            pass
+                contexto = ssl.create_default_context()
+                seguro = contexto.wrap_socket(crudo, server_hostname=host)
+            if alimentar:
+                alimentar()
+            peticion = (
+                "GET {ruta} HTTP/1.0\r\nHost: {host}\r\n"
+                "User-Agent: DisparaTimer\r\n"
+                "Accept: application/json\r\n"
+                "Connection: close\r\n\r\n"
+            ).format(ruta=ruta, host=host)
+            seguro.write(peticion.encode("ascii"))
+            datos = b""
+            while len(datos) < 400000:
+                if alimentar:
+                    alimentar()
+                parte = seguro.read(512)
+                if not parte:
+                    break
+                datos += parte
+            return datos
+        finally:
+            try:
+                if seguro:
+                    seguro.close()
+                else:
+                    crudo.close()
+            except Exception:
+                pass
+
+    return _alimentar_durante(alimentar, _trabajo)

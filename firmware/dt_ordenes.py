@@ -8,6 +8,30 @@
 # Modificado en diciembre de 2026.
 
 import dt_protocolo
+import dt_red
+
+
+
+def _mascara_ap(ctx):
+    try:
+        cfg = ctx.ap.ifconfig()
+        if len(cfg) > 1 and cfg[1]:
+            return cfg[1]
+    except Exception:
+        pass
+    return "255.255.255.0"
+
+
+def en_red_propia(ctx, origen):
+    """El idioma clásico solo se acepta desde la red del temporizador."""
+    try:
+        ip = origen[0]
+        propia = ctx.ap.ifconfig()[0]
+    except Exception:
+        return True
+    if not propia:
+        return True
+    return dt_red.misma_subred(ip, propia, _mascara_ap(ctx))
 
 
 def procesar_udp(ctx, datos, origen):
@@ -19,6 +43,8 @@ def procesar_udp(ctx, datos, origen):
     orden = dt_protocolo.analizar(datos)
     tipo = orden["tipo"]
     if tipo == "clasico":
+        if not en_red_propia(ctx, origen):
+            return None
         if ctx.exposicion.activa:
             ctx.exposicion.cancelar_por_clasico()
         ctx.reles.intercambiar()

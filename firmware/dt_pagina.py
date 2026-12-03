@@ -175,8 +175,9 @@ function texto(id, valor, clase) {
 }
 var plan = null;
 var miradaAcabada = false;
+var mirandoPrograma = false;
 var relojMirada = 0;
-function leerEstado() {
+function leerEstado(tambienPrograma) {
   fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
     document.getElementById("version").textContent = "Versión " + d.version;
     document.getElementById("programa_instalado").textContent = "Programa de DisparaTimer — versión instalada " + d.version;
@@ -190,7 +191,8 @@ function leerEstado() {
       texto("ip_casa", "", "");
     }
     if (d.aviso_red) texto("nota_redes", d.aviso_red, "aviso");
-    mirarPrograma(d.version, !d.wifi_casa_conectada);
+    if (d.estado) texto("nota_reles", "Estado: " + d.estado, "ok");
+    if (tambienPrograma) mirarPrograma(!d.wifi_casa_conectada);
   }).catch(function () {
     document.getElementById("version").textContent = "Versión";
   });
@@ -198,35 +200,48 @@ function leerEstado() {
 function terminarMirada(mensaje, clase, hayBoton) {
   if (miradaAcabada) return;
   miradaAcabada = true;
+  mirandoPrograma = false;
   clearTimeout(relojMirada);
   texto("nota_version", mensaje, clase);
   document.getElementById("instalar").className = hayBoton ? "" : "oculto";
 }
-function mirarPrograma(local, sinInternet) {
+function mensajeDePrograma(d) {
+  if (!d || !d.internet || d.error === "sin_internet") {
+    return "No puedo mirar si hay programa nuevo: sin internet.";
+  }
+  if (d.error === "no_publicacion") {
+    return "Todavía no hay un programa nuevo publicado. Para instalar uno nuevo, usa el instalador del ordenador.";
+  }
+  if (d.error) {
+    return "No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.";
+  }
+  if (d.version_remota) return "Tienes la última versión";
+  return "No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.";
+}
+function mirarPrograma(sinInternet) {
+  if (mirandoPrograma || miradaAcabada) return;
   texto("nota_version", "Mirando…", "");
   miradaAcabada = false;
+  mirandoPrograma = true;
   relojMirada = setTimeout(function () {
-    terminarMirada("No puedo mirar si hay programa nuevo: sin internet.", "aviso", false);
+    terminarMirada("No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.", "aviso", false);
   }, 15000);
   if (sinInternet) {
     terminarMirada("No puedo mirar si hay programa nuevo: sin internet.", "aviso", false);
     return;
   }
   fetch("/api/actualizacion").then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.internet || !d.version_remota) {
-      terminarMirada("No puedo mirar si hay programa nuevo: sin internet.", "aviso", false);
+    if (d && d.hay_nueva && d.version_remota) {
+      plan = d;
+      plan.modo = "pico";
+      terminarMirada("Hay un programa nuevo (versión " + d.version_remota + ")", "aviso", true);
       return;
     }
-    plan = d;
-    plan.modo = "pico";
-    if (d.hay_nueva) {
-      terminarMirada("Hay un programa nuevo (versión " + d.version_remota + ")", "aviso", true);
-    } else {
-      terminarMirada("Tienes la última versión", "ok", false);
-      plan = null;
-    }
+    plan = null;
+    var mensaje = mensajeDePrograma(d);
+    terminarMirada(mensaje, mensaje === "Tienes la última versión" ? "ok" : "aviso", false);
   }).catch(function () {
-    terminarMirada("No puedo mirar si hay programa nuevo: sin internet.", "aviso", false);
+    terminarMirada("No pude consultar si hay un programa nuevo. El temporizador sí tiene red; prueba más tarde o usa el instalador del ordenador.", "aviso", false);
   });
 }
 document.getElementById("guardar").onclick = function () {
@@ -249,16 +264,18 @@ document.getElementById("guardar").onclick = function () {
       texto("nota_guardar", "Guardado. El temporizador se reinicia. Vuelve a conectarte a su red.", "ok");
     } else {
       texto("nota_guardar", "Guardado.", "ok");
-      leerEstado();
+      leerEstado(false);
     }
   });
 };
 function rele(accion) {
+  texto("nota_reles", "Mandando…", "");
   fetch("/api/reles", {method: "POST", body: JSON.stringify({accion: accion})}).then(function (r) {
     return r.json();
   }).then(function (d) {
     texto("nota_reles", d.ok ? ("Estado: " + d.estado) : d.error, d.ok ? "ok" : "aviso");
-    leerEstado();
+  }).catch(function () {
+    texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
   });
 }
 var botones = document.querySelectorAll("[data-rele]");
@@ -266,16 +283,20 @@ for (var i = 0; i < botones.length; i++) {
   botones[i].onclick = function () { rele(this.getAttribute("data-rele")); };
 }
 document.getElementById("probar").onclick = function () {
+  texto("nota_reles", "Mandando…", "");
   fetch("/api/exponer", {method: "POST", body: JSON.stringify({segundos: 5})}).then(function (r) {
     return r.json();
   }).then(function (d) {
     texto("nota_reles", d.ok ? "Exponiendo 5 segundos." : d.error, d.ok ? "ok" : "aviso");
+  }).catch(function () {
+    texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
   });
 };
 document.getElementById("parar").onclick = function () {
   fetch("/api/parar", {method: "POST", body: "{}"}).then(function () {
     texto("nota_reles", "Parado. Ampliadora apagada.", "ok");
-    leerEstado();
+  }).catch(function () {
+    texto("nota_reles", "No pude hablar con el temporizador. Prueba a recargar la página.", "aviso");
   });
 };
 function nombreDeCasa() {
@@ -350,7 +371,7 @@ document.getElementById("instalar").onclick = function () {
     texto("nota_version", d.ok ? "Instalado. La placa se reinicia." : ("No se instaló: " + d.error), d.ok ? "ok" : "aviso");
   });
 };
-leerEstado();
+leerEstado(true);
 </script>
 </body>
 </html>

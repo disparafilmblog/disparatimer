@@ -184,6 +184,13 @@ Cualquier paquete que no empiece por `VERSION`, `EXPONER`, `PARAR` o
 también. Es el comportamiento del `main.py` original: las apps que ya
 están en los móviles siguen igual, sin actualización.
 
+Ese intercambio clásico **solo se acepta desde la red del temporizador**
+(`192.168.4.x` por defecto). Así las apps publicadas, que hablan con
+`192.168.4.1`, siguen igual. Un paquete clásico que llegue por el Wi-Fi
+de casa se ignora, para que un aviso de la red no encienda la
+ampliadora. Las órdenes nuevas (`VERSION`, `EXPONER`, `PARAR`,
+`ESTADO`) sí valen en las dos redes.
+
 Si llega un paquete clásico en medio de un `EXPONER`, se cancela la
 cuenta y además se intercambian los relés (el paquete clásico siempre
 los intercambia). La ampliadora, que estaba encendida, queda apagada.
@@ -219,6 +226,13 @@ Si el móvil está en la red `DISPARATIMER` y la placa no tiene el
 Wi-Fi de casa, ni el móvil ni la placa llegan a GitHub. La página lo
 dice en unos segundos: «No puedo mirar si hay programa nuevo: sin
 internet.» No se queda en «Mirando…».
+
+Si la placa sí está en el Wi-Fi de casa pero todavía no hay una
+publicación, o el repositorio no es público, la consulta a GitHub no
+puede ver un programa nuevo. La página no dice «sin internet»: dice
+que todavía no hay un programa nuevo publicado y que vale el
+instalador del ordenador. Cuando el repositorio sea público y exista
+una publicación, la placa podrá verla.
 
 El instalador del Mac copia los archivos por el cable USB. No usa
 esta página.

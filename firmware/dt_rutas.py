@@ -125,29 +125,47 @@ def _mirar_actualizacion(ctx):
         "version_remota": "",
         "hay_nueva": False,
         "archivos": [],
+        "error": "sin_internet",
+        "codigo": 0,
     }
     tiene = getattr(ctx, "tiene_internet", None)
+    if not tiene or not tiene():
+        return base
+    base["internet"] = True
+    consultar = getattr(ctx, "consultar_url", None)
     leer = getattr(ctx, "leer_url", None)
-    if not tiene or not leer or not tiene():
-        return base
-    cuerpo = None
+    resultado = None
     try:
-        cuerpo = leer(
-            "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
-        )
+        if consultar:
+            resultado = consultar(dt_actualizacion.URL_ULTIMA)
+        elif leer:
+            cuerpo = leer(dt_actualizacion.URL_ULTIMA)
+            if cuerpo:
+                resultado = {"error": "", "codigo": 200, "cuerpo": cuerpo}
+            else:
+                resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
+        else:
+            resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
     except Exception:
-        cuerpo = None
-    if not cuerpo:
-        base["internet"] = True
-        base["error"] = "red"
+        resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
+    if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
+        codigo = (resultado or {}).get("codigo") or 0
+        base["codigo"] = codigo
+        if codigo in (401, 403, 404):
+            # Repo privado, sin publicaciones, o la API no deja verlas.
+            base["error"] = "no_publicacion"
+        else:
+            base["error"] = (resultado or {}).get("error") or "red"
         return base
     try:
-        resumen = dt_actualizacion.resumir_publicacion(local, cuerpo)
+        resumen = dt_actualizacion.resumir_publicacion(local, resultado["cuerpo"])
     except (ValueError, TypeError):
-        base["internet"] = True
         base["error"] = "json"
+        base["codigo"] = resultado.get("codigo") or 200
         return base
     resumen["internet"] = True
+    resumen["error"] = ""
+    resumen["codigo"] = resultado.get("codigo") or 200
     ctx.ultima_publicacion = resumen
     return resumen
 

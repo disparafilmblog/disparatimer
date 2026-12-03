@@ -244,6 +244,10 @@ class Web(unittest.TestCase):
         self.assertIn("Programa de DisparaTimer".encode("utf-8"), pagina)
         self.assertIn(b"disparatimer.local", pagina)
         self.assertIn("sin internet".encode("utf-8"), pagina)
+        self.assertIn("Todavía no hay un programa nuevo publicado".encode("utf-8"), pagina)
+        self.assertIn(b"leerEstado(true)", pagina)
+        self.assertNotIn(b"mirarPrograma(d.version", pagina)
+        self.assertIn("Mandando".encode("utf-8"), pagina)
         self.assertNotIn(b'type="file"', pagina)
         self.assertNotIn("Subir archivos".encode("utf-8"), pagina)
         self.assertEqual(pagina, dt_pagina.html_pagina())
@@ -339,6 +343,99 @@ class PaginaNueva(unittest.TestCase):
         self.assertFalse(dt_actualizacion.resumir_publicacion("1.2.0", cuerpo)["hay_nueva"])
         _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
         self.assertFalse(json.loads(datos.decode())["internet"])
+
+
+    def test_publicacion_404_no_dice_sin_internet(self):
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.consultar_url = lambda _url: {
+            "error": "http",
+            "codigo": 404,
+            "cuerpo": b'{"message":"Not Found"}',
+        }
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertTrue(cuerpo["internet"])
+        self.assertEqual(cuerpo["error"], "no_publicacion")
+        self.assertFalse(cuerpo["hay_nueva"])
+
+    def test_publicacion_con_red_caida(self):
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.consultar_url = lambda _url: {
+            "error": "dns",
+            "codigo": 0,
+            "cuerpo": b"",
+        }
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertTrue(cuerpo["internet"])
+        self.assertEqual(cuerpo["error"], "dns")
+
+
+class DnsYSalida(unittest.TestCase):
+    def test_misma_subred(self):
+        self.assertTrue(dt_red.misma_subred("192.168.4.1", "192.168.4.20"))
+        self.assertFalse(dt_red.misma_subred("192.168.4.1", "192.168.0.11"))
+        self.assertFalse(dt_red.misma_subred("no-ip", "192.168.4.1"))
+
+    def test_reafirmar_salida(self):
+        class Sta(object):
+            def __init__(self):
+                self.conectado = True
+                self.cfg = ("192.168.0.24", "255.255.255.0", "192.168.0.1", "192.168.0.1")
+                self.puesto = None
+
+            def isconnected(self):
+                return self.conectado
+
+            def ifconfig(self, valor=None):
+                if valor is None:
+                    return self.cfg
+                self.puesto = valor
+
+        sta = Sta()
+        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.0.1")
+        self.assertTrue(dt_red.reafirmar_salida(sta))
+        self.assertEqual(sta.puesto, sta.cfg)
+        sta.conectado = False
+        self.assertFalse(dt_red.reafirmar_salida(sta))
+
+    def test_dns_a_y_consultar_404(self):
+        consulta = dt_actualizacion.construir_consulta_dns("api.github.com", 0x1234)
+        self.assertTrue(consulta.startswith(dt_actualizacion._u16(0x1234)))
+        # Respuesta mínima: misma pregunta y una respuesta A 1.2.3.4
+        # con puntero al nombre.
+        respuesta = consulta[:12]
+        # ancount = 1
+        respuesta = respuesta[:6] + dt_actualizacion._u16(1) + respuesta[8:]
+        respuesta += consulta[12:]  # la pregunta
+        respuesta += b"\xc0\x0c" + dt_actualizacion._u16(1) + dt_actualizacion._u16(1)
+        respuesta += b"\x00\x00\x00\x3c" + dt_actualizacion._u16(4) + bytes([1, 2, 3, 4])
+        self.assertEqual(dt_actualizacion.parsear_respuesta_dns(respuesta, 0x1234), "1.2.3.4")
+
+        def udp(peticion, servidor):
+            self.assertEqual(servidor, "192.168.0.1")
+            return respuesta
+
+        self.assertEqual(
+            dt_actualizacion.resolver_host(
+                "api.github.com", dns="192.168.0.1", _udp=udp
+            ),
+            "1.2.3.4",
+        )
+
+        def abrir(_host, _ruta):
+            return b"HTTP/1.0 404 Not Found\r\nContent-Length: 2\r\n\r\n{}"
+
+        resultado = dt_actualizacion.consultar_url(
+            "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
+        )
+        self.assertEqual(resultado["codigo"], 404)
+        self.assertEqual(resultado["error"], "http")
+        self.assertIsNone(
+            dt_actualizacion.leer_url(
+                "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
+            )
+        )
 
 
 class Manifiesto(unittest.TestCase):

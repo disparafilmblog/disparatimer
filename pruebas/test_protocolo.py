@@ -134,6 +134,21 @@ class Ordenes(unittest.TestCase):
         self.assertEqual(self.ctx.reles.ampliadora, 0)
         self.assertEqual(self.ctx.reles.seguridad, 1)
 
+    def test_clasico_solo_desde_la_red_propia(self):
+        class Ap(object):
+            def ifconfig(self):
+                return ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
+
+        self.ctx.ap = Ap()
+        self.assertEqual(self.ctx.reles.ampliadora, 0)
+        self.assertIsNone(dt_ordenes.procesar_udp(self.ctx, b"START", ("192.168.0.11", 5005)))
+        self.assertEqual(self.ctx.reles.ampliadora, 0)
+        self.assertIsNone(dt_ordenes.procesar_udp(self.ctx, b"START", ("192.168.4.8", 5005)))
+        self.assertEqual(self.ctx.reles.ampliadora, 1)
+        respuesta = dt_ordenes.procesar_udp(self.ctx, b"PARAR", ("192.168.0.11", 9))
+        self.assertEqual(respuesta, b"OK PARAR")
+        self.assertEqual(self.ctx.reles.ampliadora, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

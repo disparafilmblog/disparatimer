@@ -145,6 +145,66 @@ def _canal(sta):
         return None
 
 
+
+def datos_salida(sta):
+    """IP, máscara, puerta y DNS del Wi-Fi de casa, si está conectado."""
+    try:
+        if not sta or not sta.isconnected():
+            return None
+        ip, mascara, puerta, dns = sta.ifconfig()
+        if not ip:
+            return None
+        return {"ip": ip, "mascara": mascara, "puerta": puerta, "dns": dns}
+    except Exception:
+        return None
+
+
+def reafirmar_salida(sta):
+    """Tras encender la red propia, vuelve a fijar la ruta de casa.
+
+    En la Pico, al subir el punto de acceso a veces se pierde el DNS
+    y la puerta del Wi-Fi de casa. Sin esto, la placa aparece conectada
+    pero no llega a internet.
+    """
+    datos = datos_salida(sta)
+    if not datos:
+        return False
+    try:
+        sta.ifconfig((datos["ip"], datos["mascara"], datos["puerta"], datos["dns"]))
+        return True
+    except Exception:
+        return False
+
+
+def misma_subred(ip_a, ip_b, mascara="255.255.255.0"):
+    """True si las dos IPv4 están en la misma subred."""
+    def numeros(texto):
+        partes = (texto or "").split(".")
+        if len(partes) != 4:
+            return None
+        valores = []
+        for parte in partes:
+            if not parte.isdigit():
+                return None
+            valor = int(parte)
+            if valor < 0 or valor > 255:
+                return None
+            valores.append(valor)
+        return valores
+
+    a = numeros(ip_a)
+    b = numeros(ip_b)
+    m = numeros(mascara)
+    if not a or not b or not m:
+        return False
+    i = 0
+    while i < 4:
+        if (a[i] & m[i]) != (b[i] & m[i]):
+            return False
+        i += 1
+    return True
+
+
 def _un_intento(sta, nombre, clave, reloj, dormir, alimentar, limite_ms):
     sta.active(True)
     try:
@@ -255,6 +315,8 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     )
     if not encendido:
         raise RuntimeError("red")
+    if casa_ok:
+        reafirmar_salida(sta)
     return {
         "ap": ap,
         "sta": sta,
