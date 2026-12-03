@@ -8,7 +8,7 @@
 # Modificado en diciembre de 2026.
 
 PAGINA = """<!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-version="1.0.3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

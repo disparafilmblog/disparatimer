@@ -55,7 +55,7 @@ La primera vez, hazlo por el cable. Así entra también el archivo que deshace u
 5. Si avisa de que MicroPython no está o es antiguo, usa el instalador del Mac. No sigas.
 6. Elige los archivos de la carpeta `firmware`, o «Traer la versión publicada» cuando exista.
 7. Pulsa «Copiar el programa».
-8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1` o `http://disparatimer.local`. Tiene que salir la versión `1.0.2`.
+8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1` o `http://disparatimer.local`. Tiene que salir la versión `1.0.3`.
 
 ## 3. Cambiar el nombre si hay varios en el mismo cuarto
 

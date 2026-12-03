@@ -346,6 +346,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
+        self.assertIn(b'data-version="1.0.3"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -439,7 +440,7 @@ class Web(unittest.TestCase):
 
         # Como lo haría una placa 1.0.0: todos los .py menos boot.py, y las sumas.
         cuerpo_github = json.dumps({
-            "tag_name": "v1.0.2",
+            "tag_name": "v1.0.3-beta",
             "assets": [
                 {"name": n, "browser_download_url": "https://example/" + n}
                 for n in list(manifiestos) + ["SHA256SUMS.txt"]
@@ -447,7 +448,7 @@ class Web(unittest.TestCase):
         })
         resumen = dt_actualizacion.resumir_publicacion("1.0.0", cuerpo_github)
         self.assertTrue(resumen["hay_nueva"])
-        self.assertEqual(resumen["version_remota"], "1.0.2")
+        self.assertEqual(resumen["version_remota"], "1.0.3-beta")
         nombres_ota = [item["nombre"] for item in resumen["archivos"]]
         for clave in ("dt_pagina.py", "dt_config.py", "main.py", "dt_ble.py", "dt_rutas.py", "dt_version.py", "SHA256SUMS.txt"):
             self.assertIn(clave, nombres_ota)
@@ -477,8 +478,8 @@ class Web(unittest.TestCase):
         self.assertNotIn(b"Ajustes antiguos", pagina)
         config_py = self.ctx.disco.leer("dt_config.py")
         self.assertIn(b"def filtrar_nombre", config_py)
-        self.assertIn(b'VERSION = "1.0.2"', self.ctx.disco.leer("dt_version.py"))
-        # boot.py no se toca; el config de la placa se conserva y 1.0.2 lo entiende.
+        self.assertIn(b'VERSION = "1.0.3"', self.ctx.disco.leer("dt_version.py"))
+        # boot.py no se toca; el config de la placa se conserva y 1.0.3 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         cargado = dt_config.cargar(self.ctx.disco)
         self.assertEqual(cargado["nombre_red"], "DISPARATIMER")

@@ -25,7 +25,7 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.2». Ese botón lleva a «Buscar actualizaciones». El nombre del aparato (DisparaTimer- y cuatro cifras, o el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
+3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.3». Ese botón lleva a «Buscar actualizaciones». El nombre del aparato (DisparaTimer- y cuatro cifras, o el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
 4. La primera vez, la página sale en el idioma del navegador (español si empieza por `es`, si no inglés). El interruptor ES/EN lo cambia y se recuerda. Todos los textos de la página tienen que cambiar, también avisos y errores.
 5. En el pie, centrado, se lee «Soporte · DisparaTimer · disparafilm.com · Instagram». Soporte abre https://soportetimer.disparafilm.com y DisparaTimer abre https://disparatimer.disparafilm.com, en una pestaña nueva.
 6. Junto a Bluetooth, la red de casa y la ampliadora hay un punto de color: verde si está conectado o encendida, naranja si está conectando, rojo si falló o no hay Bluetooth, y gris si la ampliadora está apagada o no hay red de casa.
@@ -69,7 +69,7 @@ Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que e
 ## 8. Actualizaciones y fábrica
 
 1. En «Buscar actualizaciones» se lee la versión instalada. Habla del programa del temporizador, no de MicroPython.
-2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.2)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar.
+2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.3)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar.
 3. Si la búsqueda falla (no hay respuesta, memoria, o no se entiende), la página no dice que ya tienes la última versión. Sale «No he podido comprobar si hay actualizaciones», el motivo y el botón «Reintentar».
 4. El interruptor «Recibir versiones de prueba» viene apagado. Si lo enciendes, busca también las versiones de prueba y vuelve a mirar enseguida. Nunca ofrece una versión más antigua que la instalada.
 5. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DISPARATIMER` / `DISPARAFILM`. El programa sigue.
@@ -98,7 +98,7 @@ Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
 
 1. Enchufa por USB. No pulses el botón blanco.
 2. Haz doble clic en el instalador. Si tarda unos segundos en hablar con la placa, espera: lo reintenta solo. No hace falta desenchufar a la primera.
-3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso». Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.2».
+3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso». Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.3».
 4. No tiene que pedirte ninguna tecla para elegir.
 5. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.
 
@@ -111,7 +111,7 @@ Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
 5. Elige los archivos de la carpeta `firmware`, o pulsa «Traer la versión publicada» cuando ya exista una.
 6. Pulsa «Copiar el programa».
 7. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.
-8. En la página de la placa, la versión tiene que ser `1.0.2`.
+8. En la página de la placa, la versión tiene que ser `1.0.3`.
 
 ## Qué no puedes comprobar sin la placa
 
@@ -135,7 +135,7 @@ La ampliadora tiene que estar apagada al empezar.
 6. En LightBlue busca el servicio UART. A veces aparece como «Nordic UART Service» o con un identificador que acaba en CCA9E. Dentro hay dos valores: uno para escribir (RX) y otro para recibir avisos (TX).
 7. En el valor de avisos (TX, el que acaba en 0003, o el que dice Notify), pulsa para suscribirte. En LightBlue suele decir «Listen» o «Subscribe». Tiene que quedar escuchando.
 8. En el valor de escritura (RX, el que acaba en 0002, o el que dice Write), elige enviar texto (UTF-8 o «UTF-8 string», no hexadecimal). Escribe exactamente VERSION, todo en mayúsculas y sin espacios, y envíalo. No pasa nada si no pones un salto de línea al final.
-9. En el valor de avisos tiene que aparecer una respuesta que, junta, dice: OK VERSION 1.0.2 1 y el chip (rp2040 o rp2350). A veces llega en dos trozos, porque Bluetooth reparte los mensajes largos; los trozos juntos son esa frase. La ampliadora sigue apagada.
+9. En el valor de avisos tiene que aparecer una respuesta que, junta, dice: OK VERSION 1.0.3 1 y el chip (rp2040 o rp2350). A veces llega en dos trozos, porque Bluetooth reparte los mensajes largos; los trozos juntos son esa frase. La ampliadora sigue apagada.
 10. En el mismo valor de escritura, envía EXPONER 5 (así, con un espacio y el número 5, en texto). La ampliadora enciende. En los avisos llega primero OK EXPONER 5.000 y un número (son los milisegundos). A los cinco segundos la ampliadora se apaga sola y llega otro aviso que dice FIN 5.000.
 11. Si te desconectas en LightBlue, el temporizador se vuelve a dejar encontrar con el mismo nombre. Otro teléfono puede entrar, pero solo uno a la vez.
 
