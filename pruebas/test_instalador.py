@@ -159,6 +159,11 @@ class Empaquetado(unittest.TestCase):
             texto = open(os.path.join(carpeta, "SHA256SUMS.txt"), encoding="utf-8").read()
             self.assertIn("main.py", texto)
             self.assertNotIn("config.json", texto)
+            with zipfile.ZipFile(os.path.join(carpeta, "Instalar-DisparaTimer-mac.zip")) as paquete:
+                info = paquete.getinfo("instalador/Instalar DisparaTimer.command")
+                modo = (info.external_attr >> 16) & 0o777
+                self.assertEqual(info.create_system, 3)
+                self.assertEqual(modo, 0o755)
 
     def test_el_numero_tiene_que_coincidir(self):
         orden = [sys.executable, os.path.join(soporte.RAIZ, "herramientas", "comprobar_version.py")]

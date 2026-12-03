@@ -6,6 +6,7 @@
 
 import hashlib
 import os
+import stat
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +21,30 @@ def lista_firmware():
             if linea:
                 nombres.append(linea)
     return nombres
+
+
+def info_de_archivo(origen, nombre_en_zip):
+    """Prepara la ficha del zip conservando el permiso de ejecución.
+
+    En macOS el doble clic solo abre un .command si el zip dice que es
+    ejecutable (sistema Unix y modo 755).
+    """
+    info = zipfile.ZipInfo(nombre_en_zip)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    permisos = stat.S_IMODE(os.stat(origen).st_mode)
+    if nombre_en_zip.endswith(".command") or permisos & 0o111:
+        permisos = 0o755
+    else:
+        permisos = 0o644
+    info.external_attr = (stat.S_IFREG | permisos) << 16
+    return info
+
+
+def anadir_al_zip(paquete, origen, nombre_en_zip):
+    info = info_de_archivo(origen, nombre_en_zip)
+    with open(origen, "rb") as archivo:
+        paquete.writestr(info, archivo.read())
 
 
 def empaquetar(destino):
@@ -37,7 +62,21 @@ def empaquetar(destino):
     zip_ruta = os.path.join(destino, "firmware.zip")
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as paquete:
         for nombre in nombres:
-            paquete.write(os.path.join(FIRMWARE, nombre), nombre)
+            anadir_al_zip(paquete, os.path.join(FIRMWARE, nombre), nombre)
+    mac_zip = os.path.join(destino, "Instalar-DisparaTimer-mac.zip")
+    instalador = os.path.join(RAIZ, "instalador")
+    with zipfile.ZipFile(mac_zip, "w", zipfile.ZIP_DEFLATED) as paquete:
+        for nombre in os.listdir(instalador):
+            origen = os.path.join(instalador, nombre)
+            if not os.path.isfile(origen) or nombre == "descargas":
+                continue
+            anadir_al_zip(paquete, origen, "instalador/" + nombre)
+        for nombre in nombres:
+            anadir_al_zip(
+                paquete,
+                os.path.join(FIRMWARE, nombre),
+                "firmware/" + nombre,
+            )
     lineas = ["{}  {}".format(digest, nombre) for digest, nombre in sumas]
     with open(os.path.join(destino, "SHA256SUMS.txt"), "w", encoding="utf-8") as archivo:
         archivo.write("\n".join(lineas) + "\n")
@@ -52,6 +91,8 @@ def empaquetar(destino):
             "Licencia: GNU GPL v3.0 únicamente.\n"
             "© 2026 Jesús Rodríguez de Medina (Disparafilm).\n"
             "Basado en el trabajo original de Juan Carlos Viso (visogonzalez).\n"
+            "El instalador de Mac está en Instalar-DisparaTimer-mac.zip "
+            "y el archivo .command es ejecutable.\n"
         )
     return nombres
 
