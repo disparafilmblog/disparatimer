@@ -57,7 +57,8 @@ def construir(salida):
         orden += ["--icon", os.path.join(AQUI, "recursos", "icono.ico")]
     if so == "macOS":
         orden += ["--icon", os.path.join(AQUI, "recursos", "icono.icns"),
-                  "--osx-bundle-identifier", "com.disparafilm.instalardisparatimer"]
+                  "--osx-bundle-identifier", "com.disparafilm.instalardisparatimer",
+                  "--target-architecture", "universal2"]
     orden.append(os.path.join(AQUI, "principal.py"))
     subprocess.check_call(orden)
     dist = os.path.join(trabajo, "dist")

@@ -6,6 +6,7 @@
 import base64
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -36,12 +37,95 @@ class Placas(unittest.TestCase):
         self.assertNotIn("RISCV", placas.PLACAS["pico2w"]["url"])
         self.assertIn("RPI_PICO_W-20260824-v1.29.0.uf2", placas.PLACAS["picow"]["url"])
         self.assertIn("RPI_PICO2_W-20260824-v1.29.0.uf2", placas.PLACAS["pico2w"]["url"])
+        self.assertTrue(placas.ficha_respaldo("picow")["respaldo"])
+        self.assertEqual(placas.ficha_respaldo("pico2w")["version"], (1, 29, 0))
 
     def test_version_minima(self):
         self.assertFalse(placas.version_suficiente("picow", (1, 22, 0)))
         self.assertTrue(placas.version_suficiente("picow", (1, 23, 0)))
         self.assertFalse(placas.version_suficiente("pico2w", (1, 23, 0)))
         self.assertTrue(placas.version_suficiente("pico2w", (1, 24, 0)))
+
+    def test_elige_el_estable_mas_nuevo(self):
+        html = """
+        <h3>Releases</h3>
+        <a href="/resources/firmware/RPI_PICO_W-20260406-v1.28.0.uf2">v1.28.0</a>
+        <a href="/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2">v1.29.0</a>
+        <a href="/resources/firmware/RPI_PICO_W-20270101-v1.30.0.uf2">v1.30.0</a>
+        <h3>Preview builds</h3>
+        <a href="/resources/firmware/RPI_PICO_W-20271201-v1.31.0-preview.9.uf2">preview</a>
+        """
+        ficha = placas.interpretar_pagina(html, "picow")
+        self.assertEqual(ficha["version"], (1, 30, 0))
+        self.assertNotIn("preview", ficha["nombre"])
+        self.assertTrue(ficha["url"].startswith("https://micropython.org/"))
+        pico2 = """
+        <a href="/resources/firmware/RPI_PICO2_W-RISCV-20260824-v1.29.0.uf2">riscv</a>
+        <a href="/resources/firmware/RPI_PICO2_W-20260406-v1.28.0.uf2">viejo</a>
+        <a href="/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2">estable</a>
+        <h3>Preview builds</h3>
+        <a href="/resources/firmware/RPI_PICO2_W-20261203-v1.30.0-preview.1.uf2">preview</a>
+        """
+        elegida = placas.interpretar_pagina(pico2, "pico2w")
+        self.assertEqual(elegida["nombre"], "RPI_PICO2_W-20260824-v1.29.0.uf2")
+        self.assertNotIn("RISCV", elegida["nombre"])
+
+    def test_sin_internet_usa_el_respaldo(self):
+        def leer(_url):
+            raise OSError("sin red")
+
+        ficha = placas.ficha_estable("picow", leer)
+        self.assertTrue(ficha["respaldo"])
+        self.assertEqual(ficha["version"], (1, 29, 0))
+        self.assertIn("v1.29.0.uf2", ficha["url"])
+
+    def test_el_uf2_tiene_que_ser_de_esa_placa(self):
+        def archivo(*familias):
+            trozos = [bloque_uf2(familia) for familia in familias]
+            return b"".join(trozos)
+
+        self.assertTrue(placas.uf2_valido(archivo(placas.FAMILIA_RP2040), "picow"))
+        self.assertFalse(placas.uf2_valido(archivo(placas.FAMILIA_RP2350_ARM), "picow"))
+        self.assertTrue(
+            placas.uf2_valido(
+                archivo(placas.FAMILIA_ABSOLUTA, placas.FAMILIA_RP2350_ARM),
+                "pico2w",
+            )
+        )
+        self.assertFalse(
+            placas.uf2_valido(
+                archivo(placas.FAMILIA_ABSOLUTA, placas.FAMILIA_RP2350_RISCV),
+                "pico2w",
+            )
+        )
+        respaldo = placas.ficha_respaldo("picow")
+        self.assertFalse(placas.descarga_valida(b"no es uf2", respaldo))
+        bueno = archivo(placas.FAMILIA_RP2040)
+        en_linea = {
+            "clave": "picow",
+            "sha256": "",
+            "tamano": 0,
+        }
+        self.assertTrue(placas.descarga_valida(bueno, en_linea))
+
+
+def bloque_uf2(familia):
+    datos = bytearray(512)
+    struct.pack_into(
+        "<IIIIIIII",
+        datos,
+        0,
+        placas.MAGIA_UF2_0,
+        placas.MAGIA_UF2_1,
+        0x2000,
+        0x10000000,
+        256,
+        0,
+        1,
+        familia,
+    )
+    struct.pack_into("<I", datos, 508, placas.MAGIA_UF2_FIN)
+    return bytes(datos)
 
 
 class RespuestaPlaca(unittest.TestCase):
@@ -124,6 +208,10 @@ class Decision(unittest.TestCase):
             "MicroPython 1.29.0 ya instalado, me salto ese paso",
         )
         self.assertTrue(decision.micropython_sirve("MP|1.30.0\n", (1, 29, 0)))
+        self.assertEqual(decision.version_exigida(None), (1, 29, 0))
+        self.assertEqual(decision.version_exigida("1.30.0"), (1, 30, 0))
+        self.assertEqual(decision.version_exigida((1, 30, 0)), (1, 30, 0))
+        self.assertFalse(decision.micropython_sirve("MP|1.29.0\n", (1, 30, 0)))
 
     def test_pide_el_boton_si_falta_o_es_viejo(self):
         self.assertEqual(decision.decidir(False, "", (1, 29, 0)), "uf2")
@@ -153,6 +241,9 @@ class Decision(unittest.TestCase):
         self.assertIn("ya instalado, me salto ese paso", frases)
         self.assertIn("Programa actualizado a la versión", frases)
         self.assertIn("DISPARATIMER_SOLO_COPIAR", texto)
+        self.assertNotIn("Hace falta 1.29.0", texto)
+        self.assertIn("ficha_de", texto)
+        self.assertIn("version_exigida", frases)
         readme = open(os.path.join(soporte.RAIZ, "README.md"), encoding="utf-8").read()
         pruebas = open(os.path.join(soporte.RAIZ, "docs", "PRUEBAS.md"), encoding="utf-8").read()
         self.assertNotIn("pulsar C", readme)

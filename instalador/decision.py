@@ -47,6 +47,20 @@ def parsear_version(texto):
     return tuple(numeros[:3])
 
 
+def version_exigida(ultima, respaldo=(1, 29, 0)):
+    """Versión con la que se compara la placa.
+
+    ultima es el estable más nuevo (tupla o '1.30.0'). Si no se pudo
+    mirar, se usa el respaldo 1.29.0.
+    """
+    numeros = ultima
+    if isinstance(ultima, str):
+        numeros = parsear_version(ultima)
+    if numeros:
+        return tuple(numeros)[:3]
+    return tuple(respaldo)
+
+
 def micropython_sirve(texto_sonda, esperada):
     """True si la placa ya tiene la versión esperada o una más nueva."""
     datos = interpretar_sonda(texto_sonda)

@@ -94,11 +94,11 @@ Si la placa es nueva y no tiene sistema:
 4. Al terminar, desenchufa el USB y enchufa la fuente de 5 V.
 5. Repite las pruebas 1, 2 y 4.
 
-Si MicroPython 1.29.0 ya está (la placa de una instalación anterior):
+Si el MicroPython estable más nuevo ya está (la placa de una instalación anterior). Hoy ese estable es el 1.29.0. Sin internet, el instalador compara con el 1.29.0:
 
 1. Enchufa por USB. No pulses el botón blanco.
 2. Haz doble clic en el instalador. Si tarda unos segundos en hablar con la placa, espera: lo reintenta solo. No hace falta desenchufar a la primera.
-3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso». Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.3».
+3. Tiene que decir «MicroPython 1.29.0 ya instalado, me salto ese paso» (el número es el que tiene la placa). Mientras copia el programa se ve una barra con el porcentaje y el archivo. Al final dice «Programa actualizado a la versión 1.0.3».
 4. No tiene que pedirte ninguna tecla para elegir.
 5. Desenchufa el USB, enchufa la fuente y repite las pruebas 1, 2 y 4.
 

@@ -11,7 +11,8 @@
 
 1. Espera a la Pico: disco BOOTSEL (RPI-RP2 / RP2350) o puerto serie con
    MicroPython (si ya lo tiene, se salta el sistema).
-2. Sistema: descarga el MicroPython 1.29.0 que toca y lo copia al disco.
+2. Sistema: descarga el MicroPython estable más nuevo de esa placa
+   (1.29.0 solo si no hay internet) y lo copia al disco.
 3. Espera a que aparezca el puerto serie de MicroPython.
 4. Programa: descarga la última publicación, la comprueba y la copia.
 5. Listo.
@@ -75,6 +76,9 @@ class EquipoReal(object):
     def micropython(self, clave, cache, progreso=None):
         return descargas.micropython(clave, cache, progreso)
 
+    def version_micropython(self, clave):
+        return descargas.version_estable(clave)
+
     def firmware_publicado(self, cache, progreso=None):
         return descargas.firmware_publicado(cache, progreso)
 
@@ -91,6 +95,7 @@ class Motor(object):
         self.cancelar = threading.Event()
         self.version = ""
         self.placa = None
+        self._versiones_mp = {}
 
     # ------------------------------------------------------------ avisos
     def _comprobar_cancelado(self):
@@ -206,14 +211,30 @@ class Motor(object):
                 self.pantalla("instrucciones", 0, "estado_esperando")
             self._pausa(INTERVALO_S)
 
+    def _version_exigida(self):
+        """El estable más nuevo de esta placa, o 1.29.0 si no hay internet."""
+        clave = self.placa or "picow"
+        if clave in self._versiones_mp:
+            return self._versiones_mp[clave]
+        pedir = getattr(self.hw, "version_micropython", None)
+        exigida = placas.MICROPYTHON_RECOMENDADO
+        if pedir is not None:
+            try:
+                numeros = decision.version_exigida(pedir(clave))
+                if numeros:
+                    exigida = numeros
+            except Exception:
+                exigida = placas.MICROPYTHON_RECOMENDADO
+        if self.placa in placas.PLACAS:
+            exigida = max(tuple(exigida), tuple(placas.PLACAS[self.placa]["minima"]))
+        self._versiones_mp[clave] = tuple(exigida)
+        return self._versiones_mp[clave]
+
     def _micropython_al_dia(self, version_mp):
         numeros = decision.parsear_version(version_mp)
         if numeros is None:
             return False
-        minima = placas.MICROPYTHON_RECOMENDADO
-        if self.placa in placas.PLACAS:
-            minima = max(tuple(minima), tuple(placas.PLACAS[self.placa]["minima"]))
-        return tuple(numeros) >= tuple(minima)
+        return tuple(numeros) >= self._version_exigida()
 
     def _sondear(self, ruta):
         """Lee la versión de MicroPython. None si no contesta."""

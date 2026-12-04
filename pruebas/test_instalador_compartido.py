@@ -189,6 +189,9 @@ class EquipoFalso(object):
             raise self.fallo_descarga
         return b"UF2" * 1000
 
+    def version_micropython(self, clave):
+        return getattr(self, "ultima", (1, 29, 0))
+
     def firmware_publicado(self, cache, progreso=None):
         if self.fallo_descarga:
             raise self.fallo_descarga
@@ -269,6 +272,20 @@ class Flujo(Base):
         placa = self.hw.placas_serie["COM5"]
         self.assertEqual(placa.archivos["main.py"], self.hw.publicacion[1]["main.py"])
         self.assertEqual(placa.archivos["main.py.copia"], b"# viejo\n")
+
+    def test_micropython_anterior_a_la_ultima_pide_bootsel(self):
+        self.hw.placas_serie["COM5"] = PlacaFalsa(mp="1.29.0")
+        self.hw.ultima = (1, 30, 0)
+        m = self.motor()
+        original = self.reloj.dormir
+
+        def dormir(s):
+            original(s)
+            if ("instrucciones", "estado_sistema_viejo") in self.pantallas():
+                m.cancelar.set()
+        m.dormir = dormir
+        self.assertFalse(m.ejecutar())
+        self.assertIn(("instrucciones", "estado_sistema_viejo"), self.pantallas())
 
     def test_micropython_viejo_pide_bootsel(self):
         self.hw.placas_serie["COM5"] = PlacaFalsa(mp="1.20.0")

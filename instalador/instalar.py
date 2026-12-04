@@ -63,17 +63,36 @@ def buscar_volumenes():
     return encontrados
 
 
+_FICHAS = {}
+
+
+def _leer_texto(url):
+    peticion = urllib.request.Request(
+        url, headers={"User-Agent": "DisparaTimer-Instalador"}
+    )
+    with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+        return respuesta.read().decode("utf-8", "replace")
+
+
+def ficha_de(clave):
+    """Estable más nuevo de esa placa. 1.29.0 si la página no responde."""
+    if clave not in _FICHAS:
+        _FICHAS[clave] = placas.ficha_estable(clave, _leer_texto)
+    return _FICHAS[clave]
+
+
 def descargar(clave):
+    ficha = ficha_de(clave)
     datos = placas.PLACAS[clave]
     os.makedirs(DESCARGAS, exist_ok=True)
-    destino = os.path.join(DESCARGAS, os.path.basename(datos["url"]))
-    if os.path.isfile(destino) and _coincide(destino, datos):
+    destino = os.path.join(DESCARGAS, ficha["nombre"])
+    if os.path.isfile(destino) and _coincide(destino, ficha):
         decir("Ya estaba descargado y la comprobación cuadra.")
         return destino
     decir("Descargando el sistema de la " + datos["nombre"] + "…")
-    decir(datos["url"])
-    urllib.request.urlretrieve(datos["url"], destino)
-    if not _coincide(destino, datos):
+    decir(ficha["url"])
+    urllib.request.urlretrieve(ficha["url"], destino)
+    if not _coincide(destino, ficha):
         os.remove(destino)
         raise RuntimeError(
             "La descarga no coincide con la copia oficial. "
@@ -82,17 +101,9 @@ def descargar(clave):
     return destino
 
 
-def _coincide(ruta, datos):
-    if os.path.getsize(ruta) != datos["tamano"]:
-        return False
-    digest = hashlib.sha256()
+def _coincide(ruta, ficha):
     with open(ruta, "rb") as archivo:
-        while True:
-            bloque = archivo.read(65536)
-            if not bloque:
-                break
-            digest.update(bloque)
-    return digest.hexdigest() == datos["sha256"]
+        return placas.descarga_valida(archivo.read(), ficha)
 
 
 def copiar_uf2(origen, volumen):
@@ -260,9 +271,9 @@ def sondear_primero(puertos):
     return None, ""
 
 
-def explicar_bootsel(version_vista):
+def explicar_bootsel(version_vista, exigida="1.29.0"):
     if version_vista:
-        decir("MicroPython es " + version_vista + ". Hace falta 1.29.0 o más nuevo.")
+        decir("MicroPython es " + version_vista + ". Hace falta " + exigida + " o más nuevo.")
         decir("Hay que instalar el sistema de la placa otra vez.")
     else:
         decir("No veo MicroPython en la placa.")
@@ -555,7 +566,10 @@ def main():
                 conexion.ESPERA_PUERTOS_S, puertos_serie, time.sleep
             )
         puerto, texto = sondear_primero(anteriores)
-        esperada = placas.MICROPYTHON_RECOMENDADO
+        datos_sonda = decision.interpretar_sonda(texto)
+        clave_vista = placas.clave_de_maquina(datos_sonda.get("MAQUINA"))
+        ficha = ficha_de(clave_vista or "picow")
+        esperada = decision.version_exigida(ficha.get("version"))
         if puerto and decision.decidir(False, texto, esperada) == "copiar":
             datos = decision.interpretar_sonda(texto)
             decir(decision.mensaje_ya_instalado(datos.get("MP") or datos.get("RELEASE")))
@@ -569,7 +583,10 @@ def main():
                 decir(str(error))
                 esperar_enter_final()
                 return 1
-        explicar_bootsel((decision.interpretar_sonda(texto).get("MP") if texto else "") or "")
+        explicar_bootsel(
+            (datos_sonda.get("MP") if texto else "") or "",
+            ".".join(str(n) for n in esperada),
+        )
         try:
             hallado = esperar_un_volumen(180)
         except RuntimeError as error:

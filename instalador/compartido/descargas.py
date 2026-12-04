@@ -7,9 +7,11 @@
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.
 
-"""Descargas comprobadas con SHA-256.
+"""Descargas comprobadas.
 
-- MicroPython 1.29.0: direcciones y sumas fijas en instalador/placas.py.
+- MicroPython: el .uf2 estable más nuevo de micropython.org para la placa.
+  Se comprueba que sea un UF2 de ese chip y no el RISC-V. Si la página
+  no responde, se usa el 1.29.0 guardado en instalador/placas.py y su suma.
 - DisparaTimer: la última publicación de GitHub (releases/latest), con
   firmware.zip comprobado archivo a archivo contra SHA256SUMS.txt.
 
@@ -124,24 +126,39 @@ def _leer_si_existe(ruta):
 
 # ---------------------------------------------------------------- MicroPython
 
+_FICHAS = {}
+
+
+def ficha_micropython(clave):
+    """Ficha del estable más nuevo, recordada durante esta ejecución."""
+    clave = clave or "picow"
+    if clave not in _FICHAS:
+        def leer(url):
+            return descargar_bytes(url).decode("utf-8", "replace")
+
+        _FICHAS[clave] = placas.ficha_estable(clave, leer)
+    return _FICHAS[clave]
+
+
+def version_estable(clave):
+    """Tupla (mayor, menor, parche) contra la que se compara la placa."""
+    return tuple(ficha_micropython(clave)["version"])
+
+
 def micropython(clave, cache, progreso=None):
     """Devuelve los bytes del UF2 de MicroPython para la placa, comprobados."""
-    datos_placa = placas.PLACAS[clave]
-    destino = os.path.join(cache, os.path.basename(datos_placa["url"]))
+    ficha = ficha_micropython(clave)
+    destino = os.path.join(cache, ficha["nombre"])
     guardado = _leer_si_existe(destino)
-    if guardado is not None and _uf2_correcto(guardado, datos_placa):
+    if guardado is not None and placas.descarga_valida(guardado, ficha):
         if progreso:
             progreso(len(guardado), len(guardado))
         return guardado
-    datos = descargar_bytes(datos_placa["url"], progreso)
-    if not _uf2_correcto(datos, datos_placa):
+    datos = descargar_bytes(ficha["url"], progreso)
+    if not placas.descarga_valida(datos, ficha):
         raise ErrorDescargaDanada(os.path.basename(destino))
     _guardar(destino, datos)
     return datos
-
-
-def _uf2_correcto(datos, datos_placa):
-    return len(datos) == datos_placa["tamano"] and sha256(datos) == datos_placa["sha256"]
 
 
 # ------------------------------------------------------------ Publicación

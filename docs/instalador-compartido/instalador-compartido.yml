@@ -1,15 +1,13 @@
 name: Instalador compartido (macOS, Windows, Linux)
 
 # Construye el instalador con ventana para los tres sistemas.
-# Solo deja los archivos como "artefactos" de la ejecución: NO crea
-# ninguna publicación ni cambia cuál es la última versión.
+# Solo se lanza a mano. Deja los archivos como artefactos de la
+# ejecución: NO crea ninguna publicación ni cambia cuál es la última
+# versión. El de Mac sale universal2 (Apple Silicon e Intel).
+# La copia que se ejecuta está en .github/workflows/instalador-compartido.yml.
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "instalador/**"
-      - ".github/workflows/instalador-compartido.yml"
 
 permissions:
   contents: read
@@ -40,6 +38,8 @@ jobs:
         run: python -m unittest discover -s pruebas
       - name: Construir
         run: python instalador/compartido/construir.py salida-instalador
+      - name: Acompañar el aviso de la primera apertura
+        run: python -c "import shutil; shutil.copy('instalador/compartido/LEEME-PRIMERA-VEZ.md', 'salida-instalador/LEEME-PRIMERA-VEZ.md')"
       - name: Probar que la ventana abre (Linux)
         if: matrix.nombre == 'Linux'
         run: |

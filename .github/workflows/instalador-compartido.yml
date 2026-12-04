@@ -1,0 +1,65 @@
+name: Instalador compartido (macOS, Windows, Linux)
+
+# Construye el instalador con ventana para los tres sistemas.
+# Solo se lanza a mano. Deja los archivos como artefactos de la
+# ejecución: NO crea ninguna publicación ni cambia cuál es la última
+# versión. El de Mac sale universal2 (Apple Silicon e Intel).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sistema: macos-latest
+            nombre: macOS
+          - sistema: windows-latest
+            nombre: Windows
+          - sistema: ubuntu-22.04
+            nombre: Linux
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar herramientas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller==6.22.3" "pyserial==3.5"
+      - name: Pruebas
+        run: python -m unittest discover -s pruebas
+      - name: Construir
+        run: python instalador/compartido/construir.py salida-instalador
+      - name: Acompañar el aviso de la primera apertura
+        run: python -c "import shutil; shutil.copy('instalador/compartido/LEEME-PRIMERA-VEZ.md', 'salida-instalador/LEEME-PRIMERA-VEZ.md')"
+      - name: Probar que la ventana abre (Linux)
+        if: matrix.nombre == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          xvfb-run -a ./salida-instalador/Instalar-DisparaTimer-Linux --pantalla instrucciones --captura /tmp/ventana.png
+          ls -la /tmp/ventana.png
+      - name: Probar que la ventana abre (macOS)
+        if: matrix.nombre == 'macOS'
+        run: |
+          cd salida-instalador && unzip -q Instalar-DisparaTimer-macOS.zip
+          "./Instalar DisparaTimer.app/Contents/MacOS/Instalar DisparaTimer" --pantalla instrucciones --captura /tmp/ventana.png &
+          sleep 8
+          ls -la /tmp/ventana.png
+      - name: Probar que la ventana abre (Windows)
+        if: matrix.nombre == 'Windows'
+        shell: cmd
+        run: |
+          start /wait salida-instalador\Instalar-DisparaTimer-Windows.exe --pantalla instrucciones --captura %TEMP%\ventana.png
+          dir %TEMP%\ventana.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Instalador-DisparaTimer-${{ matrix.nombre }}
+          path: salida-instalador/*
+          if-no-files-found: error

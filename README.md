@@ -36,7 +36,7 @@ En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas
 1. Enchufa la Pico al Mac con un cable USB de datos. No pulses ningún botón.
 2. En la carpeta `instalador`, haz doble clic en `Instalar DisparaTimer.command`.
 3. La ventana mira sola la placa:
-   - Si MicroPython 1.29.0 (o más nuevo) ya está, dice que se salta ese paso y copia el programa.
+   - Si ya está el MicroPython estable más nuevo (si no hay internet, el 1.29.0 o uno más nuevo), dice que se salta ese paso y copia el programa.
    - Si no está, o es más viejo, te pide el botón blanco (BOOTSEL): desenchufa, mantén el botón, enchufa sin soltar y suelta. Ella sigue sola cuando ve el disco.
 4. Si la ventana dice que falta Python, instálalo desde <https://www.python.org/downloads/macos/> y vuelve a hacer doble clic.
 5. Al terminar, quita el USB y enchufa la fuente de 5 V.
