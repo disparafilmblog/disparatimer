@@ -13,4 +13,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Pruebas de la lógica
-        run: python3 -m unittest discover -s pruebas -v
+        run: |
+          python3 -m pip install "pyserial==3.5"
+          python3 -m unittest discover -s pruebas -v
