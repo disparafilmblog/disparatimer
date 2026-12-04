@@ -28,11 +28,12 @@
 <script>
 // columns centers
 const cols={p:[353,633], t:[639,899], d:[914,1184]};
-function dsegStr(s){
+function dsegStr(s, col){
   // s like "-1,0" "+0,4" "1,0" "-"
+  // La coma usa el mismo color que la fila: apagada si ese tiempo no dispara.
   let out='';
   for(const ch of s){
-    if(ch===',') out+=`<svg class="comma pcomma" xmlns="http://www.w3.org/2000/svg" width="10" height="20" viewBox="0 0 10 20" fill="currentColor" shape-rendering="crispEdges"><rect x="0" y="0" width="10" height="1"/><rect x="0" y="1" width="10" height="1"/><rect x="0" y="2" width="10" height="1"/><rect x="0" y="3" width="10" height="1"/><rect x="0" y="4" width="10" height="1"/><rect x="0" y="5" width="10" height="1"/><rect x="0" y="6" width="10" height="1"/><rect x="0" y="7" width="10" height="1"/><rect x="0" y="8" width="10" height="1"/><rect x="6" y="9" width="4" height="1"/><rect x="5" y="10" width="5" height="1"/><rect x="5" y="11" width="5" height="1"/><rect x="5" y="12" width="5" height="1"/><rect x="4" y="13" width="5" height="1"/><rect x="3" y="14" width="6" height="1"/><rect x="2" y="15" width="6" height="1"/><rect x="0" y="16" width="7" height="1"/><rect x="0" y="17" width="6" height="1"/><rect x="0" y="18" width="5" height="1"/><rect x="1" y="19" width="1" height="1"/></svg>`;
+    if(ch===',') out+=`<svg class="comma pcomma" xmlns="http://www.w3.org/2000/svg" width="10" height="20" viewBox="0 0 10 20" fill="${col}" shape-rendering="crispEdges"><rect x="0" y="0" width="10" height="1"/><rect x="0" y="1" width="10" height="1"/><rect x="0" y="2" width="10" height="1"/><rect x="0" y="3" width="10" height="1"/><rect x="0" y="4" width="10" height="1"/><rect x="0" y="5" width="10" height="1"/><rect x="0" y="6" width="10" height="1"/><rect x="0" y="7" width="10" height="1"/><rect x="0" y="8" width="10" height="1"/><rect x="6" y="9" width="4" height="1"/><rect x="5" y="10" width="5" height="1"/><rect x="5" y="11" width="5" height="1"/><rect x="5" y="12" width="5" height="1"/><rect x="4" y="13" width="5" height="1"/><rect x="3" y="14" width="6" height="1"/><rect x="2" y="15" width="6" height="1"/><rect x="0" y="16" width="7" height="1"/><rect x="0" y="17" width="6" height="1"/><rect x="0" y="18" width="5" height="1"/><rect x="1" y="19" width="1" height="1"/></svg>`;
     else if(ch==='+'||ch==='-') out+=`<span class="sgn">${ch==='-'?'–':'+'}</span>`;
     else out+=`<span>${ch}</span>`;
   }
@@ -58,8 +59,8 @@ data.forEach((r,i)=>{
   const cy=1130+i*97.6;
   const col=r[3]?'#f00':'#800000';
   h+=`<div class="pc" style="left:${cols.p[0]}px;width:${cols.p[1]-cols.p[0]}px;top:${cy-50}px;height:100px;color:${col}">${r[0].replace('-','–')}</div>`;
-  h+=`<div class="dc" style="left:${cols.t[0]}px;width:${cols.t[1]-cols.t[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[1])}</div>`;
-  h+=`<div class="dcd" style="left:${cols.d[0]}px;width:${cols.d[1]-cols.d[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[2])}</div>`;
+  h+=`<div class="dc" style="left:${cols.t[0]}px;width:${cols.t[1]-cols.t[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[1], col)}</div>`;
+  h+=`<div class="dcd" style="left:${cols.d[0]}px;width:${cols.d[1]-cols.d[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[2], col)}</div>`;
 });
 document.getElementById('tbl').innerHTML=h;
 </script>

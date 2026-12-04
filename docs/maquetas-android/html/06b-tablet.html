@@ -1,64 +1,18 @@
 <!doctype html><html><head><style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:#000;color:#f00}
-.screen{position:relative;width:2388px;height:1668px;background:#000;overflow:hidden;font-family:'Roboto Mono',monospace}
-.left{position:absolute;left:1552px;top:0;width:836px;height:1668px}
-.div1{position:absolute;left:350px;top:0;width:2px;height:1668px;background:#470000}
-.side{position:absolute;left:0px;top:0;width:350px;height:1668px}
-.side .top{position:absolute;left:0;top:0;width:350px;height:110px;display:flex;align-items:center;justify-content:space-between;padding:0 32px}
-.side .top img{width:52px;height:52px;filter:brightness(0) saturate(100%) invert(13%) sepia(99%) saturate(7482%) hue-rotate(0deg) brightness(101%) contrast(118%)}
-.item{position:absolute;left:12px;width:326px;border-radius:16px;padding:24px 8px}
-.item.sel{background:#330000}
-.item .t{font-size:27px;font-weight:600;white-space:nowrap}
-.item .d{font-size:24px;margin-top:10px}
-.del{position:absolute;left:16px;width:318px;display:flex;align-items:center;gap:20px;padding:24px 16px;font-size:30px;font-weight:600}
-.del img{width:44px;height:44px;filter:brightness(0) saturate(100%) invert(13%) sepia(99%) saturate(7482%) hue-rotate(0deg) brightness(101%) contrast(118%)}
-.sline{position:absolute;left:32px;width:286px;height:2px;background:#470000}
+html,body{background:#000}
+.screen{position:relative;width:2388px;height:1668px;background:#000;overflow:hidden}
+.expl{position:absolute;left:0;top:0;width:1198px;height:1668px}
+.div1{position:absolute;left:1198px;top:0;width:2px;height:1668px;background:#470000}
+.notas{position:absolute;left:1200px;top:0;width:350px;height:1668px}
 .div2{position:absolute;left:1550px;top:0;width:2px;height:1668px;background:#470000}
-.ed{position:absolute;left:352px;top:0;width:1198px;height:1668px}
-.title{position:absolute;left:32px;top:32px;font-size:36px;font-weight:700}
-.meta{position:absolute;left:32px;top:116px;width:1134px;border:2px solid #590000;border-radius:24px;background:#140000;padding:24px}
-.meta h3{font-size:26px;font-weight:700;color:#d90000;margin-bottom:20px;letter-spacing:1px}
-.grid{display:grid;grid-template-columns:400px 1fr;row-gap:16px;align-items:center}
-.lab{font-size:28px;font-weight:600;color:#bf0000;text-align:right;padding-right:20px}
-.fld{height:60px;border:2px solid #400000;border-radius:12px;background:#000;display:flex;align-items:center;padding:0 16px;font-size:30px;color:#f00}
-.fld.ph{color:#a60000}
-.date{font-size:30px;padding-left:16px}
-.body{position:absolute;left:48px;top:1000px;font-size:32px;line-height:1.5;color:#a60000}
-.tools{position:absolute;right:32px;bottom:120px;display:flex;gap:56px}
-.tools img{width:56px;height:56px;filter:brightness(0) saturate(100%) invert(13%) sepia(99%) saturate(7482%) hue-rotate(0deg) brightness(101%) contrast(118%)}
+.timer{position:absolute;left:1552px;top:0;width:836px;height:1668px}
 </style></head><body>
 <div class="screen">
-  <img class="left" src="/tmp/tab_left.png">
+  <img class="expl" src="panel-explorador.png" alt="">
   <div class="div1"></div>
-  <div class="side">
-    <div class="top"><img src="icons/add_outlined.svg"><img src="icons/dock_to_left_outlined.svg"></div>
-    <div class="item sel" style="top:120px"><div class="t">Positivado 19/8/26</div><div class="d">19 de agosto de 2026</div></div>
-    <div class="sline" style="top:270px"></div>
-    <div class="item" style="top:280px"><div class="t">Prueba de tiras</div><div class="d">12 de agosto de 2026</div></div>
-    <div class="sline" style="top:430px"></div>
-    <div class="del" style="top:450px"><img src="icons/delete_outlined.svg">Eliminados</div>
-    <div class="sline" style="top:560px"></div>
-  </div>
+  <img class="notas" src="panel-notas.png" alt="">
   <div class="div2"></div>
-  <div class="ed">
-    <div class="title">Positivado 19/8/26</div>
-    <div class="meta">
-      <h3>DATOS DE LA COPIA</h3>
-      <div class="grid">
-        <div class="lab">Fecha</div><div class="date">19 de agosto de 2026</div>
-        <div class="lab">Nº hoja de negativos</div><div class="fld">12</div>
-        <div class="lab">Papel</div><div class="fld">Ilford Multigrade RC</div>
-        <div class="lab">Revelador</div><div class="fld">Ilford Multigrade</div>
-        <div class="lab">Ampliadora</div><div class="fld">Durst M605</div>
-        <div class="lab">Objetivo</div><div class="fld ph">Vacío</div>
-        <div class="lab">Tamaño</div><div class="fld">24x30</div>
-        <div class="lab">TB 1</div><div class="fld">12,6</div>
-        <div class="lab">TB 2</div><div class="fld">12,0</div>
-      </div>
-    </div>
-    <div class="body">Notas de la copia…</div>
-    <div class="tools"><img src="icons/attach_file_outlined.svg"><img src="icons/upload_outlined.svg"></div>
-  </div>
+  <img class="timer" src="panel-timer.png" alt="">
 </div>
 </body></html>

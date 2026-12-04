@@ -1,0 +1,25 @@
+<!doctype html><html><head><link rel="stylesheet" href="common.css"><style>
+.stage{position:relative;width:2388px;height:1668px;background:#000;overflow:hidden}
+.col{position:absolute;left:549px;top:0;width:1290px;height:1668px}
+.otitle{position:absolute;left:0;width:1290px;top:180px;text-align:center;font-size:51px;font-weight:600;color:#f00}
+.sh{position:absolute;left:62px;font-size:52px;font-weight:600;color:#f00}
+.tile{position:absolute;left:60px;width:84px;height:84px;background:#f00;border-radius:18px;display:flex;align-items:center;justify-content:center}
+.tile img{filter:brightness(0)}
+.rt{position:absolute;left:183px;font-size:51px;color:#f00}
+.sep{position:absolute;left:180px;width:1050px;height:3px;background:#470000}
+.seg{position:absolute;display:flex}
+.seg div{height:96px;padding:0 30px;display:flex;align-items:center;justify-content:center;font-size:39px;font-weight:500;border:3px solid #f00;color:#f00;white-space:nowrap}
+.seg div.on{background:#f00;color:#000}
+.seg div:first-child{border-radius:24px 0 0 24px}
+.seg div:last-child{border-radius:0 24px 24px 0;border-left:none}
+</style></head><body style="margin:0;background:#000">
+<div class="stage">
+  <div class="col">
+    <div class="otitle">Opciones</div>
+    <div class="tile" style="top:420px"><img src="icons/view_sidebar_outlined.svg" style="width:52px;height:52px"></div>
+    <div class="rt" style="top:438px">Orden de los paneles</div>
+    <div class="seg" style="left:183px;top:560px"><div class="on">Timer · Notas · Explorador</div><div>Explorador · Notas · Timer</div></div>
+    <div class="sep" style="top:710px"></div>
+  </div>
+</div>
+</body></html>
