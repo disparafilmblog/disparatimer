@@ -48,6 +48,8 @@ var T = {
     err_http: "El servidor respondió con un error.",
     err_direccion: "La dirección de búsqueda no es válida.",
     instalado: "Instalado. La placa se reinicia.",
+    bajando: "Bajando {n} de {total}…",
+    reiniciando: "Reiniciando. Espera a que vuelva…",
     no_instalo: "No se instaló: ",
     test_txt: "Prueba tu DisparaTimer desde aquí.",
     ampli_on: "Ampliadora encendida",
@@ -113,6 +115,8 @@ var T = {
     err_http: "The server responded with an error.",
     err_direccion: "The update address is not valid.",
     instalado: "Installed. The board is restarting.",
+    bajando: "Downloading {n} of {total}…",
+    reiniciando: "Restarting. Wait until it comes back…",
     no_instalo: "It was not installed: ",
     test_txt: "Test your DisparaTimer from here.",
     ampli_on: "Enlarger on",
@@ -574,16 +578,66 @@ document.getElementById("elegir_red").addEventListener("mousedown", buscarRedes)
 document.getElementById("elegir_red").onchange = function () {
   mostrarManual(this.value === "__otra__");
 };
+function motivoInstalacion(d) {
+  var clave = "err_" + (d.error || "");
+  var porque = (T[idioma] && T[idioma][clave]) || (T.es && T.es[clave]) || d.error || "";
+  var donde = d.archivo ? d.archivo + ": " : "";
+  var extra = d.detalle ? " (" + d.detalle + ")" : "";
+  return tr("no_instalo") + donde + porque + extra;
+}
+function textoBajando(d) {
+  var linea = tr("bajando").replace("{n}", d.hecho || 0).replace("{total}", d.total || 0);
+  if (d.archivo) linea += " " + d.archivo;
+  return linea;
+}
+function esperarVuelta() {
+  texto("nota_version", tr("reiniciando"), "");
+  setTimeout(function () {
+    fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
+      pintarEstado(d);
+      texto("nota_version", tr("instalado") + " " + (d.version || ""), "ok");
+      document.getElementById("instalar").className = "oculto";
+    }).catch(function () {
+      esperarVuelta();
+    });
+  }, 2000);
+}
+function seguirInstalacion() {
+  fetch("/api/actualizacion/instalar").then(function (r) { return r.json(); }).then(function (d) {
+    if (d && d.error) {
+      texto("nota_version", motivoInstalacion(d), "aviso");
+      return;
+    }
+    if (d && (d.reinicio || d.estado === "listo")) {
+      esperarVuelta();
+      return;
+    }
+    texto("nota_version", textoBajando(d || {}), "");
+    setTimeout(seguirInstalacion, 2000);
+  }).catch(function () {
+    esperarVuelta();
+  });
+}
 document.getElementById("instalar").onclick = function () {
   if (!plan || !plan.archivos) return;
-  fetch("/api/actualizacion/instalar", {method: "POST", body: JSON.stringify({archivos: plan.archivos})}).then(function (r) {
+  var nombres = [];
+  for (var i = 0; i < plan.archivos.length; i++) {
+    if (plan.archivos[i] && plan.archivos[i].nombre) nombres.push(plan.archivos[i].nombre);
+  }
+  fetch("/api/actualizacion/instalar", {
+    method: "POST",
+    body: JSON.stringify({etiqueta: plan.version_remota, nombres: nombres})
+  }).then(function (r) {
     return r.json();
   }).then(function (d) {
-    var clave = "err_" + (d.error || "");
-    var porque = (T[idioma] && T[idioma][clave]) || (T.es && T.es[clave]) || d.error || "";
-    var donde = d.archivo ? d.archivo + ": " : "";
-    var extra = (d.error === "interno" && d.detalle) ? " (" + d.detalle + ")" : "";
-    texto("nota_version", d.ok ? tr("instalado") : (tr("no_instalo") + donde + porque + extra), d.ok ? "ok" : "aviso");
+    if (d && d.pendiente) {
+      texto("nota_version", textoBajando({hecho: 0, total: nombres.length, archivo: ""}), "");
+      setTimeout(seguirInstalacion, 2000);
+      return;
+    }
+    texto("nota_version", d.ok ? tr("instalado") : motivoInstalacion(d || {}), d.ok ? "ok" : "aviso");
+  }).catch(function () {
+    texto("nota_version", tr("no_pude_hablar"), "aviso");
   });
 };
 document.getElementById("idioma_es").onclick = function () { aplicarIdioma("es"); };

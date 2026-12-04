@@ -87,6 +87,10 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
     metodo = (metodo or "").upper()
     if metodo == "HEAD":
         metodo = "GET"
+    if getattr(ctx, "instalando", False):
+        if metodo == "GET" and ruta == "/api/actualizacion/instalar":
+            return _json(200, _estado_instalacion(ctx))
+        return _json(409, {"ok": False, "error": "ocupado"})
     if metodo == "OPTIONS":
         return 204, "text/plain; charset=utf-8", b"", False
     if metodo == "GET" and ruta == "/favicon.ico":
@@ -114,6 +118,8 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         return _json(200, _mirar_actualizacion(ctx))
     if metodo == "GET" and ruta == "/api/diagnostico":
         return _json(200, _diagnostico(ctx))
+    if metodo == "GET" and ruta == "/api/actualizacion/instalar":
+        return _json(200, _estado_instalacion(ctx))
     if metodo == "POST" and ruta == "/api/actualizacion/instalar":
         return _instalar_publicacion(ctx, cuerpo)
     if metodo == "POST" and ruta == "/api/fabrica":
@@ -451,11 +457,259 @@ def _instalar_en_flash(ctx, archivos):
     return _json(200, {"ok": True, "reinicio": True}, True)
 
 
+def _etiqueta_de_url(url):
+    marca = "/releases/download/"
+    pos = (url or "").find(marca)
+    if pos < 0:
+        return ""
+    resto = url[pos + len(marca) :]
+    etiqueta, _barra, _nombre = resto.partition("/")
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    return etiqueta
+
+
+def _plan_corto(cuerpo):
+    """Solo la etiqueta y los nombres. Las direcciones largas no se guardan."""
+    datos = _leer_json(cuerpo) or {}
+    etiqueta = str(datos.get("etiqueta") or "").strip()
+    nombres = []
+    crudos = datos.get("nombres")
+    if not crudos:
+        crudos = datos.get("archivos") or []
+    for item in crudos:
+        if isinstance(item, str):
+            nombre = item
+            url = ""
+        else:
+            nombre = item.get("nombre") or ""
+            url = item.get("url") or ""
+        if not etiqueta and url:
+            etiqueta = _etiqueta_de_url(url)
+        if nombre and nombre != "boot.py" and nombre not in nombres:
+            nombres.append(nombre)
+    return etiqueta, nombres
+
+
+def _soltar_urls(ctx):
+    for clave in ("cache_act", "ultima_publicacion", "ultima_consulta"):
+        datos = getattr(ctx, clave, None)
+        if not isinstance(datos, dict) or not datos.get("archivos"):
+            continue
+        cortos = []
+        for item in datos["archivos"]:
+            if isinstance(item, dict):
+                cortos.append(item.get("nombre") or "")
+            else:
+                cortos.append(item)
+        datos["archivos"] = cortos
+
+
+def _estado_instalacion(ctx):
+    trabajo = getattr(ctx, "instalacion", None)
+    if not trabajo:
+        return {
+            "ok": True,
+            "pendiente": False,
+            "bajando": False,
+            "estado": "reposo",
+            "archivo": "",
+            "hecho": 0,
+            "total": 0,
+            "error": "",
+            "detalle": "",
+            "reinicio": False,
+        }
+    return {
+        "ok": not trabajo.get("error"),
+        "pendiente": bool(trabajo.get("pendiente")),
+        "bajando": bool(trabajo.get("bajando")),
+        "estado": trabajo.get("fase") or "reposo",
+        "archivo": trabajo.get("archivo") or "",
+        "hecho": int(trabajo.get("hecho") or 0),
+        "total": int(trabajo.get("total") or 0),
+        "error": trabajo.get("error") or "",
+        "detalle": trabajo.get("detalle") or "",
+        "reinicio": bool(trabajo.get("reinicio")),
+    }
+
+
+def _programar_instalacion(ctx, cuerpo):
+    import dt_actualizacion
+
+    if getattr(ctx, "instalando", False):
+        return _json(200, _estado_instalacion(ctx))
+    etiqueta, nombres = _plan_corto(cuerpo)
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    a_bajar = []
+    for nombre in nombres:
+        if nombre == "SHA256SUMS.txt":
+            continue
+        if dt_actualizacion.nombre_permitido(nombre):
+            a_bajar.append(nombre)
+    if not etiqueta or not a_bajar:
+        return _json(400, {"ok": False, "error": "vacio"})
+    _soltar_urls(ctx)
+    ctx.instalacion = {
+        "etiqueta": etiqueta,
+        "nombres": a_bajar,
+        "indice": 0,
+        "fase": "sumas",
+        "pendiente": True,
+        "bajando": False,
+        "archivo": "",
+        "hecho": 0,
+        "total": len(a_bajar),
+        "error": "",
+        "detalle": "",
+        "reinicio": False,
+        "sumas": None,
+        "hashes": {},
+        "listos": [],
+    }
+    ctx.instalando = True
+    ctx.reiniciar_ya = False
+    return _json(200, {"ok": True, "pendiente": True})
+
+
+def _texto_memoria():
+    libre = _mem_libre()
+    if libre is None:
+        return ""
+    return str(libre)
+
+
+def _fallar_instalacion(ctx, archivo, motivo, detalle=""):
+    import dt_actualizacion
+
+    trabajo = ctx.instalacion
+    if motivo == "memoria" and not detalle:
+        detalle = _texto_memoria()
+    trabajo["error"] = motivo or "red"
+    trabajo["detalle"] = detalle or ""
+    trabajo["archivo"] = archivo or trabajo.get("archivo") or ""
+    trabajo["bajando"] = False
+    trabajo["pendiente"] = False
+    trabajo["fase"] = "error"
+    ctx.instalando = False
+    dt_actualizacion.descartar_nuevos(ctx.disco)
+    ble = getattr(ctx, "ble", None)
+    hablar = getattr(ble, "hablar", None)
+    if hablar:
+        hablar()
+
+
+def _callar_ble(ctx):
+    ble = getattr(ctx, "ble", None)
+    callar = getattr(ble, "callar", None)
+    if callar:
+        callar()
+
+
+def paso_instalacion(ctx):
+    """Un archivo por vuelta. La petición web ya se cerró."""
+    import dt_actualizacion
+
+    trabajo = getattr(ctx, "instalacion", None)
+    if not trabajo or not getattr(ctx, "instalando", False):
+        return
+    if trabajo.get("error") or trabajo.get("reinicio"):
+        return
+    _mem_libre()
+    _callar_ble(ctx)
+    trabajo["pendiente"] = False
+    trabajo["bajando"] = True
+    alimentar = getattr(ctx, "alimentar", None)
+    etiqueta = trabajo["etiqueta"]
+    try:
+        if trabajo["fase"] == "sumas":
+            _paso_sumas(ctx, trabajo, etiqueta, alimentar)
+        elif trabajo["fase"] == "archivos":
+            _paso_archivo(ctx, trabajo, etiqueta, alimentar)
+        elif trabajo["fase"] == "aplicar":
+            _paso_aplicar(ctx, trabajo)
+    except MemoryError:
+        _fallar_instalacion(ctx, trabajo.get("archivo") or "", "memoria", _texto_memoria())
+    except Exception as error:
+        codigo, detalle = dt_actualizacion.clasificar_error(error)
+        if codigo == "interno":
+            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, detalle)
+        elif codigo == "memoria":
+            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, _texto_memoria())
+        else:
+            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, "")
+
+
+def _paso_sumas(ctx, trabajo, etiqueta, alimentar):
+    import dt_actualizacion
+
+    trabajo["archivo"] = "SHA256SUMS.txt"
+    texto = ctx.bajar_texto(
+        dt_actualizacion.url_de_archivo(etiqueta, "SHA256SUMS.txt"),
+        alimentar,
+    )
+    if not texto:
+        _fallar_instalacion(ctx, "SHA256SUMS.txt", "red")
+        return
+    trabajo["sumas"] = dt_actualizacion.parsear_sumas(texto)
+    trabajo["fase"] = "archivos"
+    _mem_libre()
+
+
+def _paso_archivo(ctx, trabajo, etiqueta, alimentar):
+    import dt_actualizacion
+
+    nombres = trabajo["nombres"]
+    indice = trabajo["indice"]
+    if indice >= len(nombres):
+        trabajo["fase"] = "aplicar"
+        return
+    nombre = nombres[indice]
+    trabajo["archivo"] = nombre
+    sha = (trabajo.get("sumas") or {}).get(nombre) or ""
+    resultado = ctx.bajar_archivo(
+        nombre,
+        dt_actualizacion.url_de_archivo(etiqueta, nombre),
+        sha,
+        alimentar,
+    )
+    if not resultado[0]:
+        detalle = resultado[2] if len(resultado) > 2 else ""
+        _fallar_instalacion(ctx, nombre, resultado[1], detalle)
+        return
+    trabajo["listos"].append(nombre)
+    trabajo["hashes"][nombre] = resultado[1]
+    trabajo["indice"] = indice + 1
+    trabajo["hecho"] = indice + 1
+    if trabajo["indice"] >= len(nombres):
+        trabajo["fase"] = "aplicar"
+    _mem_libre()
+
+
+def _paso_aplicar(ctx, trabajo):
+    import dt_actualizacion
+
+    ctx.reles.apagar_ampliadora()
+    ok, motivo = dt_actualizacion.aplicar(ctx.disco, trabajo["listos"], trabajo["hashes"])
+    if not ok:
+        _fallar_instalacion(ctx, "", motivo)
+        return
+    trabajo["sumas"] = None
+    trabajo["bajando"] = False
+    trabajo["reinicio"] = True
+    trabajo["fase"] = "listo"
+    trabajo["archivo"] = ""
+    ctx.reiniciar_ya = True
+
+
 def _instalar_publicacion(ctx, cuerpo):
     import dt_actualizacion
 
     if _ocupado(ctx):
         return _json(409, {"ok": False, "error": "ocupado"})
+    if getattr(ctx, "instalar_diferido", False):
+        return _programar_instalacion(ctx, cuerpo)
     datos = _leer_json(cuerpo) or {}
     archivos = datos.get("archivos")
     if not archivos:

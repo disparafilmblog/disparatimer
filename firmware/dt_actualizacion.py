@@ -376,22 +376,34 @@ def _acumular_respuesta(leer):
     return bytes(datos)
 
 
+def url_de_archivo(etiqueta, nombre):
+    """Una sola dirección. No hace falta guardar la lista entera."""
+    marca = str(etiqueta or "").strip()
+    if not marca or not nombre:
+        return ""
+    if marca[:1] not in ("v", "V"):
+        marca = "v" + marca
+    return (
+        "https://github.com/disparafilmblog/disparatimer/releases/download/"
+        + marca
+        + "/"
+        + nombre
+    )
+
+
 def _archivos_por_etiqueta(etiqueta):
     marca = str(etiqueta or "").strip()
     if not marca:
         return []
-    if marca[:1] not in ("v", "V"):
-        marca = "v" + marca
-    base = (
-        "https://github.com/disparafilmblog/disparatimer/releases/download/"
-        + marca
-        + "/"
-    )
     archivos = []
     for nombre in ARCHIVOS_DE_ETIQUETA:
         if nombre == "boot.py":
             continue
-        archivos.append({"nombre": nombre, "url": base + nombre, "sha256": ""})
+        archivos.append({
+            "nombre": nombre,
+            "url": url_de_archivo(marca, nombre),
+            "sha256": "",
+        })
     return archivos
 
 

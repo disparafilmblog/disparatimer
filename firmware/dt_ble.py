@@ -143,6 +143,12 @@ class RadioInactiva(object):
     def atender(self, ctx):
         return
 
+    def callar(self):
+        return
+
+    def hablar(self):
+        return
+
     def fijar_nombre(self, nombre):
         if nombre:
             self.nombre = nombre
@@ -249,6 +255,17 @@ class RadioBle(object):
             self._ble.gap_advertise(None)
         except Exception:
             pass
+
+    def callar(self):
+        """Deja de anunciar. El anuncio ocupa memoria que hace falta para bajar."""
+        self._callado = True
+        self._parar_anuncio()
+
+    def hablar(self):
+        if not self.activo or not getattr(self, "_callado", False):
+            return
+        self._callado = False
+        self._anunciar()
 
     def _irq(self, evento, datos):
         try:

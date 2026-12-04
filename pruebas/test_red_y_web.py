@@ -1476,5 +1476,110 @@ class DescargaEnFlash(unittest.TestCase):
         self.assertIn("Internal error.", js)
 
 
+class InstalacionDiferida(unittest.TestCase):
+    def _ctx(self):
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria({"main.py": b"viejo\n", "dt_version.py": b"vieja\n"})
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.4"
+        ctx.ajustes = dt_config.fabrica()
+        return ctx
+
+    def test_responde_ya_y_baja_despues_sin_guardar_las_urls(self):
+        ctx = self._ctx()
+        larga = "https://release-assets.githubusercontent.com/" + ("a" * 200)
+        ctx.cache_act = {"archivos": [{"nombre": "main.py", "url": larga}]}
+        llamadas = []
+        contenido = b"nuevo\n"
+        digest = dt_actualizacion._sha256(contenido)
+
+        def texto(url, _alimentar=None):
+            llamadas.append(url)
+            return (digest + "  main.py\n" + digest + "  dt_version.py\n").encode()
+
+        def bajar(nombre, url, _sha, _alimentar=None):
+            llamadas.append(url)
+            ctx.disco.escribir(nombre + ".nuevo", contenido)
+            ctx.disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+            return (True, digest)
+
+        ctx.bajar_texto = texto
+        ctx.bajar_archivo = bajar
+        callados = []
+        ctx.ble = type("Ble", (), {"callar": lambda self: callados.append(1), "hablar": lambda self: None})()
+        cuerpo = json.dumps({
+            "etiqueta": "v1.0.5-beta",
+            "nombres": ["SHA256SUMS.txt", "main.py", "dt_version.py", "boot.py"],
+        }).encode()
+        codigo, _tipo, respuesta, reiniciar = dt_rutas.atender(
+            ctx, "POST", "/api/actualizacion/instalar", {}, cuerpo
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        datos = json.loads(respuesta.decode())
+        self.assertTrue(datos["pendiente"])
+        self.assertEqual(llamadas, [])
+        self.assertEqual(ctx.instalacion["etiqueta"], "1.0.5-beta")
+        self.assertEqual(ctx.instalacion["nombres"], ["main.py", "dt_version.py"])
+        self.assertNotIn(larga, str(ctx.instalacion))
+        self.assertEqual(ctx.cache_act["archivos"], ["main.py"])
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(
+            ctx, "GET", "/api/estado", {}, b""
+        )
+        self.assertEqual(codigo, 409)
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(
+            ctx, "GET", "/api/actualizacion/instalar", {}, b""
+        )
+        estado = json.loads(respuesta.decode())
+        self.assertTrue(estado["pendiente"])
+        self.assertEqual(estado["total"], 2)
+        for _vuelta in range(6):
+            if getattr(ctx, "reiniciar_ya", False):
+                break
+            dt_rutas.paso_instalacion(ctx)
+        self.assertTrue(ctx.reiniciar_ya)
+        self.assertEqual(ctx.disco.leer("main.py"), contenido)
+        self.assertEqual(ctx.disco.leer("dt_version.py"), contenido)
+        self.assertFalse(ctx.disco.existe("main.py.nuevo"))
+        self.assertTrue(callados)
+        self.assertTrue(llamadas)
+        for url in llamadas:
+            self.assertIn("/v1.0.5-beta/", url)
+            self.assertNotIn("release-assets", url)
+        self.assertLessEqual(max(llamadas.count(url) for url in llamadas), 1)
+
+    def test_sin_memoria_el_detalle_dice_cuanta_queda(self):
+        ctx = self._ctx()
+
+        def texto(_url, _alimentar=None):
+            raise MemoryError()
+
+        ctx.bajar_texto = texto
+        ctx.bajar_archivo = lambda *args: (True, "no")
+        original = dt_rutas._mem_libre
+        dt_rutas._mem_libre = lambda: 118432
+        codigo, _tipo, _respuesta, _r = dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({"etiqueta": "1.0.5-beta", "nombres": ["main.py"]}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        dt_rutas.paso_instalacion(ctx)
+        self.assertFalse(ctx.instalando)
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(
+            ctx, "GET", "/api/actualizacion/instalar", {}, b""
+        )
+        datos = json.loads(respuesta.decode())
+        self.assertEqual(datos["error"], "memoria")
+        self.assertEqual(datos["archivo"], "SHA256SUMS.txt")
+        self.assertEqual(datos["detalle"], "118432")
+        dt_rutas._mem_libre = original
+        self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertEqual(codigo, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

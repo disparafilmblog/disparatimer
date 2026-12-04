@@ -253,6 +253,7 @@ def _programa():
         )
 
     ctx.consulta_diferida = True
+    ctx.instalar_diferido = True
     ctx.tiene_internet = _tiene_internet
     ctx.escanear = lambda: dt_red.escanear_nombres(red["sta"], perro.alimentar)
     def _bajar_archivo(nombre, url, sha, alimentar=None):
@@ -330,7 +331,8 @@ def _programa():
                     print("FIN:", error)
             if radio_ble.conectado():
                 radio_ble.enviar(datos)
-        radio_ble.atender(ctx)
+        if not getattr(ctx, "instalando", False):
+            radio_ble.atender(ctx)
         if exposicion.fallo:
             reles.apagar_ampliadora()
             exposicion.fallo = False
@@ -379,12 +381,22 @@ def _programa():
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
         if (
             not listos
+            and not getattr(ctx, "instalando", False)
             and getattr(ctx, "consulta_pedida", False)
             and not exposicion.activa
         ):
             import dt_rutas
 
             dt_rutas.ejecutar_consulta_si_toca(ctx)
+        if getattr(ctx, "instalando", False) and not exposicion.activa:
+            import dt_rutas
+
+            dt_rutas.paso_instalacion(ctx)
+        if getattr(ctx, "reiniciar_ya", False):
+            reles.apagar_ampliadora()
+            import machine
+
+            machine.reset()
         vueltas += 1
         if vueltas >= 200:
             vueltas = 0
