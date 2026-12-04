@@ -780,7 +780,25 @@ class PaginaNueva(unittest.TestCase):
             self.ctx, "GET", "/api/diagnostico", {}, b""
         )
         visto = json.loads(diagnostico.decode())
-        self.assertIn("LookupError unknown encoding: latin-1", visto.get("detalle") or "")
+        self.assertIn("LookupError", visto.get("detalle") or "")
+        self.assertIn("unknown encoding: latin-1", visto.get("detalle") or "")
+        self.assertNotEqual((visto.get("error"), visto.get("detalle") or ""), ("red", ""))
+
+    def test_una_excepcion_no_se_queda_en_red_sin_detalle(self):
+        self.ctx.tiene_internet = lambda: True
+
+        def consultar(_url):
+            raise OSError(110, "timed out")
+
+        self.ctx.consultar_url = consultar
+        dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        _c, _t, diagnostico, _r = dt_rutas.atender(
+            self.ctx, "GET", "/api/diagnostico", {}, b""
+        )
+        visto = json.loads(diagnostico.decode())
+        self.assertEqual(visto["error"], "tiempo")
+        self.assertIn("110", visto["detalle"])
+        self.assertNotEqual((visto["error"], visto["detalle"]), ("red", ""))
 
     def test_un_json_de_mas_de_24_kb_deja_la_etiqueta(self):
         relleno = ",".join(

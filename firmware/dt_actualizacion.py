@@ -708,7 +708,19 @@ def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=N
         return _resultado(codigo, 0, b"", detalle, antes)
     if not datos:
         return _resultado("red", 0, b"", "vacio", antes)
-    codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
+    try:
+        codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
+    except Exception as error:
+        # Si partir la cabecera peta, no se pierde: antes salía como
+        # «red» vacío y sin la memoria de antes.
+        clase, _texto = clasificar_error(error)
+        return _resultado(
+            clase,
+            0,
+            b"",
+            type(error).__name__ + " " + str(getattr(error, "args", ())),
+            antes,
+        )
     if codigo in (301, 302, 303, 307, 308):
         destino = cabeceras.get("location") or ""
         if destino.startswith("/"):

@@ -228,6 +228,11 @@ def ejecutar_consulta_si_toca(ctx):
         ctx.consulta_ocupada = False
 
 
+def _detalle_de(error):
+    """Tipo y argumentos, para /api/diagnostico."""
+    return type(error).__name__ + " " + str(getattr(error, "args", ()))
+
+
 def _mirar_actualizacion(ctx):
     import dt_actualizacion
 
@@ -269,14 +274,20 @@ def _mirar_actualizacion(ctx):
                 resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
         else:
             resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
-    except MemoryError:
-        resultado = {"error": "memoria", "codigo": 0, "cuerpo": b""}
-    except Exception as error:
+    except MemoryError as error:
         resultado = {
-            "error": "red",
+            "error": "memoria",
             "codigo": 0,
             "cuerpo": b"",
-            "detalle": type(error).__name__ + " " + str(error),
+            "detalle": _detalle_de(error),
+        }
+    except Exception as error:
+        codigo, _texto = dt_actualizacion.clasificar_error(error)
+        resultado = {
+            "error": codigo,
+            "codigo": 0,
+            "cuerpo": b"",
+            "detalle": _detalle_de(error),
         }
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         codigo = (resultado or {}).get("codigo") or 0
@@ -339,15 +350,20 @@ def _mirar_en(ctx, base, url, incluir, puede_seguir):
             )
         else:
             resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
-    except MemoryError:
-        resultado = {"error": "memoria", "codigo": 0, "cuerpo": b"", "detalle": "MemoryError"}
+    except MemoryError as error:
+        resultado = {
+            "error": "memoria",
+            "codigo": 0,
+            "cuerpo": b"",
+            "detalle": _detalle_de(error),
+        }
     except Exception as error:
-        codigo, _detalle = dt_actualizacion.clasificar_error(error)
+        codigo, _texto = dt_actualizacion.clasificar_error(error)
         resultado = {
             "error": codigo,
             "codigo": 0,
             "cuerpo": b"",
-            "detalle": type(error).__name__ + " " + str(error),
+            "detalle": _detalle_de(error),
         }
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         base["codigo"] = (resultado or {}).get("codigo") or 0
