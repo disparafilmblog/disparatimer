@@ -50,8 +50,11 @@ class Red(unittest.TestCase):
                 return self.activo and self.conectado
 
             def config(self, *args, **kwargs):
-                if args and args[0] == "channel":
-                    return 6
+                if args and not kwargs:
+                    if args[0] == "channel":
+                        return 6
+                    if args[0] == "mac":
+                        return b"\x28\xcd\xc1\x00\x5a\x04"
                 self.kwargs = dict(self.kwargs or {})
                 self.kwargs.update(kwargs)
                 self.configs = getattr(self, "configs", 0) + 1
@@ -119,7 +122,7 @@ class Red(unittest.TestCase):
         self.assertEqual(resultado["aviso"], "")
         ap = [item for item in fabrica.creados if item.modo == 1][-1]
         self.assertEqual(ap.kwargs["channel"], 6)
-        self.assertEqual(ap.kwargs["essid"], "DISPARATIMER")
+        self.assertEqual(ap.kwargs["essid"], "DT-5A04")
 
     def test_clave_mala_corta_enseguida(self):
         class Sta(object):
@@ -204,10 +207,10 @@ class Web(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertFalse(reiniciar)
         datos = json.loads(cuerpo.decode())
-        self.assertEqual(datos["nombre_red"], "DISPARATIMER")
+        self.assertEqual(datos["nombre_red"], "DT-0000")
         self.assertEqual(datos["clave_red"], "DISPARAFILM")
         self.assertEqual(datos["wifi_casa_clave"], "")
-        self.assertEqual(datos["nombre"], "DisparaTimer")
+        self.assertEqual(datos["nombre"], "")
         self.assertEqual(datos["ip_propia"], "192.168.4.1")
         self.assertFalse(datos["bluetooth"])
         self.assertEqual(datos["bluetooth_nombre"], "")
@@ -242,7 +245,7 @@ class Web(unittest.TestCase):
             json.dumps({"nombre_red": "CUARTO-B", "ajuste_ms": 25}).encode(),
         )
         self.assertTrue(reiniciar)
-        self.assertEqual(self.ctx.ajustes["nombre_red"], "CUARTO-B")
+        self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-CUARTO-B")
         self.ctx.ajustes["ajuste_ms"] = 25
         self.ctx.exposicion.fijar_ajuste(25)
         codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
@@ -278,10 +281,10 @@ class Web(unittest.TestCase):
             json.dumps({"nombre": "Cuarto 2"}).encode(),
         )
         self.assertEqual(codigo, 200)
-        self.assertFalse(reiniciar)
+        self.assertTrue(reiniciar)
         self.assertEqual(self.ctx.ajustes["nombre"], "Cuarto-2")
-        self.assertEqual(self.ctx.ble.nombre, "Cuarto-2")
-        self.assertEqual(self.ctx.ajustes["nombre_red"], "DISPARATIMER")
+        self.assertEqual(self.ctx.ble.nombre, "DT-Cuarto-2")
+        self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-Cuarto-2")
 
     def test_reles_y_prueba(self):
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(
@@ -305,6 +308,10 @@ class Web(unittest.TestCase):
         self.assertEqual(codigo, 404)
         codigo, tipo, pagina, _r = dt_rutas.atender(self.ctx, "GET", "/", {}, b"")
         self.assertEqual(codigo, 200)
+        self.assertEqual(tipo, "text/html; charset=utf-8")
+        import gzip
+        html = gzip.open(pagina.ruta_archivo, "rb").read()
+        pagina = html + dt_pagina.css_pagina() + dt_pagina.js_pagina()
         self.assertNotIn(b"GP22", pagina)
         self.assertNotIn(b"Avanzado", pagina)
         self.assertNotIn(b'id="ajuste"', pagina)
@@ -322,7 +329,8 @@ class Web(unittest.TestCase):
         self.assertIn(b"#FBE4E0", pagina)
         self.assertNotIn(b"Futura", pagina)
         self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
-        self.assertIn("El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
+        self.assertIn("It has to start with DT-".encode("utf-8"), pagina)
         self.assertIn("Puedes conectar tu dispositivo por Bluetooth para controlarlo.".encode("utf-8"), pagina)
         self.assertIn("Conecta DisparaTimer a tu red Wi-Fi".encode("utf-8"), pagina)
         self.assertIn("Opcional, pero necesario para actualizar tu DisparaTimer.".encode("utf-8"), pagina)
@@ -364,7 +372,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="1.0.3"', pagina)
+        self.assertIn(b'data-version="1.0.4"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -377,7 +385,9 @@ class Web(unittest.TestCase):
         self.assertNotIn(b'type="file"', pagina)
         self.assertNotIn("Subir archivos".encode("utf-8"), pagina)
         self.assertNotIn(b"Futura", pagina)
-        self.assertEqual(pagina, dt_pagina.html_pagina())
+        self.assertEqual(html, dt_pagina.html_pagina())
+        self.assertIn(b'href="/estilos.css"', html)
+        self.assertIn(b'src="/app.js"', html)
 
     def test_no_instala_durante_una_exposicion(self):
         self.ctx.exposicion.iniciar(3)
@@ -489,18 +499,20 @@ class Web(unittest.TestCase):
         self.assertEqual(codigo, 200, cuerpo)
         self.assertTrue(reiniciar)
         self.assertTrue(json.loads(cuerpo.decode())["ok"])
-        pagina = self.ctx.disco.leer("dt_pagina.py")
+        import gzip
+        pagina = gzip.decompress(self.ctx.disco.leer("dt_index.html.gz"))
         self.assertIn(b"disparafilm.com", pagina)
         self.assertIn(b"https://instagram.disparafilm.com", pagina)
         self.assertIn(b"M11.69 21.6H22.11V25.2", pagina)
+        self.assertTrue(dt_actualizacion.nombre_permitido("dt_index.html.gz"))
         self.assertNotIn(b"Ajustes antiguos", pagina)
         config_py = self.ctx.disco.leer("dt_config.py")
         self.assertIn(b"def filtrar_nombre", config_py)
-        self.assertIn(b'VERSION = "1.0.3"', self.ctx.disco.leer("dt_version.py"))
-        # boot.py no se toca; el config de la placa se conserva y 1.0.3 lo entiende.
+        self.assertIn(b'VERSION = "1.0.4"', self.ctx.disco.leer("dt_version.py"))
+        # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         cargado = dt_config.cargar(self.ctx.disco)
-        self.assertEqual(cargado["nombre_red"], "DISPARATIMER")
+        self.assertEqual(cargado["nombre_red"], "DT-0000")
         self.assertEqual(cargado["nombre"], "")
         self.assertEqual(cargado["clave_red"], "DISPARAFILM")
 
@@ -716,6 +728,17 @@ class DnsYSalida(unittest.TestCase):
         )
         self.assertEqual(resultado["codigo"], 404)
         self.assertEqual(resultado["error"], "http")
+        self.assertIn("detalle", resultado)
+
+        def abrir_lento(_host, _ruta):
+            raise OSError(110, "timed out")
+
+        lento = dt_actualizacion.consultar_url(
+            "https://api.github.com/repos/x/y/releases?per_page=1",
+            _abrir=abrir_lento,
+        )
+        self.assertEqual(lento["error"], "tiempo")
+        self.assertIn("110", lento["detalle"])
         self.assertIsNone(
             dt_actualizacion.leer_url(
                 "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
@@ -787,7 +810,24 @@ class Manifiesto(unittest.TestCase):
             for nombre in os.listdir(soporte.FIRMWARE)
             if nombre.endswith(".py")
         ]
-        self.assertEqual(sorted(lista), sorted(presentes))
+        presentes_py = [nombre for nombre in lista if nombre.endswith(".py")]
+        self.assertEqual(sorted(presentes_py), sorted(presentes))
+        self.assertIn("dt_index.html.gz", lista)
+        self.assertIn("dt_estilos.css.gz", lista)
+        self.assertIn("dt_app.js.gz", lista)
+        import gzip
+        pares = (
+            ("www/index.html", "dt_index.html.gz"),
+            ("www/estilos.css", "dt_estilos.css.gz"),
+            ("www/app.js", "dt_app.js.gz"),
+        )
+        for fuente, comprimido in pares:
+            crudo = open(os.path.join(soporte.FIRMWARE, fuente), "rb").read()
+            self.assertEqual(
+                gzip.decompress(open(os.path.join(soporte.FIRMWARE, comprimido), "rb").read()),
+                crudo,
+                comprimido,
+            )
         for nombre in lista:
             self.assertTrue(os.path.isfile(os.path.join(soporte.FIRMWARE, nombre)))
 

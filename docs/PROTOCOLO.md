@@ -10,7 +10,7 @@ distinguir el chip: la placa lo dice en la respuesta de versión.
 - Las palabras de la orden van en ASCII, sin tilde
 - La respuesta no lleva salto de línea al final
 - Versión de este protocolo: **1**
-- Firmware de esta entrega: **1.0.3**
+- Firmware de esta entrega: **1.0.4**
 
 DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de
 [visogonzalez](https://github.com/visogonzalez/DisparaTimer) (GPL-3.0).
@@ -62,14 +62,14 @@ Ejemplo del primer paquete, en hexadecimal: `56 45 52 53 49 4F 4E`
 Respuesta de una placa nueva:
 
 ```text
-OK VERSION 1.0.3 1 rp2040
+OK VERSION 1.0.4 1 rp2040
 ```
 
 Los tres datos, separados por un espacio, son:
 
 | Campo | Significado |
 | --- | --- |
-| `1.0.3` | Versión del programa |
+| `1.0.4` | Versión del programa |
 | `1` | Versión del protocolo |
 | `rp2040` o `rp2350` | Chip. `rp2040` es Pico W. `rp2350` es Pico 2 W. |
 
@@ -104,7 +104,7 @@ VERSION
 ```
 
 ```text
-OK VERSION 1.0.3 1 rp2350
+OK VERSION 1.0.4 1 rp2350
 ```
 
 ### `EXPONER 12.5`
@@ -229,12 +229,19 @@ entró en el Wi-Fi de casa.
 La publicación está en:
 
 ```text
-GET https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest
+GET https://api.github.com/repos/disparafilmblog/disparatimer/releases?per_page=1
 ```
 
+La página pide esa lista tanto para la versión estable como para las
+de prueba. Si las pruebas están apagadas y lo único nuevo es una
+versión de prueba, la placa mira después `releases/latest`. La
+consulta no se hace dentro de la petición que pinta la página: la
+página enseña lo local y la placa mira GitHub cuando está libre.
+
 Si hay una versión más nueva, el botón Instalar pide a la placa que
-baje los `.py` (menos `boot.py`), compruebe el SHA-256 y reinicie.
-`boot.py` solo se instala por USB.
+baje los `.py` y los tres archivos comprimidos de la página (menos
+`boot.py`), compruebe el SHA-256 y reinicie. `boot.py` solo se
+instala por USB.
 
 ```text
 POST /api/actualizacion/instalar
@@ -247,26 +254,29 @@ La placa apaga la ampliadora, cambia los archivos y se reinicia.
 Respuesta `{"ok": true, "reinicio": true}`. Durante una exposición
 responde 409 y `error: ocupado`.
 
-Si el móvil está en la red `DISPARATIMER` y la placa no tiene el
+Si el móvil está en la red del temporizador y la placa no tiene el
 Wi-Fi de casa, ni el móvil ni la placa llegan a GitHub. La página lo
 dice en unos segundos: «Conecta DisparaTimer a tu red Wi-Fi para
 buscar actualizaciones.» No se queda en «Mirando…».
 
 Si la placa sí está en el Wi-Fi de casa y no hay una versión más
-nueva, la página dice «Tienes la última versión (1.0.3)», con el
+nueva, la página dice «Tienes la última versión (1.0.4)», con el
 número instalado. Si hay una más nueva, dice «Hay una versión nueva:
 X.Y.Z», enseña las notas de esa publicación en el idioma de la página
 (`## Español` / `## English` en el texto de la publicación) y aparece
-el botón Actualizar. Con «Recibir versiones de prueba» también mira
-`/releases?per_page=1` (solo la más nueva, para no llenar la memoria)
-y puede ofrecer una versión de prueba más nueva; nunca una más antigua.
+el botón Actualizar. La lista pide solo la publicación más nueva
+(`per_page=1`) para no llenar la memoria, y puede ofrecer una versión
+de prueba más nueva si esa opción está encendida; nunca una más antigua.
 
 Si la comprobación falla, la página no dice que ya tienes la última
 versión. Sale «No he podido comprobar si hay actualizaciones», el
 motivo y «Reintentar». `GET /api/actualizacion` y `GET
-/api/diagnostico` devuelven el último error (`red`, `dns`, `json`,
-`memoria`, `no_publicacion`, `http`, `sin_internet`), más `codigo`,
-`notas_es`, `notas_en` y `prueba`.
+/api/diagnostico` devuelven el último error (`red`, `dns`, `tls`,
+`tiempo`, `json`, `memoria`, `no_publicacion`, `http`, `sin_internet`),
+más `codigo`, `detalle`, `mem_libre`, `notas_es`, `notas_en` y `prueba`.
+`tls` es un fallo al abrir la conexión segura. `tiempo` es que el
+servidor tardó demasiado. `detalle` lleva el número del fallo del
+sistema cuando lo hay.
 
 El instalador del Mac copia los archivos por el cable USB. No usa
 esta página.
@@ -339,7 +349,7 @@ reservar nada en la app todavía.
 
 ```text
 → VERSION
-← OK VERSION 1.0.3 1 rp2040
+← OK VERSION 1.0.4 1 rp2040
 
 → EXPONER 2.5
 ← OK EXPONER 2.500 2500

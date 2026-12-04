@@ -29,7 +29,16 @@ UMBRAL_INTENTOS = 2
 MAX_BYTES = 200000
 
 
+ESTATICOS = (
+    "dt_index.html.gz",
+    "dt_estilos.css.gz",
+    "dt_app.js.gz",
+)
+
+
 def nombre_permitido(nombre):
+    if nombre in ESTATICOS:
+        return True
     if not nombre or nombre != nombre.strip():
         return False
     if "/" in nombre or "\\" in nombre or ".." in nombre:
@@ -216,7 +225,11 @@ def _archivos_de(datos):
     for asset in datos.get("assets") or []:
         nombre = asset.get("name") or ""
         url = asset.get("browser_download_url") or ""
-        if nombre == "SHA256SUMS.txt" or (nombre.endswith(".py") and nombre != "boot.py"):
+        if (
+            nombre in ESTATICOS
+            or nombre == "SHA256SUMS.txt"
+            or (nombre.endswith(".py") and nombre != "boot.py")
+        ):
             archivos.append({"nombre": nombre, "url": url, "sha256": ""})
     return archivos
 
@@ -289,8 +302,57 @@ def partir_respuesta_http(datos):
     return codigo, cabeceras, cuerpo
 
 
-TIEMPO_HTTPS_S = 3
-TIEMPO_DNS_S = 2
+# Por debajo de los 8 s del perro guardián. El cifrado a GitHub, con
+# el reloj de la Pico sin poner en hora, es lo que antes salía como
+# «Error de red» aunque el Wi-Fi de casa sí estuviera conectado.
+TIEMPO_HTTPS_S = 6
+TIEMPO_DNS_S = 1
+TOPE_RESPUESTA = 24576
+
+
+class FalloHttps(Exception):
+    def __init__(self, error, detalle=""):
+        self.error = error
+        self.detalle = detalle or ""
+
+
+def mem_libre():
+    try:
+        import gc
+
+        gc.collect()
+        return gc.mem_free()
+    except Exception:
+        return None
+
+
+def clasificar_error(error):
+    """Un código corto para la página y un detalle para /api/diagnostico."""
+    if isinstance(error, MemoryError):
+        return "memoria", "MemoryError"
+    if isinstance(error, FalloHttps):
+        return error.error, error.detalle
+    numero = ""
+    if isinstance(error, OSError) and getattr(error, "args", None):
+        numero = error.args[0]
+    detalle = ("errno " + str(numero)) if numero != "" else type(error).__name__
+    texto = str(error).lower()
+    if numero in (110, 116, -110, -116) or "timed out" in texto or "timeout" in texto:
+        return "tiempo", detalle
+    if numero in (12, -12) or "memory" in texto:
+        return "memoria", detalle
+    return "red", detalle
+
+
+def _resultado(error, codigo, cuerpo, detalle="", antes=None):
+    return {
+        "error": error,
+        "codigo": codigo,
+        "cuerpo": cuerpo if isinstance(cuerpo, (bytes, bytearray)) else b"",
+        "detalle": detalle or "",
+        "mem_antes": antes,
+        "mem_despues": mem_libre(),
+    }
 URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
 # Solo la más nueva. La lista entera (varias publicaciones con todos
 # sus archivos) no cabe en la memoria de la Pico.
@@ -441,7 +503,9 @@ def resolver_host(host, dns=None, origen=None, alimentar=None, _udp=None):
     servidores = []
     if dns and es_ipv4(dns) and dns not in ("0.0.0.0", "255.255.255.255"):
         servidores.append(dns)
-    for extra in ("1.1.1.1", "8.8.8.8"):
+    # Un solo DNS público. Tres esperas de 2 s, más el cifrado, pasaban
+    # de los 8 s del perro guardián y la placa se reiniciaba a mitad.
+    for extra in ("1.1.1.1",):
         if extra not in servidores:
             servidores.append(extra)
     for servidor in servidores:
@@ -497,8 +561,9 @@ def _alimentar_durante(alimentar, hacer):
 
 def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
     """Lee una https y dice cómo fue. Sigue un salto."""
+    antes = mem_libre()
     if saltos > 2 or not url or not url.startswith("https://"):
-        return {"error": "direccion", "codigo": 0, "cuerpo": b""}
+        return _resultado("direccion", 0, b"", "url", antes)
     resto = url[len("https://") :]
     host, _barra, ruta = resto.partition("/")
     ruta = "/" + ruta
@@ -507,11 +572,14 @@ def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=N
             host, ruta, alimentar, _abrir, origen=origen, dns=dns, _udp=_udp
         )
     except MemoryError:
-        return {"error": "memoria", "codigo": 0, "cuerpo": b""}
-    except Exception:
-        return {"error": "red", "codigo": 0, "cuerpo": b""}
+        return _resultado("memoria", 0, b"", "MemoryError", antes)
+    except FalloHttps as error:
+        return _resultado(error.error, 0, b"", error.detalle, antes)
+    except Exception as error:
+        codigo, detalle = clasificar_error(error)
+        return _resultado(codigo, 0, b"", detalle, antes)
     if not datos:
-        return {"error": "red", "codigo": 0, "cuerpo": b""}
+        return _resultado("red", 0, b"", "vacio", antes)
     codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
     if codigo in (301, 302, 303, 307, 308):
         destino = cabeceras.get("location") or ""
@@ -527,8 +595,8 @@ def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=N
             _udp=_udp,
         )
     if codigo != 200:
-        return {"error": "http", "codigo": codigo, "cuerpo": cuerpo}
-    return {"error": "", "codigo": codigo, "cuerpo": cuerpo}
+        return _resultado("http", codigo, cuerpo, "http " + str(codigo), antes)
+    return _resultado("", codigo, cuerpo, "", antes)
 
 
 def leer_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
@@ -547,23 +615,42 @@ def leer_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, 
     return None
 
 
+def _envolver(ssl, crudo, host):
+    """Cifra sin comprobar el certificado.
+
+    La Pico no tiene hora ni almacén de autoridades. Con la comprobación
+    puesta, GitHub falla aunque el Wi-Fi de casa esté bien. La clave del
+    Wi-Fi es la cerradura, como en el resto de la actualización.
+    """
+    if (
+        hasattr(ssl, "CERT_NONE")
+        and hasattr(ssl, "SSLContext")
+        and hasattr(ssl, "PROTOCOL_TLS_CLIENT")
+    ):
+        try:
+            contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            contexto.verify_mode = ssl.CERT_NONE
+            return contexto.wrap_socket(crudo, server_hostname=host)
+        except Exception:
+            pass
+    if hasattr(ssl, "wrap_socket"):
+        return ssl.wrap_socket(crudo, server_hostname=host)
+    contexto = ssl.create_default_context()
+    return contexto.wrap_socket(crudo, server_hostname=host)
+
+
 def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None):
     if abrir is not None:
         return abrir(host, ruta)
     import socket
     import ssl
 
-    try:
-        import gc
-
-        gc.collect()
-    except Exception:
-        pass
+    mem_libre()
 
     def _trabajo():
         ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
         if not ip:
-            return None
+            raise FalloHttps("dns", host)
         crudo = socket.socket()
         crudo.settimeout(TIEMPO_HTTPS_S)
         seguro = None
@@ -575,25 +662,32 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
                     pass
             if alimentar:
                 alimentar()
-            crudo.connect((ip, 443))
+            try:
+                crudo.connect((ip, 443))
+            except OSError as error:
+                codigo, detalle = clasificar_error(error)
+                raise FalloHttps(codigo, "conexion " + detalle)
             if alimentar:
                 alimentar()
-            if hasattr(ssl, "wrap_socket"):
-                seguro = ssl.wrap_socket(crudo, server_hostname=host)
-            else:
-                contexto = ssl.create_default_context()
-                seguro = contexto.wrap_socket(crudo, server_hostname=host)
+            mem_libre()
+            try:
+                seguro = _envolver(ssl, crudo, host)
+            except MemoryError:
+                raise
+            except Exception as error:
+                codigo, detalle = clasificar_error(error)
+                raise FalloHttps("tls" if codigo == "red" else codigo, detalle)
             if alimentar:
                 alimentar()
             peticion = (
                 "GET {ruta} HTTP/1.0\r\nHost: {host}\r\n"
                 "User-Agent: DisparaTimer\r\n"
-                "Accept: application/json\r\n"
+                "Accept: application/vnd.github+json\r\n"
                 "Connection: close\r\n\r\n"
             ).format(ruta=ruta, host=host)
             seguro.write(peticion.encode("ascii"))
-            datos = b""
-            while len(datos) < 400000:
+            datos = bytearray()
+            while len(datos) < TOPE_RESPUESTA:
                 if alimentar:
                     alimentar()
                 try:
@@ -604,8 +698,10 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
                     break
                 if not parte:
                     break
-                datos += parte
-            return datos
+                datos.extend(parte)
+            else:
+                raise FalloHttps("memoria", "respuesta")
+            return bytes(datos)
         finally:
             try:
                 if seguro:
@@ -614,5 +710,6 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
                     crudo.close()
             except Exception:
                 pass
+            mem_libre()
 
     return _alimentar_durante(alimentar, _trabajo)

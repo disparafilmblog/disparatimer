@@ -5,6 +5,7 @@
 
 """Lo que hace un móvil al abrir http://192.168.4.1."""
 
+import gzip
 import json
 import unittest
 
@@ -108,10 +109,14 @@ class Navegador(unittest.TestCase):
         return [partir_respuesta(c.salida) for c in clientes]
 
     def test_envio_corto_entrega_la_pagina_entera(self):
-        codigo, _cab, cuerpo = self._servir(["GET /"], tope=80)[0]
+        codigo, cab, crudo = self._servir(["GET /"], tope=80)[0]
         self.assertEqual(codigo, 200)
+        self.assertEqual(cab.get("content-encoding"), "gzip")
+        self.assertEqual(int(cab["content-length"]), len(crudo))
+        cuerpo = gzip.decompress(crudo)
         self.assertIn(b"Ajustes de DisparaTimer", cuerpo)
-        self.assertGreater(len(cuerpo), 8000)
+        self.assertGreater(len(cuerpo), 4000)
+        self.assertLess(len(crudo), len(cuerpo))
 
     def test_secuencia_real_del_movil(self):
         respuestas = self._servir(
@@ -124,14 +129,14 @@ class Navegador(unittest.TestCase):
             ]
         )
         self.assertEqual(respuestas[0][0], 200)
-        self.assertIn(b"Ajustes de DisparaTimer", respuestas[0][2])
+        self.assertIn(b"Ajustes de DisparaTimer", gzip.decompress(respuestas[0][2]))
         self.assertEqual(respuestas[1][0], 404)
         self.assertEqual(respuestas[1][2], b"")
         self.assertEqual(respuestas[2][0], 302)
         self.assertEqual(respuestas[2][1]["location"], "http://192.168.4.1/")
         self.assertEqual(respuestas[3][0], 302)
         estado = json.loads(respuestas[4][2].decode("utf-8"))
-        self.assertEqual(estado["nombre_red"], "DISPARATIMER")
+        self.assertEqual(estado["nombre_red"], "DT-0000")
         self.assertEqual(estado["clave_red"], "DISPARAFILM")
 
     def test_una_peticion_rota_no_tumba_las_demas(self):
@@ -158,7 +163,7 @@ class Navegador(unittest.TestCase):
         self.assertEqual(rota[0], 500)
         self.assertEqual(basura[0], 400)
         self.assertEqual(estado[0], 200)
-        self.assertIn(b"DISPARATIMER", estado[2])
+        self.assertIn(b"DT-0000", estado[2])
 
 
 class MemoriaJusta(unittest.TestCase):

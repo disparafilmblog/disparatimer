@@ -63,7 +63,7 @@ class Pines(unittest.TestCase):
 class Configuracion(unittest.TestCase):
     def test_fabrica_es_la_de_las_unidades_vendidas(self):
         datos = dt_config.fabrica()
-        self.assertEqual(datos["nombre_red"], "DISPARATIMER")
+        self.assertEqual(datos["nombre_red"], "DT-0000")
         self.assertEqual(datos["clave_red"], "DISPARAFILM")
         self.assertEqual(datos["ajuste_ms"], 0)
         self.assertFalse(datos["wifi_casa_activo"])
@@ -71,7 +71,7 @@ class Configuracion(unittest.TestCase):
 
     def test_archivo_ausente_o_roto(self):
         disco = soporte.Memoria()
-        self.assertEqual(dt_config.cargar(disco)["nombre_red"], "DISPARATIMER")
+        self.assertEqual(dt_config.cargar(disco)["nombre_red"], "DT-0000")
         disco.escribir("config.json", b"{roto")
         self.assertEqual(dt_config.cargar(disco)["clave_red"], "DISPARAFILM")
 
@@ -144,8 +144,11 @@ class Configuracion(unittest.TestCase):
         ok, nuevo = dt_config.validar({"nombre": "Cuarto 2"}, base)
         self.assertTrue(ok)
         self.assertEqual(nuevo["nombre"], "Cuarto-2")
-        self.assertEqual(nuevo["nombre_red"], "DISPARATIMER")
-        self.assertFalse(dt_config.cambia_la_red(base, nuevo))
+        self.assertEqual(nuevo["nombre_red"], "DT-Cuarto-2")
+        self.assertTrue(dt_config.cambia_la_red(base, nuevo))
+        self.assertEqual(dt_config.ssid_de("", "5A04"), "DT-5A04")
+        self.assertEqual(dt_config.ssid_de("DisparaTimer-5A04", "0000"), "DT-5A04")
+        self.assertEqual(dt_config.ssid_de("DISPARATIMER", "5A04"), "DT-5A04")
         ok, motivo = dt_config.validar({"nombre": "!!!"}, base)
         self.assertFalse(ok)
         self.assertEqual(motivo, "nombre")

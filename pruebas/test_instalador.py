@@ -317,7 +317,7 @@ class Copia(unittest.TestCase):
             self.assertLessEqual(n, 2, nombre)
             total += n
         # Antes, con trozos de 192 bytes, había casi 600 viajes.
-        self.assertLessEqual(total, 20)
+        self.assertLessEqual(total, 24)
 
     def test_sha_y_respuesta(self):
         codigo = copiar.orden_sha("boot.py")
@@ -355,7 +355,7 @@ class Empaquetado(unittest.TestCase):
 
     def test_el_numero_tiene_que_coincidir(self):
         orden = [sys.executable, os.path.join(soporte.RAIZ, "herramientas", "comprobar_version.py")]
-        bueno = dict(os.environ, VERSION_PEDIDA="1.0.3")
+        bueno = dict(os.environ, VERSION_PEDIDA="1.0.4")
         malo = dict(os.environ, VERSION_PEDIDA="9.9.9")
         self.assertEqual(subprocess.run(orden, env=bueno, cwd=soporte.RAIZ).returncode, 0)
         self.assertEqual(subprocess.run(orden, env=malo, cwd=soporte.RAIZ).returncode, 1)

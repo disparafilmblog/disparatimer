@@ -124,7 +124,6 @@ def _mismo_socket(entrada, conexion):
 
 
 def _atender_web(servidor, ctx, alimentar):
-    import dt_actualizacion
     import dt_http
     import dt_rutas
 
@@ -132,7 +131,7 @@ def _atender_web(servidor, ctx, alimentar):
         return dt_rutas.atender(ctx, metodo, ruta, cabeceras, cuerpo)
 
     return dt_http.atender_pendientes(
-        servidor, despachar, alimentar, dt_actualizacion.MAX_BYTES
+        servidor, despachar, alimentar, dt_http.MAX_CUERPO
     )
 
 
@@ -140,7 +139,6 @@ def _programa():
     import gc
     import time
 
-    import dt_actualizacion
     import dt_archivos
     import dt_config
     import dt_exposicion
@@ -160,6 +158,7 @@ def _programa():
 
     disco = dt_archivos.Disco()
     ajustes = dt_config.cargar(disco)
+    red_antes = ajustes.get("nombre_red")
     reles = dt_reles.crear()
     reloj_espera = _RelojSimple(time)
 
@@ -167,6 +166,12 @@ def _programa():
         time.sleep_ms(ms)
 
     red = dt_red.arrancar(ajustes, reloj_espera, dormir, perro.alimentar)
+    dt_config.fijar_sufijo(dt_config.sufijo_de_mac(dt_red.mac_de(red["ap"])))
+    if ajustes.get("nombre_red") != red_antes:
+        try:
+            dt_config.guardar(disco, ajustes)
+        except Exception as error:
+            print("No guardé el nombre de la red:", error)
     red["anunciado"] = False
     from machine import Timer
 
@@ -189,8 +194,9 @@ def _programa():
     mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
     import dt_ble
 
-    nombre_ble = dt_config.filtrar_nombre(ajustes.get("nombre") or "") or None
-    radio_ble = dt_ble.crear(nombre_ble)
+    radio_ble = dt_ble.crear(ajustes.get("nombre_red") or None)
+    import dt_actualizacion
+
     dt_actualizacion.confirmar_arranque(disco)
 
     class Ctx(object):
@@ -221,7 +227,11 @@ def _programa():
         return dt_red.datos_salida(red["sta"]) or {}
 
     def _leer_url(url, alimentar=None):
-        datos = _salida()
+        import dt_actualizacion
+
+        dt_red.reafirmar_salida(red["sta"])
+        gc.collect()
+        datos = _salida() or {}
         return dt_actualizacion.leer_url(
             url,
             alimentar or perro.alimentar,
@@ -230,7 +240,11 @@ def _programa():
         )
 
     def _consultar_url(url, alimentar=None):
-        datos = _salida()
+        import dt_actualizacion
+
+        dt_red.reafirmar_salida(red["sta"])
+        gc.collect()
+        datos = _salida() or {}
         return dt_actualizacion.consultar_url(
             url,
             alimentar or perro.alimentar,
@@ -238,6 +252,7 @@ def _programa():
             dns=datos.get("dns"),
         )
 
+    ctx.consulta_diferida = True
     ctx.tiene_internet = _tiene_internet
     ctx.escanear = lambda: dt_red.escanear_nombres(red["sta"], perro.alimentar)
     ctx.leer_url = _leer_url
@@ -325,6 +340,14 @@ def _programa():
                 except Exception:
                     ip_sta = ""
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
+        if (
+            not listos
+            and getattr(ctx, "consulta_pedida", False)
+            and not exposicion.activa
+        ):
+            import dt_rutas
+
+            dt_rutas.ejecutar_consulta_si_toca(ctx)
         vueltas += 1
         if vueltas >= 200:
             vueltas = 0

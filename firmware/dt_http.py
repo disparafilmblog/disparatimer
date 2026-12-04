@@ -14,6 +14,8 @@ pasar un lector por trozos. Aquí se parte una petición ya leída,
 con un tope de tamaño.
 """
 
+MAX_CUERPO = 200000
+
 MOTIVOS = {
     200: "OK",
     204: "No Content",
@@ -109,27 +111,38 @@ def leer_peticion(recv, alimentar, max_cuerpo, max_pausas=80):
     return ("ok", metodo, ruta, cabeceras, cuerpo[:largo])
 
 
-def cabecera_respuesta(codigo, tipo, largo):
+def cabecera_respuesta(codigo, tipo, largo, codificacion=""):
     """Solo la cabecera HTTP, sin el cuerpo.
 
-    Así la página grande se manda sin hacer una copia entera de ella
+    Así la página se manda sin hacer una copia entera de ella
     (cabecera + cuerpo), que en la Pico se queda sin memoria.
     """
     motivo = MOTIVOS.get(codigo, "OK")
     extra = ""
     if codigo == 302:
         extra = "Location: http://192.168.4.1/\r\n"
+    cod = ""
+    if codificacion:
+        cod = "Content-Encoding: " + codificacion + "\r\n"
     cabecera = (
         "HTTP/1.0 {codigo} {motivo}\r\n"
         "Content-Type: {tipo}\r\n"
         "Content-Length: {largo}\r\n"
+        "{cod}"
         "Connection: close\r\n"
         "{extra}"
         "Access-Control-Allow-Origin: *\r\n"
         "Access-Control-Allow-Headers: Content-Type, X-Archivo, X-Sha256, X-Tamano\r\n"
         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
         "\r\n"
-    ).format(codigo=codigo, motivo=motivo, tipo=tipo, largo=largo, extra=extra)
+    ).format(
+        codigo=codigo,
+        motivo=motivo,
+        tipo=tipo,
+        largo=largo,
+        extra=extra,
+        cod=cod,
+    )
     return cabecera.encode("ascii")
 
 
@@ -182,6 +195,33 @@ def enviar_respuesta(enviar, codigo, tipo, cuerpo, alimentar):
         enviar_todo(enviar, cuerpo, alimentar)
 
 
+def enviar_archivo(enviar, ruta, tipo, codificacion, alimentar):
+    """Lee un archivo de la flash en trozos de 512 y los manda tal cual.
+
+    No junta el archivo en una sola cadena. Sirve para la página ya
+    comprimida.
+    """
+    import os
+
+    largo = os.stat(ruta)[6]
+    enviar_todo(
+        enviar,
+        cabecera_respuesta(200, tipo, largo, codificacion),
+        alimentar,
+    )
+    archivo = open(ruta, "rb")
+    try:
+        while True:
+            if alimentar:
+                alimentar()
+            trozo = archivo.read(TROZO)
+            if not trozo:
+                break
+            enviar_todo(enviar, trozo, alimentar)
+    finally:
+        archivo.close()
+
+
 def atender_cliente(cliente, despachar, alimentar, max_cuerpo):
     """Una petición. Un fallo aquí no para el servidor."""
     try:
@@ -216,7 +256,17 @@ def atender_cliente(cliente, despachar, alimentar, max_cuerpo):
                 cliente.send, 500, "text/plain; charset=utf-8", b"error", alimentar
             )
             return False
-        enviar_respuesta(cliente.send, codigo, tipo, respuesta, alimentar)
+        ruta_archivo = getattr(respuesta, "ruta_archivo", None)
+        if ruta_archivo:
+            enviar_archivo(
+                cliente.send,
+                ruta_archivo,
+                getattr(respuesta, "tipo_archivo", tipo),
+                getattr(respuesta, "codificacion", ""),
+                alimentar,
+            )
+        else:
+            enviar_respuesta(cliente.send, codigo, tipo, respuesta, alimentar)
         try:
             import gc
             gc.collect()

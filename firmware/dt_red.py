@@ -329,6 +329,20 @@ def intentar_casa(sta, nombre, clave, reloj, dormir, alimentar, limite_ms=None):
     return bool(estado["casa"]), estado.get("canal"), estado["motivo"]
 
 
+def mac_de(ap):
+    """Los bytes de la MAC del punto de acceso, o vacío si aún no se puede."""
+    try:
+        mac = ap.config("mac")
+    except Exception:
+        return b""
+    if isinstance(mac, (tuple, list)):
+        mac = mac[-1]
+    try:
+        return bytes(mac)
+    except Exception:
+        return b""
+
+
 def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     en_placa = fabrica_wlan is None
     if en_placa:
@@ -350,8 +364,22 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
         pass
     sta = fabrica_wlan(modo_sta)
     # La red propia primero, para que la página conteste sin esperar a casa.
-    _configurar_ap(ap, ajustes["nombre_red"], ajustes["clave_red"], None)
-    ap.active(True)
+    # El nombre es DT- más el nombre, o DT- y los 4 últimos de la MAC.
+    import dt_config
+
+    mac = mac_de(ap)
+    if not mac:
+        try:
+            ap.active(True)
+        except Exception:
+            pass
+        mac = mac_de(ap)
+    sufijo = dt_config.sufijo_de_mac(mac)
+    ssid = dt_config.ssid_de(dt_config.semilla(ajustes), sufijo or None)
+    ajustes["nombre_red"] = ssid
+    _configurar_ap(ap, ssid, ajustes["clave_red"], None)
+    if not ap.active():
+        ap.active(True)
     encendido = esperar_conexion(
         lambda: bool(ap.active()),
         reloj,

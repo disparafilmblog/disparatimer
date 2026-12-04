@@ -9,9 +9,7 @@
 
 import json
 
-import dt_actualizacion
 import dt_config
-import dt_pagina
 import dt_protocolo
 
 
@@ -65,8 +63,6 @@ def estado(ctx):
     # La página de ajustes enseña las claves para poder cambiarlas.
     datos["clave_red"] = (ctx.ajustes or {}).get("clave_red", "")
     datos["wifi_casa_clave"] = (ctx.ajustes or {}).get("wifi_casa_clave", "")
-    if not datos.get("nombre"):
-        datos["nombre"] = datos.get("bluetooth_nombre") or "DisparaTimer"
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     return datos
@@ -97,13 +93,24 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         return 404, "image/x-icon", b"", False
     if metodo == "GET" and ruta in RUTAS_PORTAL:
         return 302, "text/plain; charset=utf-8", b"", False
-    if metodo == "GET" and ruta == "/":
-        return 200, "text/html; charset=utf-8", dt_pagina.html_pagina(), False
+    if metodo == "GET" and ruta in ("/", "/estilos.css", "/app.js"):
+        import dt_pagina
+
+        est = dt_pagina.estatico(ruta)
+        if est is None:
+            return _json(404, {"ok": False, "error": "ruta"})
+        return 200, est.tipo_archivo, est, False
     if metodo == "GET" and ruta == "/api/estado":
         return _json(200, estado(ctx))
     if metodo == "GET" and ruta == "/api/redes":
         return _json(200, {"redes": _redes(ctx)})
     if metodo == "GET" and ruta == "/api/actualizacion":
+        if getattr(ctx, "consulta_diferida", False):
+            return _json(200, _programar_consulta(ctx, False))
+        return _json(200, _mirar_actualizacion(ctx))
+    if metodo == "POST" and ruta == "/api/actualizacion":
+        if getattr(ctx, "consulta_diferida", False):
+            return _json(200, _programar_consulta(ctx, True))
         return _json(200, _mirar_actualizacion(ctx))
     if metodo == "GET" and ruta == "/api/diagnostico":
         return _json(200, _diagnostico(ctx))
@@ -144,12 +151,23 @@ def _consulta_actualizacion(ctx, base):
     return base
 
 
+def _mem_libre():
+    try:
+        import gc
+
+        gc.collect()
+        return gc.mem_free()
+    except Exception:
+        return None
+
+
 def _diagnostico(ctx):
     datos = dict(getattr(ctx, "ultima_consulta", None) or {})
     datos["version"] = ctx.version
     datos["chip"] = getattr(ctx, "chip", "")
     datos["wifi_casa_conectada"] = bool(estado(ctx).get("wifi_casa_conectada"))
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
+    datos["mem_libre"] = _mem_libre()
     if "archivos" in datos:
         datos["archivos"] = [
             item.get("nombre") if isinstance(item, dict) else item
@@ -158,7 +176,61 @@ def _diagnostico(ctx):
     return datos
 
 
+def _programar_consulta(ctx, forzar):
+    """Pide la búsqueda y responde ya. El trabajo de GitHub va en el bucle."""
+    if forzar:
+        ctx.cache_act = None
+        ctx.consulta_pedida = True
+    if getattr(ctx, "consulta_ocupada", False):
+        return _respuesta_pendiente(ctx)
+    cache = getattr(ctx, "cache_act", None)
+    if cache and not getattr(ctx, "consulta_pedida", False):
+        return cache
+    tiene = getattr(ctx, "tiene_internet", None)
+    if not tiene or not tiene():
+        base = _mirar_actualizacion(ctx)
+        ctx.cache_act = base
+        return base
+    ctx.consulta_pedida = True
+    return _respuesta_pendiente(ctx)
+
+
+def _respuesta_pendiente(ctx):
+    return {
+        "internet": True,
+        "pendiente": True,
+        "version_local": ctx.version,
+        "version_remota": "",
+        "hay_nueva": False,
+        "archivos": [],
+        "error": "",
+        "codigo": 0,
+        "detalle": "",
+        "notas_es": "",
+        "notas_en": "",
+        "prueba": False,
+        "versiones_prueba": bool((ctx.ajustes or {}).get("versiones_prueba", False)),
+    }
+
+
+def ejecutar_consulta_si_toca(ctx):
+    """La llama el bucle cuando no hay nadie esperando en la página."""
+    if not getattr(ctx, "consulta_pedida", False):
+        return
+    if getattr(ctx, "exposicion", None) is not None and ctx.exposicion.activa:
+        return
+    ctx.consulta_pedida = False
+    ctx.consulta_ocupada = True
+    try:
+        _mem_libre()
+        ctx.cache_act = _mirar_actualizacion(ctx)
+    finally:
+        ctx.consulta_ocupada = False
+
+
 def _mirar_actualizacion(ctx):
+    import dt_actualizacion
+
     local = ctx.version
     incluir = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     base = {
@@ -173,12 +245,16 @@ def _mirar_actualizacion(ctx):
         "notas_en": "",
         "prueba": False,
         "versiones_prueba": incluir,
+        "detalle": "",
+        "pendiente": False,
     }
     tiene = getattr(ctx, "tiene_internet", None)
     if not tiene or not tiene():
         return _consulta_actualizacion(ctx, base)
     base["internet"] = True
-    url = dt_actualizacion.URL_LISTA if incluir else dt_actualizacion.URL_ULTIMA
+    # Siempre la más nueva, una sola. Si no se quieren pruebas y esa
+    # es una beta, se pregunta después por la última estable.
+    url = dt_actualizacion.URL_LISTA
     consultar = getattr(ctx, "consultar_url", None)
     leer = getattr(ctx, "leer_url", None)
     resultado = None
@@ -200,12 +276,19 @@ def _mirar_actualizacion(ctx):
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         codigo = (resultado or {}).get("codigo") or 0
         base["codigo"] = codigo
+        base["detalle"] = (resultado or {}).get("detalle") or ""
+        base["mem_antes"] = (resultado or {}).get("mem_antes")
+        base["mem_despues"] = (resultado or {}).get("mem_despues")
         if codigo in (401, 403, 404):
             # Repo privado, sin publicaciones, o la API no deja verlas.
             base["error"] = "no_publicacion"
         else:
             base["error"] = (resultado or {}).get("error") or "red"
         return _consulta_actualizacion(ctx, base)
+    cuerpo = resultado.get("cuerpo") or b""
+    era_lista = cuerpo[:1] == b"[" or (
+        isinstance(cuerpo, str) and cuerpo[:1] == "["
+    )
     try:
         resumen = dt_actualizacion.resumir_publicacion(
             local, resultado["cuerpo"], incluir
@@ -218,15 +301,70 @@ def _mirar_actualizacion(ctx):
         base["error"] = "json"
         base["codigo"] = resultado.get("codigo") or 200
         return _consulta_actualizacion(ctx, base)
+    if not incluir and era_lista and not resumen.get("version_remota"):
+        _mem_libre()
+        return _mirar_en(ctx, base, dt_actualizacion.URL_ULTIMA, incluir, False)
     resumen["internet"] = True
     resumen["error"] = ""
     resumen["codigo"] = resultado.get("codigo") or 200
+    resumen["detalle"] = resultado.get("detalle") or ""
+    resumen["mem_antes"] = resultado.get("mem_antes")
+    resumen["mem_despues"] = resultado.get("mem_despues")
     resumen["versiones_prueba"] = incluir
+    resumen["pendiente"] = False
+    ctx.ultima_publicacion = resumen
+    return _consulta_actualizacion(ctx, resumen)
+
+
+def _mirar_en(ctx, base, url, incluir, puede_seguir):
+    """Una segunda pregunta, ya con la primera respuesta soltada."""
+    import dt_actualizacion
+
+    consultar = getattr(ctx, "consultar_url", None)
+    leer = getattr(ctx, "leer_url", None)
+    try:
+        if consultar:
+            resultado = consultar(url)
+        elif leer:
+            cuerpo = leer(url)
+            resultado = (
+                {"error": "", "codigo": 200, "cuerpo": cuerpo}
+                if cuerpo
+                else {"error": "red", "codigo": 0, "cuerpo": b""}
+            )
+        else:
+            resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
+    except MemoryError:
+        resultado = {"error": "memoria", "codigo": 0, "cuerpo": b"", "detalle": "MemoryError"}
+    except Exception as error:
+        codigo, detalle = dt_actualizacion.clasificar_error(error)
+        resultado = {"error": codigo, "codigo": 0, "cuerpo": b"", "detalle": detalle}
+    if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
+        base["codigo"] = (resultado or {}).get("codigo") or 0
+        base["detalle"] = (resultado or {}).get("detalle") or ""
+        base["error"] = (resultado or {}).get("error") or "red"
+        if base["codigo"] in (401, 403, 404):
+            base["error"] = "no_publicacion"
+        return _consulta_actualizacion(ctx, base)
+    try:
+        resumen = dt_actualizacion.resumir_publicacion(ctx.version, resultado["cuerpo"], incluir)
+    except (MemoryError, ValueError, TypeError):
+        base["error"] = "json"
+        base["detalle"] = "segunda"
+        return _consulta_actualizacion(ctx, base)
+    resumen["internet"] = True
+    resumen["error"] = ""
+    resumen["codigo"] = resultado.get("codigo") or 200
+    resumen["detalle"] = resultado.get("detalle") or ""
+    resumen["versiones_prueba"] = incluir
+    resumen["pendiente"] = False
     ctx.ultima_publicacion = resumen
     return _consulta_actualizacion(ctx, resumen)
 
 
 def _instalar_publicacion(ctx, cuerpo):
+    import dt_actualizacion
+
     if _ocupado(ctx):
         return _json(409, {"ok": False, "error": "ocupado"})
     datos = _leer_json(cuerpo) or {}
@@ -251,7 +389,7 @@ def _instalar_publicacion(ctx, cuerpo):
     hashes = {}
     for item in archivos:
         nombre = item.get("nombre") or ""
-        if nombre == "boot.py" or not nombre.endswith(".py"):
+        if nombre == "boot.py" or not dt_actualizacion.nombre_permitido(nombre):
             continue
         bajado = leer(item.get("url") or "", alimentar)
         if not bajado:
@@ -305,11 +443,11 @@ def _guardar_ajustes(ctx, cuerpo):
     dt_config.guardar(ctx.disco, resultado)
     ctx.ajustes = resultado
     ctx.exposicion.fijar_ajuste(resultado["ajuste_ms"])
-    nombre = resultado.get("nombre") or ""
+    nombre_ble = resultado.get("nombre_red") or ""
     ble = getattr(ctx, "ble", None)
-    if nombre and ble is not None:
+    if nombre_ble and ble is not None:
         try:
-            ble.fijar_nombre(nombre)
+            ble.fijar_nombre(nombre_ble)
         except Exception:
             pass
     return _json(200, {"ok": True, "reinicio": reiniciar}, reiniciar)

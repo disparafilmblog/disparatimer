@@ -10,4 +10,4 @@
 - [ ] Rojo puro #FF0000 sobre negro.
 
 ## Red Wi-Fi propia
-- [ ] El nombre de la red pasará a ser `DT-` seguido del nombre del temporizador. El de fábrica será `DT-XXXX`. La página de ajustes no dejará quitar el prefijo `DT-`, para que la app de Android reconozca cualquier red de un DisparaTimer. Hoy la red sigue llamándose `DISPARATIMER`. El plan está aprobado; el cambio, no.
+- [x] El nombre de la red es `DT-` seguido del nombre del temporizador. El de fábrica es `DT-` y los 4 últimos caracteres de la placa (por ejemplo `DT-5A04`). La página no deja quitar el prefijo `DT-`. La clave sigue siendo `DISPARAFILM`.

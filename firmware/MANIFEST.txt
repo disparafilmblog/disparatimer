@@ -16,3 +16,6 @@ dt_http.py
 dt_ordenes.py
 dt_rutas.py
 dt_pagina.py
+dt_index.html.gz
+dt_estilos.css.gz
+dt_app.js.gz

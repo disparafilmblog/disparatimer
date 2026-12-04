@@ -7,7 +7,7 @@ DisparaTimer es el temporizador de ampliadora de Chechu. La placa es una Raspber
 ## Reglas que no se saltan
 
 - No mezclar el pull request n.º 1 con `main`. No publicarlo. Hace falta el sí explícito de Chechu.
-- No crear una publicación marcada como última (`latest`) sin el sí explícito de Chechu. La última estable publicada es **v1.0.2**. **v1.0.3-beta** es una prueba, solo para ensayar la actualización desde la página. El número del programa sigue en `firmware/dt_version.py` como `1.0.3`. No lo cambies y no publiques.
+- No crear una publicación marcada como última (`latest`) sin el sí explícito de Chechu. La última estable publicada es **v1.0.2**. **v1.0.3-beta** es una prueba, solo para ensayar la actualización desde la página. El número del programa en la placa, en `firmware/dt_version.py`, es **1.0.4**. No publiques esa versión.
 - Todo texto que vea una persona va en español y en inglés.
 - Se dice «cable micro-USB». Nunca «USB a micro-USB».
 - La app usa rojo puro `#FF0000` sobre negro puro. Nada más.
@@ -20,9 +20,17 @@ DisparaTimer es el temporizador de ampliadora de Chechu. La placa es una Raspber
 
 ### Programa de la placa
 
-Al encender, la red `DISPARATIMER` (clave `DISPARAFILM`) y la página web contestan enseguida. Unirse al Wi-Fi de casa sigue por detrás, sin hacer esperar a la red propia. Si entra, la red propia pasa al canal de casa. Si falla, la página dice el motivo.
+Al encender, la red propia y la página web contestan enseguida. Unirse al Wi-Fi de casa sigue por detrás. Si entra, la red propia pasa al canal de casa. Si falla, la página dice el motivo.
 
-La página de ajustes, Bluetooth (el mismo texto que el Wi-Fi), la actualización por la red y el arranque seguro (vuelve atrás si el programa nuevo no arranca) siguen como estaban.
+La red se llama `DT-` más el nombre. Si no hay nombre, es `DT-` y los 4 últimos caracteres de la placa (por ejemplo `DT-5A04`). La clave sigue siendo `DISPARAFILM`. Una unidad que todavía diga `DISPARATIMER` cambia sola al arrancar y guarda el nombre nuevo. `http://192.168.4.1` y `http://disparatimer.local` no cambian. Bluetooth anuncia el mismo nombre que la red.
+
+La página ya no es un bloque de unos 32 KB. Va en tres archivos comprimidos (`dt_index.html.gz`, `dt_estilos.css.gz`, `dt_app.js.gz`) y la placa los manda de 512 bytes en 512. El navegador los abre. La consulta a GitHub no se hace dentro de la petición que pinta la página: la página enseña lo local y la placa mira actualizaciones cuando está libre.
+
+Si «Buscar actualizaciones» falla, el motivo ya no es siempre «Error de red». Puede ser `dns`, `tls` (no pudo abrir la conexión segura), `tiempo` o `memoria`. `GET /api/diagnostico` añade `detalle` y `mem_libre`.
+
+Un paquete UDP que no es una orden sigue encendiendo o apagando los relés, igual que el `main.py` original de visogonzalez.
+
+No se han compilado los `.py` a `.mpy`. El instalador baja el MicroPython más nuevo del momento, y un `.mpy` de otra versión no carga. Los tres archivos comprimidos ya sacan la página grande de la memoria.
 
 ### Instalador
 
@@ -55,12 +63,19 @@ La lista corta de lo que falta, aparte de esto, está en `docs/PENDIENTES.md`. A
 - Falta el asistente para actualizar MicroPython por cable desde la página.
 - La app todavía no existe: faltan los ajustes dentro de la app (también por Bluetooth) y construirla de verdad con rojo puro sobre negro.
 
-El nombre de la red **no** se ha cambiado. El plan, ya aprobado y anotado en `docs/PENDIENTES.md`, es este: la red pasará a llamarse `DT-` más el nombre, el de fábrica será `DT-XXXX`, y la página no dejará quitar el prefijo `DT-`, para que la app reconozca cualquier DisparaTimer. Hoy sigue siendo `DISPARATIMER`.
+## Memoria (medida el 4 dic 2026)
+
+No había una Pico en este ordenador. Las cifras de abajo son del puerto unix de MicroPython 1.22, que tiene un montón grande: sirven para comparar, no son los bytes libres de la placa. En la placa, abre `http://192.168.4.1/api/diagnostico` y mira `mem_libre`.
+
+- Tener la página junta (HTML + CSS + JS, 33496 caracteres) ocupó **67456 bytes**.
+- Leer un trozo de 512 bytes del archivo comprimido ocupó **608 bytes**.
+- Cargar el módulo nuevo de la página costó **3008 bytes**.
+- En la flash van **9681 bytes** comprimidos: HTML 2148, CSS 1487, JS 6046. Antes el texto de la página eran unos 32000 bytes dentro del programa.
 
 ## Qué tiene que probar Chechu
 
-1. Con la placa ya configurada para el Wi-Fi de casa: enchufar la fuente. La red `DISPARATIMER` tiene que aparecer enseguida, sin el minuto de espera. La página `http://192.168.4.1` tiene que abrir. Un poco después, la placa debería entrar también en el Wi-Fi de casa.
-2. Con una clave de casa mal puesta: la red propia sale igual de rápido y la página explica que la clave no vale.
-3. El instalador, con internet: tiene que decir que busca el MicroPython estable más nuevo (hoy el 1.29.0) y saltarse ese paso si la placa ya lo tiene. Sin internet, usa el 1.29.0 guardado.
-4. No publicar. No marcar ninguna versión como última.
-5. Mirar las maquetas de las rutas de arriba y decir si el aviso, las tarjetas Wi-Fi y el orden de la tablet quedan así.
+1. Reinstala por el cable micro-USB y luego enchufa la fuente. La red tiene que salir como `DT-` y cuatro caracteres, no como `DISPARATIMER`. La clave es `DISPARAFILM`. La página `http://192.168.4.1` tiene que rellenar el contenido enseguida. `http://disparatimer.local` también. Un poco después, la placa debería entrar en el Wi-Fi de casa (Lowi8ED0).
+2. Pulsa «Buscar actualizaciones». Si hay internet, tiene que decir si hay versión nueva o que ya tienes la 1.0.4. Si falla, el texto tiene que decir el motivo. Abre `http://192.168.4.1/api/diagnostico` y anota `error`, `detalle` y `mem_libre`.
+3. Cambia el nombre. La red tiene que pasar a `DT-` más ese nombre, y el campo no deja quitar `DT-`.
+4. Con una clave de casa mal puesta: la red propia sale igual de rápido y la página explica que la clave no vale.
+5. El instalador, con internet: tiene que decir que busca el MicroPython estable más nuevo (hoy el 1.29.0) y saltarse ese paso si la placa ya lo tiene. Sin internet, usa el 1.29.0 guardado.

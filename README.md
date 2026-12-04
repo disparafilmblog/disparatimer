@@ -24,12 +24,12 @@ No uses GP4 ni GP5. Quedan libres para una sonda de luz más adelante.
 
 ## Red de fábrica
 
-- Nombre: `DISPARATIMER`
+- Nombre: `DT-` y los 4 últimos caracteres de la placa, por ejemplo `DT-5A04`. Si le pones un nombre, la red pasa a ser `DT-` más ese nombre.
 - Clave: `DISPARAFILM`
 - Página de ajustes: <http://192.168.4.1> o <http://disparatimer.local>
-- Bluetooth: se anuncia como `DisparaTimer-` y cuatro cifras. Cómo probarlo con LightBlue está en `docs/PRUEBAS.md`.
+- Bluetooth: anuncia el mismo nombre que la red Wi-Fi. Cómo probarlo con LightBlue está en `docs/PRUEBAS.md`.
 
-En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas usan `DISPARATIMER`. Este programa mantiene ese nombre para que los móviles no haya que reconfigurarlos.
+Una unidad que todavía tenga la red `DISPARATIMER` pasa sola a `DT-` y esos 4 caracteres la primera vez que arranca este programa. `http://192.168.4.1` y `http://disparatimer.local` siguen igual.
 
 ## 1. Placa nueva, en un Mac
 
@@ -40,7 +40,7 @@ En el repositorio original la red se llamaba `DISPARA`. Las unidades ya vendidas
    - Si no está, o es más viejo, te pide el botón blanco (BOOTSEL): desenchufa, mantén el botón, enchufa sin soltar y suelta. Ella sigue sola cuando ve el disco.
 4. Si la ventana dice que falta Python, instálalo desde <https://www.python.org/downloads/macos/> y vuelve a hacer doble clic.
 5. Al terminar, quita el USB y enchufa la fuente de 5 V.
-6. La ampliadora sigue apagada. En el móvil, entra en la red `DISPARATIMER`.
+6. La ampliadora sigue apagada. En el móvil, entra en la red `DT-` y cuatro caracteres. La clave es `DISPARAFILM`.
 
 Si cierras la ventana a mitad, no pasa nada grave: vuelve a hacer doble clic.
 
@@ -55,7 +55,7 @@ La primera vez, hazlo por el cable. Así entra también el archivo que deshace u
 5. Si avisa de que MicroPython no está o es antiguo, usa el instalador del Mac. No sigas.
 6. Elige los archivos de la carpeta `firmware`, o «Traer la versión publicada» cuando exista.
 7. Pulsa «Copiar el programa».
-8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1` o `http://disparatimer.local`. Tiene que salir la versión `1.0.3`.
+8. Quita el USB, enchufa la fuente de 5 V y abre `http://192.168.4.1` o `http://disparatimer.local`. Tiene que salir la versión `1.0.4`.
 
 ## 3. Cambiar el nombre si hay varios en el mismo cuarto
 
@@ -64,11 +64,11 @@ La primera vez, hazlo por el cable. Así entra también el archivo que deshace u
 3. Escribe otro nombre. La clave, si la cambias, tiene que tener entre 8 y 63 caracteres. En blanco significa «dejar la de ahora».
 4. Guarda. La placa se reinicia. En el móvil, entra en la red nueva.
 
-El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página dice el motivo (clave, red no encontrada o tiempo) y sigue con su red. Si entra, muestra la dirección de casa. `http://disparatimer.local` vale en la red del temporizador y en la de casa. No hace falta para exponer. Para mirar si hay programa nuevo, sí hace falta: el móvil unido solo a `DISPARATIMER` no tiene internet.
+El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página dice el motivo (clave, red no encontrada o tiempo) y sigue con su red. Si entra, muestra la dirección de casa. `http://disparatimer.local` vale en la red del temporizador y en la de casa. No hace falta para exponer. Para mirar si hay programa nuevo, sí hace falta: el móvil unido solo a la red del temporizador no tiene internet.
 
 ## 4. Volver a los ajustes de fábrica
 
-En la página, pulsa «Volver a los ajustes de fábrica» y confirma. Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DISPARATIMER` / `DISPARAFILM`.
+Si hace falta volver a los ajustes de fábrica, une GP22 con GND al enchufar (está en `docs/PRUEBAS.md`). Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DT-` y los 4 caracteres de la placa, con la clave `DISPARAFILM`.
 
 Si olvidaste la clave y no puedes entrar: apaga, une GP22 con el GND que está entre GP22 y GP21, enchufa, espera el parpadeo y quita el cable.
 

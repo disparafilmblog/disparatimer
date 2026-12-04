@@ -317,7 +317,7 @@ def terminar_bien(version):
     decir("Hecho. Desenchufa el cable USB.")
     decir("Enchufa el temporizador a su fuente de 5 V.")
     decir("La ampliadora debe seguir apagada y la luz de seguridad encendida.")
-    decir("En el móvil, la red se llama DISPARATIMER y la clave es DISPARAFILM.")
+    decir("En el móvil, la red se llama DT- y los 4 últimos caracteres de la placa. La clave es DISPARAFILM.")
     esperar_enter_final()
 
 

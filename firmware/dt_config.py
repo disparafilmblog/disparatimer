@@ -9,10 +9,11 @@
 
 """Ajustes de red y de calibración.
 
-Los valores de fábrica coinciden con las unidades ya vendidas:
-red DISPARATIMER, clave DISPARAFILM. El repositorio original de
-visogonzalez usaba el nombre DISPARA; no se cambia el de fábrica
-para que los móviles que ya están configurados sigan entrando.
+La red Wi-Fi propia es DT- más el nombre. Si no hay nombre, DT- y
+los 4 últimos caracteres de la MAC (en las pruebas, DT-0000 hasta
+que la placa lee la suya). La clave de fábrica sigue siendo
+DISPARAFILM. Una unidad que aún diga DISPARATIMER pasa a DT- al
+arrancar. disparatimer.local y 192.168.4.1 no cambian.
 """
 
 import json
@@ -24,7 +25,7 @@ AJUSTE_MAX = 2000
 
 def fabrica():
     return {
-        "nombre_red": "DISPARATIMER",
+        "nombre_red": "DT-0000",
         "clave_red": "DISPARAFILM",
         "wifi_casa_activo": False,
         "wifi_casa_nombre": "",
@@ -65,8 +66,10 @@ def _clave(valor, permitir_vacio):
 NOMBRE_MAX = 20
 
 
-def filtrar_nombre(valor):
-    """Deja solo letras, números y guiones, máximo 20. El espacio pasa a guion."""
+def filtrar_nombre(valor, maximo=None):
+    """Deja solo letras, números y guiones. El espacio pasa a guion."""
+    if maximo is None:
+        maximo = NOMBRE_MAX
     if not isinstance(valor, str):
         return ""
     letras = []
@@ -82,9 +85,63 @@ def filtrar_nombre(valor):
         )
         if ok:
             letras.append(caracter)
-        if len(letras) >= NOMBRE_MAX:
+        if len(letras) >= maximo:
             break
     return "".join(letras)
+
+
+PREFIJO_RED = "DT-"
+SUFIJO_MAC = "0000"
+# Nombres viejos de fábrica. No son un nombre elegido por la persona.
+_RED_DE_FABRICA = ("", "DISPARATIMER", "DISPARA", "DT-0000")
+
+
+def fijar_sufijo(valor):
+    """Los 4 hex de la MAC de esta placa. Lo pone el arranque."""
+    global SUFIJO_MAC
+    texto = filtrar_nombre(valor or "", 4)
+    if len(texto) == 4:
+        SUFIJO_MAC = texto.upper()
+
+
+def sufijo_de_mac(mac):
+    if isinstance(mac, (bytes, bytearray)) and len(mac) >= 2:
+        return "{:02X}{:02X}".format(mac[-2], mac[-1])
+    return ""
+
+
+def ssid_de(nombre, sufijo=None):
+    """DT- más el nombre. Vacío o el nombre viejo de fábrica: DT- y la MAC."""
+    if sufijo is None:
+        sufijo = SUFIJO_MAC or "0000"
+    texto = filtrar_nombre(nombre or "", 32)
+    if texto.upper().startswith(PREFIJO_RED):
+        texto = texto[len(PREFIJO_RED):]
+    while texto.startswith("-"):
+        texto = texto[1:]
+    if texto.lower().startswith("disparatimer"):
+        cola = texto[len("disparatimer"):].lstrip("-")
+        es_hex = len(cola) == 4 and all(
+            caracter in "0123456789abcdefABCDEF" for caracter in cola
+        )
+        if es_hex or not cola:
+            texto = cola.upper()
+    if not texto:
+        texto = (sufijo or "0000")[:4] or "0000"
+    if len(texto) > NOMBRE_MAX:
+        texto = texto[:NOMBRE_MAX]
+    return PREFIJO_RED + texto
+
+
+def semilla(ajustes):
+    """De dónde sale el nombre de la red si la persona no acaba de escribir uno."""
+    nombre = filtrar_nombre((ajustes or {}).get("nombre") or "", 32)
+    if nombre:
+        return nombre
+    previa = ((ajustes or {}).get("nombre_red") or "").strip()
+    if previa.upper() in _RED_DE_FABRICA:
+        return ""
+    return previa
 
 
 def validar(datos, anterior):
@@ -95,12 +152,6 @@ def validar(datos, anterior):
     """
     if not isinstance(datos, dict) or not isinstance(anterior, dict):
         return False, "json"
-    if "nombre_red" in datos:
-        nombre = _texto_red(datos.get("nombre_red", ""), 32)
-        if nombre is None:
-            return False, "nombre_red"
-    else:
-        nombre = anterior.get("nombre_red") or "DISPARATIMER"
     if "clave_red" not in datos or datos.get("clave_red", "") == "":
         clave = anterior.get("clave_red", "")
     else:
@@ -111,11 +162,24 @@ def validar(datos, anterior):
         crudo = datos.get("nombre")
         if not isinstance(crudo, str):
             return False, "nombre"
-        aparato = filtrar_nombre(crudo)
-        if not aparato and crudo.strip():
+        if not filtrar_nombre(crudo, 32) and crudo.strip():
             return False, "nombre"
+        red = ssid_de(crudo)
+        aparato = red[len(PREFIJO_RED):]
+    elif "nombre_red" in datos:
+        crudo_red = datos.get("nombre_red", "")
+        if not isinstance(crudo_red, str):
+            return False, "nombre_red"
+        limpio = crudo_red.strip()
+        if limpio and _texto_red(limpio, 32) is None:
+            return False, "nombre_red"
+        red = ssid_de(limpio)
+        aparato = filtrar_nombre(anterior.get("nombre") or "")
+        if not aparato and red != ssid_de(""):
+            aparato = red[len(PREFIJO_RED):]
     else:
         aparato = filtrar_nombre(anterior.get("nombre") or "")
+        red = ssid_de(semilla(anterior))
     if "ajuste_ms" not in datos:
         try:
             ajuste = int(anterior.get("ajuste_ms", 0))
@@ -162,7 +226,7 @@ def validar(datos, anterior):
     else:
         prueba = bool(anterior.get("versiones_prueba", False))
     return True, {
-        "nombre_red": nombre,
+        "nombre_red": red,
         "clave_red": clave,
         "wifi_casa_activo": casa_activa,
         "wifi_casa_nombre": casa_nombre if casa_activa or casa_nombre else "",
