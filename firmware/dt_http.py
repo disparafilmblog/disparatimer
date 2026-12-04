@@ -109,9 +109,12 @@ def leer_peticion(recv, alimentar, max_cuerpo, max_pausas=80):
     return ("ok", metodo, ruta, cabeceras, cuerpo[:largo])
 
 
-def formatear_respuesta(codigo, tipo, cuerpo):
-    if isinstance(cuerpo, str):
-        cuerpo = cuerpo.encode("utf-8")
+def cabecera_respuesta(codigo, tipo, largo):
+    """Solo la cabecera HTTP, sin el cuerpo.
+
+    Así la página grande se manda sin hacer una copia entera de ella
+    (cabecera + cuerpo), que en la Pico se queda sin memoria.
+    """
     motivo = MOTIVOS.get(codigo, "OK")
     extra = ""
     if codigo == 302:
@@ -126,21 +129,39 @@ def formatear_respuesta(codigo, tipo, cuerpo):
         "Access-Control-Allow-Headers: Content-Type, X-Archivo, X-Sha256, X-Tamano\r\n"
         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
         "\r\n"
-    ).format(codigo=codigo, motivo=motivo, tipo=tipo, largo=len(cuerpo), extra=extra)
-    return cabecera.encode("ascii") + cuerpo
+    ).format(codigo=codigo, motivo=motivo, tipo=tipo, largo=largo, extra=extra)
+    return cabecera.encode("ascii")
+
+
+def formatear_respuesta(codigo, tipo, cuerpo):
+    if isinstance(cuerpo, str):
+        cuerpo = cuerpo.encode("utf-8")
+    return cabecera_respuesta(codigo, tipo, len(cuerpo)) + cuerpo
+
+
+TROZO = 512
 
 
 def enviar_todo(enviar, datos, alimentar, max_intentos=80):
-    """Envía todos los bytes. Un solo send() en la Pico suele cortarse."""
+    """Envía todos los bytes. Un solo send() en la Pico suele cortarse.
+
+    Avanza con un índice sobre una vista de memoria: no se copia lo que
+    queda por enviar en cada vuelta.
+    """
     if isinstance(datos, str):
         datos = datos.encode("utf-8")
-    pendiente = datos
+    vista = memoryview(datos)
+    posicion = 0
     intentos = 0
-    while pendiente:
+    while posicion < len(vista):
         if alimentar:
             alimentar()
         try:
-            n = enviar(pendiente[:512])
+            trozo = vista[posicion:posicion + TROZO]
+            if not isinstance(trozo, bytes):
+                # Por si la vista no se puede mandar tal cual: copia pequeña.
+                trozo = bytes(trozo)
+            n = enviar(trozo)
         except OSError:
             n = 0
         if not n:
@@ -149,7 +170,16 @@ def enviar_todo(enviar, datos, alimentar, max_intentos=80):
                 raise OSError("envio")
             continue
         intentos = 0
-        pendiente = pendiente[n:]
+        posicion += n
+
+
+def enviar_respuesta(enviar, codigo, tipo, cuerpo, alimentar):
+    """Manda cabecera y cuerpo por separado, sin juntarlos en memoria."""
+    if isinstance(cuerpo, str):
+        cuerpo = cuerpo.encode("utf-8")
+    enviar_todo(enviar, cabecera_respuesta(codigo, tipo, len(cuerpo)), alimentar)
+    if cuerpo:
+        enviar_todo(enviar, cuerpo, alimentar)
 
 
 def atender_cliente(cliente, despachar, alimentar, max_cuerpo):
@@ -168,31 +198,25 @@ def atender_cliente(cliente, despachar, alimentar, max_cuerpo):
 
         leido = leer_peticion(recv, alimentar, max_cuerpo)
         if leido is None:
-            enviar_todo(
-                cliente.send,
-                formatear_respuesta(400, "text/plain; charset=utf-8", b"peticion"),
-                alimentar,
+            enviar_respuesta(
+                cliente.send, 400, "text/plain; charset=utf-8", b"peticion", alimentar
             )
             return False
         estado, metodo, ruta, cabeceras, cuerpo = leido
         if estado == "grande":
-            enviar_todo(
-                cliente.send,
-                formatear_respuesta(413, "application/json", b'{"ok":false,"error":"tamano"}'),
-                alimentar,
+            enviar_respuesta(
+                cliente.send, 413, "application/json", b'{"ok":false,"error":"tamano"}', alimentar
             )
             return False
         try:
             codigo, tipo, respuesta, reiniciar = despachar(metodo, ruta, cabeceras, cuerpo)
         except Exception as error:
             print("Web ruta:", ruta, error)
-            enviar_todo(
-                cliente.send,
-                formatear_respuesta(500, "text/plain; charset=utf-8", b"error"),
-                alimentar,
+            enviar_respuesta(
+                cliente.send, 500, "text/plain; charset=utf-8", b"error", alimentar
             )
             return False
-        enviar_todo(cliente.send, formatear_respuesta(codigo, tipo, respuesta), alimentar)
+        enviar_respuesta(cliente.send, codigo, tipo, respuesta, alimentar)
         try:
             import gc
             gc.collect()

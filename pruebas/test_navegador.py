@@ -161,5 +161,49 @@ class Navegador(unittest.TestCase):
         self.assertIn(b"DISPARATIMER", estado[2])
 
 
+class MemoriaJusta(unittest.TestCase):
+    """La página entera tiene que salir aunque no quepa una copia más en memoria."""
+
+    def test_cabecera_sola_es_igual_que_la_de_siempre(self):
+        cuerpo = dt_pagina_bytes()
+        for codigo in (200, 302, 404, 500):
+            self.assertEqual(
+                dt_http.cabecera_respuesta(codigo, "text/html; charset=utf-8", len(cuerpo)) + cuerpo,
+                dt_http.formatear_respuesta(codigo, "text/html; charset=utf-8", cuerpo),
+            )
+
+    def test_no_se_junta_la_cabecera_con_la_pagina(self):
+        cuerpo = dt_pagina_bytes()
+        juntados = []
+        original = dt_http.formatear_respuesta
+
+        def espia(codigo, tipo, datos):
+            juntados.append(len(datos))
+            return original(codigo, tipo, datos)
+
+        dt_http.formatear_respuesta = espia
+        try:
+            cliente = Cliente(peticion("GET /"), 512)
+            dt_http.atender_pendientes(
+                Servidor([cliente]),
+                lambda m, r, c, b: (200, "text/html; charset=utf-8", cuerpo, False),
+                lambda: None,
+                dt_actualizacion.MAX_BYTES,
+            )
+        finally:
+            dt_http.formatear_respuesta = original
+        self.assertEqual(juntados, [])
+        codigo, cabeceras, recibido = partir_respuesta(cliente.salida)
+        self.assertEqual(codigo, 200)
+        self.assertEqual(recibido, cuerpo)
+        self.assertEqual(int(cabeceras["content-length"]), len(cuerpo))
+
+
+def dt_pagina_bytes():
+    import dt_pagina
+
+    return dt_pagina.html_pagina()
+
+
 if __name__ == "__main__":
     unittest.main()
