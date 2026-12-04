@@ -48,8 +48,11 @@ var T = {
     err_http: "El servidor respondió con un error.",
     err_direccion: "La dirección de búsqueda no es válida.",
     instalado: "Instalado. La placa se reinicia.",
+    instalando: "Instalando…",
     bajando: "Bajando {n} de {total}…",
     reiniciando: "Reiniciando. Espera a que vuelva…",
+    err_intento: "El intento anterior no terminó. No lo repito.",
+    err_encargo: "El encargo de instalación no se entendió.",
     no_instalo: "No se instaló: ",
     test_txt: "Prueba tu DisparaTimer desde aquí.",
     ampli_on: "Ampliadora encendida",
@@ -115,8 +118,11 @@ var T = {
     err_http: "The server responded with an error.",
     err_direccion: "The update address is not valid.",
     instalado: "Installed. The board is restarting.",
+    instalando: "Installing…",
     bajando: "Downloading {n} of {total}…",
     reiniciando: "Restarting. Wait until it comes back…",
+    err_intento: "The previous attempt did not finish. It will not be repeated.",
+    err_encargo: "The install request could not be read.",
     no_instalo: "It was not installed: ",
     test_txt: "Test your DisparaTimer from here.",
     ampli_on: "Enlarger on",
@@ -279,6 +285,13 @@ function pintarEstado(d) {
   } else {
     texto("estado_ble", tr("ble_no"), "aviso");
     ponerPunto("punto_ble", "rojo");
+  }
+  if (d.instalacion_error) {
+    texto("nota_version", motivoInstalacion({
+      error: d.instalacion_error,
+      archivo: d.instalacion_archivo,
+      detalle: d.instalacion_detalle
+    }), "aviso");
   }
   texto("nota_reles", fraseAmpliadora(d), "");
   ponerPunto("punto_ampliadora", ampliadoraEncendida(d) ? "verde" : "gris");
@@ -591,12 +604,13 @@ function textoBajando(d) {
   return linea;
 }
 function esperarVuelta() {
-  texto("nota_version", tr("reiniciando"), "");
+  texto("nota_version", tr("instalando"), "");
   setTimeout(function () {
     fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
       pintarEstado(d);
-      texto("nota_version", tr("instalado") + " " + (d.version || ""), "ok");
       document.getElementById("instalar").className = "oculto";
+      if (d.instalacion_error) return;
+      texto("nota_version", tr("instalado") + " " + (d.version || ""), "ok");
     }).catch(function () {
       esperarVuelta();
     });
@@ -631,8 +645,7 @@ document.getElementById("instalar").onclick = function () {
     return r.json();
   }).then(function (d) {
     if (d && d.pendiente) {
-      texto("nota_version", textoBajando({hecho: 0, total: nombres.length, archivo: ""}), "");
-      setTimeout(seguirInstalacion, 2000);
+      esperarVuelta();
       return;
     }
     texto("nota_version", d.ok ? tr("instalado") : motivoInstalacion(d || {}), d.ok ? "ok" : "aviso");

@@ -65,6 +65,13 @@ def estado(ctx):
     datos["sufijo"] = dt_config.SUFIJO_MAC
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
+    disco = getattr(ctx, "disco", None)
+    if disco is not None:
+        fallo = consumir_fallo_instalacion(disco)
+        if fallo:
+            datos["instalacion_error"] = fallo["error"]
+            datos["instalacion_archivo"] = fallo["archivo"]
+            datos["instalacion_detalle"] = fallo["detalle"]
     return datos
 
 
@@ -491,20 +498,6 @@ def _plan_corto(cuerpo):
     return etiqueta, nombres
 
 
-def _soltar_urls(ctx):
-    for clave in ("cache_act", "ultima_publicacion", "ultima_consulta"):
-        datos = getattr(ctx, clave, None)
-        if not isinstance(datos, dict) or not datos.get("archivos"):
-            continue
-        cortos = []
-        for item in datos["archivos"]:
-            if isinstance(item, dict):
-                cortos.append(item.get("nombre") or "")
-            else:
-                cortos.append(item)
-        datos["archivos"] = cortos
-
-
 def _estado_instalacion(ctx):
     trabajo = getattr(ctx, "instalacion", None)
     if not trabajo:
@@ -534,11 +527,14 @@ def _estado_instalacion(ctx):
     }
 
 
+ARCHIVO_ENCARGO = "instalacion.encargo"
+ARCHIVO_FALLO = "instalacion.error"
+
+
 def _programar_instalacion(ctx, cuerpo):
+    """Guarda el encargo y pide reinicio. La bajada va al arranque siguiente."""
     import dt_actualizacion
 
-    if getattr(ctx, "instalando", False):
-        return _json(200, _estado_instalacion(ctx))
     etiqueta, nombres = _plan_corto(cuerpo)
     if etiqueta[:1] in ("v", "V"):
         etiqueta = etiqueta[1:]
@@ -546,31 +542,169 @@ def _programar_instalacion(ctx, cuerpo):
     for nombre in nombres:
         if nombre == "SHA256SUMS.txt":
             continue
-        if dt_actualizacion.nombre_permitido(nombre):
+        if dt_actualizacion.nombre_permitido(nombre) and nombre not in a_bajar:
             a_bajar.append(nombre)
-    if not etiqueta or not a_bajar:
+    if not etiqueta or not a_bajar or len(etiqueta) > 40 or "/" in etiqueta:
         return _json(400, {"ok": False, "error": "vacio"})
-    _soltar_urls(ctx)
-    ctx.instalacion = {
-        "etiqueta": etiqueta,
-        "nombres": a_bajar,
-        "indice": 0,
-        "fase": "sumas",
-        "pendiente": True,
-        "bajando": False,
-        "archivo": "",
-        "hecho": 0,
-        "total": len(a_bajar),
-        "error": "",
-        "detalle": "",
-        "reinicio": False,
-        "sumas": None,
-        "hashes": {},
-        "listos": [],
+    lineas = ["0", etiqueta]
+    lineas.extend(a_bajar)
+    ctx.disco.escribir(ARCHIVO_ENCARGO, ("\n".join(lineas) + "\n").encode("utf-8"))
+    if ctx.disco.existe(ARCHIVO_FALLO):
+        ctx.disco.borrar(ARCHIVO_FALLO)
+    return _json(200, {"ok": True, "pendiente": True, "reinicio": True}, True)
+
+
+def _leer_encargo(disco):
+    import dt_actualizacion
+
+    if not disco.existe(ARCHIVO_ENCARGO):
+        return None
+    try:
+        texto = disco.leer(ARCHIVO_ENCARGO).decode("utf-8")
+    except Exception:
+        return "corrupto"
+    lineas = []
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if linea:
+            lineas.append(linea)
+    if len(lineas) < 3 or lineas[0] not in ("0", "1"):
+        return "corrupto"
+    etiqueta = lineas[1]
+    if not etiqueta or len(etiqueta) > 40 or "/" in etiqueta or " " in etiqueta:
+        return "corrupto"
+    nombres = []
+    for nombre in lineas[2:]:
+        if nombre in ("boot.py", "SHA256SUMS.txt"):
+            continue
+        if not dt_actualizacion.nombre_permitido(nombre):
+            return "corrupto"
+        if nombre not in nombres:
+            nombres.append(nombre)
+    if not nombres:
+        return "corrupto"
+    return {"intento": int(lineas[0]), "etiqueta": etiqueta, "nombres": nombres}
+
+
+def _escribir_encargo(disco, intento, etiqueta, nombres):
+    lineas = [str(intento), etiqueta]
+    lineas.extend(nombres)
+    disco.escribir(ARCHIVO_ENCARGO, ("\n".join(lineas) + "\n").encode("utf-8"))
+
+
+def _guardar_fallo(disco, motivo, archivo, detalle):
+    disco.escribir(
+        ARCHIVO_FALLO,
+        ((motivo or "red") + "\n" + (archivo or "") + "\n" + (detalle or "") + "\n").encode("utf-8"),
+    )
+
+
+def consumir_fallo_instalacion(disco):
+    """Lee el error del arranque y lo borra, para enseñarlo una vez."""
+    if not disco.existe(ARCHIVO_FALLO):
+        return None
+    try:
+        lineas = disco.leer(ARCHIVO_FALLO).decode("utf-8", "replace").splitlines()
+    except Exception:
+        disco.borrar(ARCHIVO_FALLO)
+        return None
+    disco.borrar(ARCHIVO_FALLO)
+    while len(lineas) < 3:
+        lineas.append("")
+    return {
+        "error": lineas[0].strip(),
+        "archivo": lineas[1].strip(),
+        "detalle": lineas[2].strip(),
     }
-    ctx.instalando = True
-    ctx.reiniciar_ya = False
-    return _json(200, {"ok": True, "pendiente": True})
+
+
+def _abortar_encargo(disco, archivo, motivo, detalle):
+    import dt_actualizacion
+
+    dt_actualizacion.descartar_nuevos(disco)
+    disco.borrar(ARCHIVO_ENCARGO)
+    _guardar_fallo(disco, motivo, archivo, detalle)
+
+
+def cumplir_encargo(disco, conectar, bajar_texto, bajar_archivo, alimentar=None):
+    """Baja el encargo una sola vez. Devuelve reinicio, seguir o nada.
+
+    Se llama al arrancar, antes del Bluetooth y del servidor web.
+    El intento se marca en la flash antes de bajar: un reinicio a medias
+    no vuelve a empezar.
+    """
+    import dt_actualizacion
+
+    encargo = _leer_encargo(disco)
+    if encargo is None:
+        return "nada"
+    if encargo == "corrupto":
+        disco.borrar(ARCHIVO_ENCARGO)
+        _guardar_fallo(disco, "encargo", "", "")
+        return "seguir"
+    if encargo["intento"] != 0:
+        _abortar_encargo(disco, "", "intento", "")
+        return "seguir"
+    etiqueta = encargo["etiqueta"]
+    nombres = encargo["nombres"]
+    _escribir_encargo(disco, 1, etiqueta, nombres)
+    if alimentar:
+        alimentar()
+    try:
+        conectado = bool(conectar())
+    except Exception:
+        conectado = False
+    if not conectado:
+        _abortar_encargo(disco, "", "red", "")
+        return "seguir"
+    actual = "SHA256SUMS.txt"
+    try:
+        if alimentar:
+            alimentar()
+        texto = bajar_texto(dt_actualizacion.url_de_archivo(etiqueta, actual))
+        if not texto:
+            _abortar_encargo(disco, actual, "red", "")
+            return "seguir"
+        sumas = dt_actualizacion.parsear_sumas(texto)
+        del texto
+        listos = []
+        hashes = {}
+        for nombre in nombres:
+            actual = nombre
+            if alimentar:
+                alimentar()
+            sha = (sumas.get(nombre) or "").strip()
+            if not sha:
+                _abortar_encargo(disco, nombre, "hash", "")
+                return "seguir"
+            resultado = bajar_archivo(
+                nombre, dt_actualizacion.url_de_archivo(etiqueta, nombre), sha
+            )
+            if not resultado[0]:
+                detalle = resultado[2] if len(resultado) > 2 else ""
+                if resultado[1] == "memoria" and not detalle:
+                    detalle = _texto_memoria()
+                _abortar_encargo(disco, nombre, resultado[1], detalle)
+                return "seguir"
+            listos.append(nombre)
+            hashes[nombre] = resultado[1]
+        disco.borrar(ARCHIVO_ENCARGO)
+        ok, motivo = dt_actualizacion.aplicar(disco, listos, hashes)
+        if not ok:
+            _abortar_encargo(disco, "", motivo, "")
+            return "seguir"
+        return "reinicio"
+    except MemoryError:
+        _abortar_encargo(disco, actual, "memoria", _texto_memoria())
+        return "seguir"
+    except Exception as error:
+        codigo, detalle = dt_actualizacion.clasificar_error(error)
+        if codigo == "memoria":
+            detalle = _texto_memoria()
+        elif codigo != "interno":
+            detalle = ""
+        _abortar_encargo(disco, actual, codigo, detalle)
+        return "seguir"
 
 
 def _texto_memoria():
@@ -578,129 +712,6 @@ def _texto_memoria():
     if libre is None:
         return ""
     return str(libre)
-
-
-def _fallar_instalacion(ctx, archivo, motivo, detalle=""):
-    import dt_actualizacion
-
-    trabajo = ctx.instalacion
-    if motivo == "memoria" and not detalle:
-        detalle = _texto_memoria()
-    trabajo["error"] = motivo or "red"
-    trabajo["detalle"] = detalle or ""
-    trabajo["archivo"] = archivo or trabajo.get("archivo") or ""
-    trabajo["bajando"] = False
-    trabajo["pendiente"] = False
-    trabajo["fase"] = "error"
-    ctx.instalando = False
-    dt_actualizacion.descartar_nuevos(ctx.disco)
-    ble = getattr(ctx, "ble", None)
-    hablar = getattr(ble, "hablar", None)
-    if hablar:
-        hablar()
-
-
-def _callar_ble(ctx):
-    ble = getattr(ctx, "ble", None)
-    callar = getattr(ble, "callar", None)
-    if callar:
-        callar()
-
-
-def paso_instalacion(ctx):
-    """Un archivo por vuelta. La petición web ya se cerró."""
-    import dt_actualizacion
-
-    trabajo = getattr(ctx, "instalacion", None)
-    if not trabajo or not getattr(ctx, "instalando", False):
-        return
-    if trabajo.get("error") or trabajo.get("reinicio"):
-        return
-    _mem_libre()
-    _callar_ble(ctx)
-    trabajo["pendiente"] = False
-    trabajo["bajando"] = True
-    alimentar = getattr(ctx, "alimentar", None)
-    etiqueta = trabajo["etiqueta"]
-    try:
-        if trabajo["fase"] == "sumas":
-            _paso_sumas(ctx, trabajo, etiqueta, alimentar)
-        elif trabajo["fase"] == "archivos":
-            _paso_archivo(ctx, trabajo, etiqueta, alimentar)
-        elif trabajo["fase"] == "aplicar":
-            _paso_aplicar(ctx, trabajo)
-    except MemoryError:
-        _fallar_instalacion(ctx, trabajo.get("archivo") or "", "memoria", _texto_memoria())
-    except Exception as error:
-        codigo, detalle = dt_actualizacion.clasificar_error(error)
-        if codigo == "interno":
-            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, detalle)
-        elif codigo == "memoria":
-            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, _texto_memoria())
-        else:
-            _fallar_instalacion(ctx, trabajo.get("archivo") or "", codigo, "")
-
-
-def _paso_sumas(ctx, trabajo, etiqueta, alimentar):
-    import dt_actualizacion
-
-    trabajo["archivo"] = "SHA256SUMS.txt"
-    texto = ctx.bajar_texto(
-        dt_actualizacion.url_de_archivo(etiqueta, "SHA256SUMS.txt"),
-        alimentar,
-    )
-    if not texto:
-        _fallar_instalacion(ctx, "SHA256SUMS.txt", "red")
-        return
-    trabajo["sumas"] = dt_actualizacion.parsear_sumas(texto)
-    trabajo["fase"] = "archivos"
-    _mem_libre()
-
-
-def _paso_archivo(ctx, trabajo, etiqueta, alimentar):
-    import dt_actualizacion
-
-    nombres = trabajo["nombres"]
-    indice = trabajo["indice"]
-    if indice >= len(nombres):
-        trabajo["fase"] = "aplicar"
-        return
-    nombre = nombres[indice]
-    trabajo["archivo"] = nombre
-    sha = (trabajo.get("sumas") or {}).get(nombre) or ""
-    resultado = ctx.bajar_archivo(
-        nombre,
-        dt_actualizacion.url_de_archivo(etiqueta, nombre),
-        sha,
-        alimentar,
-    )
-    if not resultado[0]:
-        detalle = resultado[2] if len(resultado) > 2 else ""
-        _fallar_instalacion(ctx, nombre, resultado[1], detalle)
-        return
-    trabajo["listos"].append(nombre)
-    trabajo["hashes"][nombre] = resultado[1]
-    trabajo["indice"] = indice + 1
-    trabajo["hecho"] = indice + 1
-    if trabajo["indice"] >= len(nombres):
-        trabajo["fase"] = "aplicar"
-    _mem_libre()
-
-
-def _paso_aplicar(ctx, trabajo):
-    import dt_actualizacion
-
-    ctx.reles.apagar_ampliadora()
-    ok, motivo = dt_actualizacion.aplicar(ctx.disco, trabajo["listos"], trabajo["hashes"])
-    if not ok:
-        _fallar_instalacion(ctx, "", motivo)
-        return
-    trabajo["sumas"] = None
-    trabajo["bajando"] = False
-    trabajo["reinicio"] = True
-    trabajo["fase"] = "listo"
-    trabajo["archivo"] = ""
-    ctx.reiniciar_ya = True
 
 
 def _instalar_publicacion(ctx, cuerpo):

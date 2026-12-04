@@ -1476,7 +1476,7 @@ class DescargaEnFlash(unittest.TestCase):
         self.assertIn("Internal error.", js)
 
 
-class InstalacionDiferida(unittest.TestCase):
+class InstalacionAlArrancar(unittest.TestCase):
     def _ctx(self):
         ctx = soporte.Contexto()
         ctx.disco = soporte.Memoria({"main.py": b"viejo\n", "dt_version.py": b"vieja\n"})
@@ -1485,100 +1485,134 @@ class InstalacionDiferida(unittest.TestCase):
         ctx.ajustes = dt_config.fabrica()
         return ctx
 
-    def test_responde_ya_y_baja_despues_sin_guardar_las_urls(self):
+    def _pedido(self, ctx):
+        return dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({
+                "etiqueta": "v1.0.5-beta",
+                "nombres": ["SHA256SUMS.txt", "main.py", "dt_version.py", "boot.py"],
+            }).encode(),
+        )
+
+    def test_el_encargo_se_cumple_al_arranque_y_no_se_repite(self):
         ctx = self._ctx()
-        larga = "https://release-assets.githubusercontent.com/" + ("a" * 200)
-        ctx.cache_act = {"archivos": [{"nombre": "main.py", "url": larga}]}
-        llamadas = []
         contenido = b"nuevo\n"
         digest = dt_actualizacion._sha256(contenido)
+        llamadas = []
+        comidas = []
 
-        def texto(url, _alimentar=None):
+        def texto(url):
             llamadas.append(url)
             return (digest + "  main.py\n" + digest + "  dt_version.py\n").encode()
 
-        def bajar(nombre, url, _sha, _alimentar=None):
+        def bajar(nombre, url, _sha):
             llamadas.append(url)
             ctx.disco.escribir(nombre + ".nuevo", contenido)
             ctx.disco.escribir(nombre + ".sha256", digest.encode("ascii"))
             return (True, digest)
 
-        ctx.bajar_texto = texto
-        ctx.bajar_archivo = bajar
-        callados = []
-        ctx.ble = type("Ble", (), {"callar": lambda self: callados.append(1), "hablar": lambda self: None})()
-        cuerpo = json.dumps({
-            "etiqueta": "v1.0.5-beta",
-            "nombres": ["SHA256SUMS.txt", "main.py", "dt_version.py", "boot.py"],
-        }).encode()
-        codigo, _tipo, respuesta, reiniciar = dt_rutas.atender(
-            ctx, "POST", "/api/actualizacion/instalar", {}, cuerpo
-        )
+        codigo, _tipo, respuesta, reiniciar = self._pedido(ctx)
         self.assertEqual(codigo, 200)
-        self.assertFalse(reiniciar)
+        self.assertTrue(reiniciar)
         datos = json.loads(respuesta.decode())
         self.assertTrue(datos["pendiente"])
+        self.assertTrue(datos["reinicio"])
         self.assertEqual(llamadas, [])
-        self.assertEqual(ctx.instalacion["etiqueta"], "1.0.5-beta")
-        self.assertEqual(ctx.instalacion["nombres"], ["main.py", "dt_version.py"])
-        self.assertNotIn(larga, str(ctx.instalacion))
-        self.assertEqual(ctx.cache_act["archivos"], ["main.py"])
-        codigo, _tipo, respuesta, _r = dt_rutas.atender(
-            ctx, "GET", "/api/estado", {}, b""
+        guardado = ctx.disco.leer(dt_rutas.ARCHIVO_ENCARGO).decode()
+        self.assertTrue(guardado.startswith("0\n1.0.5-beta\n"))
+        self.assertNotIn("http", guardado)
+        accion = dt_rutas.cumplir_encargo(
+            ctx.disco, lambda: True, texto, bajar, lambda: comidas.append(1)
         )
-        self.assertEqual(codigo, 409)
-        codigo, _tipo, respuesta, _r = dt_rutas.atender(
-            ctx, "GET", "/api/actualizacion/instalar", {}, b""
-        )
-        estado = json.loads(respuesta.decode())
-        self.assertTrue(estado["pendiente"])
-        self.assertEqual(estado["total"], 2)
-        for _vuelta in range(6):
-            if getattr(ctx, "reiniciar_ya", False):
-                break
-            dt_rutas.paso_instalacion(ctx)
-        self.assertTrue(ctx.reiniciar_ya)
+        self.assertEqual(accion, "reinicio")
+        self.assertTrue(comidas)
         self.assertEqual(ctx.disco.leer("main.py"), contenido)
         self.assertEqual(ctx.disco.leer("dt_version.py"), contenido)
         self.assertFalse(ctx.disco.existe("main.py.nuevo"))
-        self.assertTrue(callados)
-        self.assertTrue(llamadas)
-        for url in llamadas:
-            self.assertIn("/v1.0.5-beta/", url)
-            self.assertNotIn("release-assets", url)
-        self.assertLessEqual(max(llamadas.count(url) for url in llamadas), 1)
+        self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        self.assertEqual(
+            dt_rutas.cumplir_encargo(ctx.disco, lambda: True, texto, bajar),
+            "nada",
+        )
 
-    def test_sin_memoria_el_detalle_dice_cuanta_queda(self):
+    def test_un_fallo_a_mitad_borra_lo_nuevo_y_no_repite(self):
         ctx = self._ctx()
+        digest = dt_actualizacion._sha256(b"nuevo\n")
+        bajados = []
 
-        def texto(_url, _alimentar=None):
-            raise MemoryError()
+        def texto(_url):
+            return (digest + "  main.py\n" + digest + "  dt_version.py\n").encode()
 
-        ctx.bajar_texto = texto
-        ctx.bajar_archivo = lambda *args: (True, "no")
-        original = dt_rutas._mem_libre
-        dt_rutas._mem_libre = lambda: 118432
-        codigo, _tipo, _respuesta, _r = dt_rutas.atender(
-            ctx,
-            "POST",
-            "/api/actualizacion/instalar",
-            {},
-            json.dumps({"etiqueta": "1.0.5-beta", "nombres": ["main.py"]}).encode(),
-        )
-        self.assertEqual(codigo, 200)
-        dt_rutas.paso_instalacion(ctx)
-        self.assertFalse(ctx.instalando)
-        codigo, _tipo, respuesta, _r = dt_rutas.atender(
-            ctx, "GET", "/api/actualizacion/instalar", {}, b""
-        )
-        datos = json.loads(respuesta.decode())
-        self.assertEqual(datos["error"], "memoria")
-        self.assertEqual(datos["archivo"], "SHA256SUMS.txt")
-        self.assertEqual(datos["detalle"], "118432")
-        dt_rutas._mem_libre = original
+        def bajar(nombre, _url, _sha):
+            bajados.append(nombre)
+            if nombre == "dt_version.py":
+                ctx.disco.escribir(nombre + ".nuevo", b"a-medias")
+                return (False, "hash")
+            ctx.disco.escribir(nombre + ".nuevo", b"nuevo\n")
+            ctx.disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+            return (True, digest)
+
+        self._pedido(ctx)
+        accion = dt_rutas.cumplir_encargo(ctx.disco, lambda: True, texto, bajar)
+        self.assertEqual(accion, "seguir")
+        self.assertEqual(bajados, ["main.py", "dt_version.py"])
         self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
-        codigo, _tipo, respuesta, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
-        self.assertEqual(codigo, 200)
+        self.assertEqual(ctx.disco.leer("dt_version.py"), b"vieja\n")
+        self.assertFalse(ctx.disco.existe("main.py.nuevo"))
+        self.assertFalse(ctx.disco.existe("dt_version.py.nuevo"))
+        self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        aviso = json.loads(cuerpo.decode())
+        self.assertEqual(aviso["instalacion_error"], "hash")
+        self.assertEqual(aviso["instalacion_archivo"], "dt_version.py")
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertNotIn("instalacion_error", json.loads(cuerpo.decode()))
+        self.assertEqual(
+            dt_rutas.cumplir_encargo(ctx.disco, lambda: True, texto, bajar),
+            "nada",
+        )
+
+    def test_un_encargo_corrupto_no_baja_nada(self):
+        ctx = self._ctx()
+        ctx.disco.escribir(dt_rutas.ARCHIVO_ENCARGO, b"esto no vale")
+        llamadas = []
+        accion = dt_rutas.cumplir_encargo(
+            ctx.disco,
+            lambda: True,
+            lambda url: llamadas.append(url),
+            lambda *args: llamadas.append(args),
+        )
+        self.assertEqual(accion, "seguir")
+        self.assertEqual(llamadas, [])
+        self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["instalacion_error"], "encargo")
+
+    def test_un_intento_ya_empezado_no_se_repite(self):
+        ctx = self._ctx()
+        ctx.disco.escribir(
+            dt_rutas.ARCHIVO_ENCARGO,
+            b"1\n1.0.5-beta\nmain.py\n",
+        )
+        ctx.disco.escribir("main.py.nuevo", b"a-medias")
+        llamadas = []
+        accion = dt_rutas.cumplir_encargo(
+            ctx.disco,
+            lambda: True,
+            lambda url: llamadas.append(url),
+            lambda *args: llamadas.append(args),
+        )
+        self.assertEqual(accion, "seguir")
+        self.assertEqual(llamadas, [])
+        self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        self.assertFalse(ctx.disco.existe("main.py.nuevo"))
+        self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["instalacion_error"], "intento")
 
 
 if __name__ == "__main__":

@@ -166,6 +166,56 @@ def _programa():
         time.sleep_ms(ms)
 
     red = dt_red.arrancar(ajustes, reloj_espera, dormir, perro.alimentar)
+    import dt_rutas
+
+    def _casa_lista():
+        dt_red.completar(red, reloj_espera, dormir, perro.alimentar)
+        try:
+            return bool(red["sta"].isconnected())
+        except Exception:
+            return False
+
+    def _bajar_texto_arranque(url):
+        import dt_bajar
+
+        gc.collect()
+        perro.alimentar()
+        datos = dt_red.datos_salida(red["sta"]) or {}
+        return dt_bajar.bajar_texto(
+            url,
+            perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
+    def _bajar_archivo_arranque(nombre, url, sha):
+        import dt_bajar
+
+        gc.collect()
+        perro.alimentar()
+        datos = dt_red.datos_salida(red["sta"]) or {}
+        return dt_bajar.guardar_desde_url(
+            disco,
+            nombre,
+            url,
+            sha,
+            perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
+    # Antes del Bluetooth y de la web: ahí la memoria aún está entera.
+    if dt_rutas.cumplir_encargo(
+        disco,
+        _casa_lista,
+        _bajar_texto_arranque,
+        _bajar_archivo_arranque,
+        perro.alimentar,
+    ) == "reinicio":
+        reles.apagar_ampliadora()
+        import machine
+
+        machine.reset()
     dt_config.fijar_sufijo(dt_config.sufijo_de_mac(dt_red.mac_de(red["ap"])))
     if ajustes.get("nombre_red") != red_antes:
         try:
@@ -388,15 +438,6 @@ def _programa():
             import dt_rutas
 
             dt_rutas.ejecutar_consulta_si_toca(ctx)
-        if getattr(ctx, "instalando", False) and not exposicion.activa:
-            import dt_rutas
-
-            dt_rutas.paso_instalacion(ctx)
-        if getattr(ctx, "reiniciar_ya", False):
-            reles.apagar_ampliadora()
-            import machine
-
-            machine.reset()
         vueltas += 1
         if vueltas >= 200:
             vueltas = 0
