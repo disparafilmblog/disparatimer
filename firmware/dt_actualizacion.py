@@ -414,7 +414,7 @@ def partir_respuesta_http(datos):
     if not datos or b"\r\n\r\n" not in datos:
         return 0, {}, b""
     cabeza, cuerpo = datos.split(b"\r\n\r\n", 1)
-    lineas = cabeza.decode("latin-1").split("\r\n")
+    lineas = cabeza.decode("utf-8", "replace").split("\r\n")
     try:
         codigo = int(lineas[0].split(" ")[1])
     except (IndexError, ValueError):

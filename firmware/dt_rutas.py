@@ -271,8 +271,13 @@ def _mirar_actualizacion(ctx):
             resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
     except MemoryError:
         resultado = {"error": "memoria", "codigo": 0, "cuerpo": b""}
-    except Exception:
-        resultado = {"error": "red", "codigo": 0, "cuerpo": b""}
+    except Exception as error:
+        resultado = {
+            "error": "red",
+            "codigo": 0,
+            "cuerpo": b"",
+            "detalle": type(error).__name__ + " " + str(error),
+        }
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         codigo = (resultado or {}).get("codigo") or 0
         base["codigo"] = codigo
@@ -337,8 +342,13 @@ def _mirar_en(ctx, base, url, incluir, puede_seguir):
     except MemoryError:
         resultado = {"error": "memoria", "codigo": 0, "cuerpo": b"", "detalle": "MemoryError"}
     except Exception as error:
-        codigo, detalle = dt_actualizacion.clasificar_error(error)
-        resultado = {"error": codigo, "codigo": 0, "cuerpo": b"", "detalle": detalle}
+        codigo, _detalle = dt_actualizacion.clasificar_error(error)
+        resultado = {
+            "error": codigo,
+            "codigo": 0,
+            "cuerpo": b"",
+            "detalle": type(error).__name__ + " " + str(error),
+        }
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         base["codigo"] = (resultado or {}).get("codigo") or 0
         base["detalle"] = (resultado or {}).get("detalle") or ""

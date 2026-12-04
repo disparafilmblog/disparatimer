@@ -748,6 +748,40 @@ class PaginaNueva(unittest.TestCase):
         self.assertEqual(visto["version_remota"], "1.2.0")
         self.assertEqual(visto["error"], "")
 
+    def test_la_cabecera_de_github_no_usa_latin1(self):
+        firmware = os.path.join(os.path.dirname(__file__), "..", "firmware")
+        for carpeta, _dirs, nombres in os.walk(firmware):
+            for nombre in nombres:
+                if not nombre.endswith(".py"):
+                    continue
+                ruta = os.path.join(carpeta, nombre)
+                with open(ruta, encoding="utf-8") as archivo:
+                    self.assertNotIn("latin-1", archivo.read(), ruta)
+        http = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"Server: GitHub.com\r\n"
+            b"Content-Type: application/json; charset=utf-8\r\n"
+            b"Content-Length: 13\r\n"
+            b"\r\n"
+            b'{"ok": true}'
+        )
+        codigo, cabeceras, cuerpo = dt_actualizacion.partir_respuesta_http(http)
+        self.assertEqual(codigo, 200)
+        self.assertEqual(cabeceras.get("server"), "GitHub.com")
+        self.assertEqual(cuerpo, b'{"ok": true}')
+        self.ctx.tiene_internet = lambda: True
+
+        def consultar(_url):
+            raise LookupError("unknown encoding: latin-1")
+
+        self.ctx.consultar_url = consultar
+        dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        _c, _t, diagnostico, _r = dt_rutas.atender(
+            self.ctx, "GET", "/api/diagnostico", {}, b""
+        )
+        visto = json.loads(diagnostico.decode())
+        self.assertIn("LookupError unknown encoding: latin-1", visto.get("detalle") or "")
+
     def test_un_json_de_mas_de_24_kb_deja_la_etiqueta(self):
         relleno = ",".join(
             '{"name":"archivo-%04d.py","browser_download_url":"https://example/%04d"}' % (i, i)
