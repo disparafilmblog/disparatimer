@@ -34,6 +34,30 @@ ESTATICOS = (
     "dt_estilos.css.gz",
     "dt_app.js.gz",
 )
+# Los mismos que publica el empaquetado, sin boot.py.
+# La ficha de GitHub no se baja entera: con la etiqueta basta
+# para armar la dirección de cada archivo.
+ARCHIVOS_DE_ETIQUETA = (
+    "main.py",
+    "dt_version.py",
+    "dt_protocolo.py",
+    "dt_exposicion.py",
+    "dt_reles.py",
+    "dt_config.py",
+    "dt_archivos.py",
+    "dt_actualizacion.py",
+    "dt_red.py",
+    "dt_mdns.py",
+    "dt_ble.py",
+    "dt_http.py",
+    "dt_ordenes.py",
+    "dt_rutas.py",
+    "dt_pagina.py",
+    "dt_index.html.gz",
+    "dt_estilos.css.gz",
+    "dt_app.js.gz",
+    "SHA256SUMS.txt",
+)
 
 
 def nombre_permitido(nombre):
@@ -252,19 +276,124 @@ def elegir_publicacion(lista, incluir_pruebas):
     return mejor
 
 
+def _valor_json(texto, clave):
+    """El valor de un campo, aunque el JSON esté cortado por la mitad."""
+    marca = '"' + clave + '"'
+    pos = texto.find(marca)
+    if pos < 0:
+        return None
+    pos = texto.find(":", pos + len(marca))
+    if pos < 0:
+        return None
+    pos += 1
+    while pos < len(texto) and texto[pos] in " \t\r\n":
+        pos += 1
+    if pos >= len(texto):
+        return None
+    if texto[pos] == '"':
+        fin = pos + 1
+        while fin < len(texto):
+            if texto[fin] == "\\" and fin + 1 < len(texto):
+                fin += 2
+                continue
+            if texto[fin] == '"':
+                return texto[pos + 1 : fin]
+            fin += 1
+        return None
+    if texto.startswith("true", pos):
+        return True
+    if texto.startswith("false", pos):
+        return False
+    return None
+
+
+def campos_de_version(texto):
+    """tag_name y prerelease. Van antes de la lista de archivos."""
+    if isinstance(texto, (bytes, bytearray)):
+        texto = bytes(texto).decode("utf-8", "replace")
+    etiqueta = _valor_json(texto, "tag_name")
+    prueba = _valor_json(texto, "prerelease")
+    if not isinstance(etiqueta, str) or not etiqueta:
+        return None
+    if not isinstance(prueba, bool):
+        return None
+    return {"tag_name": etiqueta, "prerelease": prueba}
+
+
+def _version_ya_leida(datos):
+    separador = b"\r\n\r\n"
+    pos = datos.find(separador)
+    if pos < 0:
+        return False
+    return campos_de_version(datos[pos + len(separador) :]) is not None
+
+
+def _acumular_respuesta(leer):
+    """Lee hasta tener la versión. No hace falta el JSON entero."""
+    datos = bytearray()
+    while len(datos) < TOPE_RESPUESTA:
+        parte = leer()
+        if not parte:
+            break
+        datos.extend(parte)
+        if _version_ya_leida(datos):
+            break
+    else:
+        if not _version_ya_leida(datos):
+            raise FalloHttps("memoria", "respuesta")
+    return bytes(datos)
+
+
+def _archivos_por_etiqueta(etiqueta):
+    marca = str(etiqueta or "").strip()
+    if not marca:
+        return []
+    if marca[:1] not in ("v", "V"):
+        marca = "v" + marca
+    base = (
+        "https://github.com/disparafilmblog/disparatimer/releases/download/"
+        + marca
+        + "/"
+    )
+    archivos = []
+    for nombre in ARCHIVOS_DE_ETIQUETA:
+        if nombre == "boot.py":
+            continue
+        archivos.append({"nombre": nombre, "url": base + nombre, "sha256": ""})
+    return archivos
+
+
 def resumir_publicacion(version_local, cuerpo_json, incluir_pruebas=False):
     """Qué dice la publicación de GitHub respecto a esta placa."""
     if isinstance(cuerpo_json, bytes):
-        cuerpo_json = cuerpo_json.decode("utf-8", "replace")
-    datos = json.loads(cuerpo_json)
+        texto = cuerpo_json.decode("utf-8", "replace")
+    else:
+        texto = cuerpo_json
+    parcial = False
+    try:
+        datos = json.loads(texto)
+    except (ValueError, TypeError):
+        # La lista de archivos pasa de 24 KB. La etiqueta ya venía antes.
+        campos = campos_de_version(texto)
+        if not campos:
+            raise ValueError("json")
+        datos = {
+            "tag_name": campos["tag_name"],
+            "prerelease": campos["prerelease"],
+            "draft": False,
+            "body": "",
+        }
+        parcial = True
     if isinstance(datos, list):
         datos = elegir_publicacion(datos, incluir_pruebas) or {}
+        parcial = False
     elif not incluir_pruebas and datos.get("prerelease"):
         datos = {}
-    etiqueta = str(datos.get("tag_name") or "").strip()
-    if etiqueta[:1] in ("v", "V"):
-        etiqueta = etiqueta[1:]
+    cruda = str(datos.get("tag_name") or "").strip()
+    etiqueta = cruda[1:] if cruda[:1] in ("v", "V") else cruda
     archivos = _archivos_de(datos)
+    if parcial and etiqueta:
+        archivos = _archivos_por_etiqueta(cruda)
     local = version_a_numeros(version_local)
     remota = version_a_numeros(etiqueta)
     # Solo se ofrece una versión más nueva. Nunca se baja de una beta.
@@ -698,22 +827,18 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
                 "Connection: close\r\n\r\n"
             ).format(ruta=ruta, host=host)
             seguro.write(peticion.encode("ascii"))
-            datos = bytearray()
-            while len(datos) < TOPE_RESPUESTA:
+
+            def leer():
                 if alimentar:
                     alimentar()
                 try:
-                    parte = seguro.read(512)
+                    return seguro.read(512)
                 except Exception:
                     # Sin Content-Length, algunos SSL avisan al cerrar
                     # en vez de devolver vacío. Conservamos lo leído.
-                    break
-                if not parte:
-                    break
-                datos.extend(parte)
-            else:
-                raise FalloHttps("memoria", "respuesta")
-            return bytes(datos)
+                    return b""
+
+            return _acumular_respuesta(leer)
         finally:
             try:
                 if seguro:

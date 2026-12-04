@@ -748,6 +748,63 @@ class PaginaNueva(unittest.TestCase):
         self.assertEqual(visto["version_remota"], "1.2.0")
         self.assertEqual(visto["error"], "")
 
+    def test_un_json_de_mas_de_24_kb_deja_la_etiqueta(self):
+        relleno = ",".join(
+            '{"name":"archivo-%04d.py","browser_download_url":"https://example/%04d"}' % (i, i)
+            for i in range(800)
+        )
+        cuerpo = (
+            '{"tag_name": "v9.9.9", "prerelease": false, "draft": false, "assets":['
+            + relleno
+            + "]}"
+        )
+        bruto = cuerpo.encode("utf-8")
+        self.assertGreater(len(bruto), dt_actualizacion.TOPE_RESPUESTA)
+        http = (
+            b"HTTP/1.0 200 OK\r\nContent-Length: "
+            + str(len(bruto)).encode("ascii")
+            + b"\r\n\r\n"
+            + bruto
+        )
+        trozos = [http[i : i + 512] for i in range(0, len(http), 512)]
+
+        def leer():
+            if not trozos:
+                return b""
+            return trozos.pop(0)
+
+        datos = dt_actualizacion._acumular_respuesta(leer)
+        self.assertLess(len(datos), dt_actualizacion.TOPE_RESPUESTA)
+        self.assertNotIn(b"archivo-0799.py", datos)
+        codigo, _cab, recibido = dt_actualizacion.partir_respuesta_http(datos)
+        self.assertEqual(codigo, 200)
+        resumen = dt_actualizacion.resumir_publicacion("1.0.4", recibido)
+        self.assertEqual(resumen["version_remota"], "9.9.9")
+        self.assertTrue(resumen["hay_nueva"])
+        self.assertIn(
+            "https://github.com/disparafilmblog/disparatimer/releases/download/v9.9.9/main.py",
+            [item["url"] for item in resumen["archivos"]],
+        )
+        self.assertNotIn("boot.py", [item["nombre"] for item in resumen["archivos"]])
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.consultar_url = lambda _url: {
+            "error": "",
+            "codigo": 200,
+            "cuerpo": recibido,
+            "detalle": "",
+        }
+        _c, _t, datos_api, _r = dt_rutas.atender(
+            self.ctx, "GET", "/api/actualizacion", {}, b""
+        )
+        visto = json.loads(datos_api.decode())
+        self.assertEqual(visto["error"], "")
+        self.assertEqual(visto["version_remota"], "9.9.9")
+        self.assertNotIn("memoria", datos_api.decode())
+        _c, _t, diagnostico, _r = dt_rutas.atender(
+            self.ctx, "GET", "/api/diagnostico", {}, b""
+        )
+        self.assertEqual(json.loads(diagnostico.decode())["error"], "")
+
     def test_la_consulta_fallida_queda_en_el_diagnostico(self):
         self.ctx.tiene_internet = lambda: True
 
