@@ -34,6 +34,12 @@ class Disco(object):
             os.remove(nombre)
         os.rename(temporal, nombre)
 
+    def abrir_escritura(self, nombre):
+        return open(nombre, "wb")
+
+    def abrir_lectura(self, nombre):
+        return open(nombre, "rb")
+
     def borrar(self, nombre):
         try:
             os.remove(nombre)

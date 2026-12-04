@@ -255,8 +255,39 @@ def _programa():
     ctx.consulta_diferida = True
     ctx.tiene_internet = _tiene_internet
     ctx.escanear = lambda: dt_red.escanear_nombres(red["sta"], perro.alimentar)
+    def _bajar_archivo(nombre, url, sha, alimentar=None):
+        import dt_bajar
+
+        dt_red.reafirmar_salida(red["sta"])
+        gc.collect()
+        datos = _salida() or {}
+        return dt_bajar.guardar_desde_url(
+            disco,
+            nombre,
+            url,
+            sha,
+            alimentar or perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
+    def _bajar_texto(url, alimentar=None):
+        import dt_bajar
+
+        dt_red.reafirmar_salida(red["sta"])
+        gc.collect()
+        datos = _salida() or {}
+        return dt_bajar.bajar_texto(
+            url,
+            alimentar or perro.alimentar,
+            origen=datos.get("ip"),
+            dns=datos.get("dns"),
+        )
+
     ctx.leer_url = _leer_url
     ctx.consultar_url = _consultar_url
+    ctx.bajar_archivo = _bajar_archivo
+    ctx.bajar_texto = _bajar_texto
     ctx.alimentar = perro.alimentar
 
     try:

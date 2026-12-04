@@ -31,6 +31,39 @@ class Memoria(object):
             contenido = contenido.encode("utf-8")
         self.datos[nombre] = bytes(contenido)
 
+    def abrir_escritura(self, nombre):
+        memoria = self
+
+        class Salida(object):
+            def write(self, datos):
+                if isinstance(datos, str):
+                    datos = datos.encode("utf-8")
+                previo = memoria.datos.get(nombre, b"")
+                memoria.datos[nombre] = previo + bytes(datos)
+
+            def close(self):
+                return None
+
+        self.datos[nombre] = b""
+        return Salida()
+
+    def abrir_lectura(self, nombre):
+        datos = self.datos[nombre]
+
+        class Entrada(object):
+            def __init__(self):
+                self.pos = 0
+
+            def read(self, n=512):
+                trozo = datos[self.pos : self.pos + n]
+                self.pos += len(trozo)
+                return trozo
+
+            def close(self):
+                return None
+
+        return Entrada()
+
     def borrar(self, nombre):
         self.datos.pop(nombre, None)
         return True

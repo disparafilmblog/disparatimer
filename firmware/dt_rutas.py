@@ -388,6 +388,57 @@ def _mirar_en(ctx, base, url, incluir, puede_seguir):
     return _consulta_actualizacion(ctx, resumen)
 
 
+def _fallo_archivo(disco, nombre, motivo):
+    import dt_actualizacion
+
+    dt_actualizacion.descartar_nuevos(disco)
+    return _json(400, {"ok": False, "error": motivo or "red", "archivo": nombre})
+
+
+def _instalar_en_flash(ctx, archivos):
+    """Baja cada archivo a la flash. Si uno falla, no cambia nada."""
+    import dt_actualizacion
+
+    alimentar = getattr(ctx, "alimentar", None)
+    texto = None
+    for item in archivos:
+        if item.get("nombre") == "SHA256SUMS.txt" and item.get("url"):
+            try:
+                texto = ctx.bajar_texto(item["url"], alimentar)
+            except MemoryError:
+                return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", "memoria")
+            except Exception as error:
+                codigo, _detalle = dt_actualizacion.clasificar_error(error)
+                return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", codigo)
+            break
+    if not texto:
+        return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", "red")
+    sumas = dt_actualizacion.parsear_sumas(texto)
+    nombres = []
+    hashes = {}
+    for item in archivos:
+        nombre = item.get("nombre") or ""
+        if nombre == "boot.py" or not dt_actualizacion.nombre_permitido(nombre):
+            continue
+        sha = sumas.get(nombre) or item.get("sha256") or ""
+        try:
+            ok, info = ctx.bajar_archivo(nombre, item.get("url") or "", sha, alimentar)
+        except MemoryError:
+            return _fallo_archivo(ctx.disco, nombre, "memoria")
+        except Exception as error:
+            codigo, _detalle = dt_actualizacion.clasificar_error(error)
+            return _fallo_archivo(ctx.disco, nombre, codigo)
+        if not ok:
+            return _fallo_archivo(ctx.disco, nombre, info)
+        nombres.append(nombre)
+        hashes[nombre] = info
+    ctx.reles.apagar_ampliadora()
+    ok, motivo = dt_actualizacion.aplicar(ctx.disco, nombres, hashes)
+    if not ok:
+        return _fallo_archivo(ctx.disco, "", motivo)
+    return _json(200, {"ok": True, "reinicio": True}, True)
+
+
 def _instalar_publicacion(ctx, cuerpo):
     import dt_actualizacion
 
@@ -400,6 +451,8 @@ def _instalar_publicacion(ctx, cuerpo):
         archivos = previa.get("archivos")
     if not archivos:
         return _json(400, {"ok": False, "error": "vacio"})
+    if getattr(ctx, "bajar_archivo", None) and getattr(ctx, "bajar_texto", None):
+        return _instalar_en_flash(ctx, archivos)
     leer = getattr(ctx, "leer_url", None)
     if not leer:
         return _json(400, {"ok": False, "error": "red"})

@@ -46,6 +46,7 @@ ARCHIVOS_DE_ETIQUETA = (
     "dt_config.py",
     "dt_archivos.py",
     "dt_actualizacion.py",
+    "dt_bajar.py",
     "dt_red.py",
     "dt_mdns.py",
     "dt_ble.py",
@@ -82,6 +83,36 @@ def nombre_permitido(nombre):
 
 def _sha256(contenido):
     return hashlib.sha256(contenido).hexdigest()
+
+
+def _sha_de_nombre(disco, nombre):
+    """Suma el archivo a trozos, sin juntarlo en la RAM."""
+    abrir = getattr(disco, "abrir_lectura", None)
+    if not abrir:
+        return _sha256(disco.leer(nombre))
+    archivo = abrir(nombre)
+    resumen = hashlib.sha256()
+    try:
+        while True:
+            trozo = archivo.read(512)
+            if not trozo:
+                break
+            resumen.update(trozo)
+    finally:
+        cerrar = getattr(archivo, "close", None)
+        if cerrar:
+            cerrar()
+    return resumen.hexdigest()
+
+
+def descartar_nuevos(disco):
+    """Quita lo bajado a medias. No toca los archivos que ya están en uso."""
+    for nombre in list(disco.listar()):
+        if not nombre.endswith(".nuevo"):
+            continue
+        base = nombre[:-6]
+        disco.borrar(nombre)
+        disco.borrar(base + ".sha256")
 
 
 def guardar_temporal(disco, nombre, contenido, sha_esperado=None, tamano_esperado=None):
@@ -132,9 +163,8 @@ def aplicar(disco, nombres=None, hashes=None):
     for nombre in vistos:
         if not disco.existe(nombre + ".nuevo") or not disco.existe(nombre + ".sha256"):
             return False, "falta"
-        contenido = disco.leer(nombre + ".nuevo")
         esperado = disco.leer(nombre + ".sha256").decode("ascii").strip()
-        if _sha256(contenido) != esperado:
+        if _sha_de_nombre(disco, nombre + ".nuevo") != esperado:
             return False, "hash"
         if hashes and nombre in hashes:
             if hashes[nombre].strip().lower() != esperado:
@@ -779,57 +809,73 @@ def _envolver(ssl, crudo, host):
     return contexto.wrap_socket(crudo, server_hostname=host)
 
 
-def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None):
-    if abrir is not None:
-        return abrir(host, ruta)
+def _abrir_seguro(host, alimentar, origen, dns, _udp):
+    """Conecta y cifra. Quien llama cierra el socket."""
     import socket
     import ssl
 
+    ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
+    if not ip:
+        raise FalloHttps("dns", host)
+    seguro = None
+    crudo = None
+    try:
+        # Sin bind: lwIP no elige la interfaz por la IP local.
+        # La salida a internet se arregla en dt_red, al rearmar la
+        # STA después de cambiar el canal. Un segundo intento cubre
+        # el primer paquete perdido.
+        ultimo = None
+        intento = 0
+        while intento < 2:
+            crudo = socket.socket()
+            crudo.settimeout(TIEMPO_HTTPS_S)
+            if alimentar:
+                alimentar()
+            try:
+                crudo.connect((ip, 443))
+                ultimo = None
+                break
+            except OSError as error:
+                ultimo = error
+                try:
+                    crudo.close()
+                except Exception:
+                    pass
+                crudo = None
+                intento += 1
+        if ultimo is not None:
+            codigo, detalle = clasificar_error(ultimo)
+            raise FalloHttps(codigo, "conexion " + detalle)
+        if alimentar:
+            alimentar()
+        mem_libre()
+        try:
+            seguro = _envolver(ssl, crudo, host)
+        except MemoryError:
+            raise
+        except Exception as error:
+            codigo, detalle = clasificar_error(error)
+            raise FalloHttps("tls" if codigo == "red" else codigo, detalle)
+        return seguro, crudo
+    except Exception:
+        try:
+            if seguro:
+                seguro.close()
+            elif crudo:
+                crudo.close()
+        except Exception:
+            pass
+        raise
+
+
+def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None):
+    if abrir is not None:
+        return abrir(host, ruta)
     mem_libre()
 
     def _trabajo():
-        ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
-        if not ip:
-            raise FalloHttps("dns", host)
-        seguro = None
-        crudo = None
+        seguro, crudo = _abrir_seguro(host, alimentar, origen, dns, _udp)
         try:
-            # Sin bind: lwIP no elige la interfaz por la IP local.
-            # La salida a internet se arregla en dt_red, al rearmar la
-            # STA después de cambiar el canal. Un segundo intento cubre
-            # el primer paquete perdido.
-            ultimo = None
-            intento = 0
-            while intento < 2:
-                crudo = socket.socket()
-                crudo.settimeout(TIEMPO_HTTPS_S)
-                if alimentar:
-                    alimentar()
-                try:
-                    crudo.connect((ip, 443))
-                    ultimo = None
-                    break
-                except OSError as error:
-                    ultimo = error
-                    try:
-                        crudo.close()
-                    except Exception:
-                        pass
-                    crudo = None
-                    intento += 1
-            if ultimo is not None:
-                codigo, detalle = clasificar_error(ultimo)
-                raise FalloHttps(codigo, "conexion " + detalle)
-            if alimentar:
-                alimentar()
-            mem_libre()
-            try:
-                seguro = _envolver(ssl, crudo, host)
-            except MemoryError:
-                raise
-            except Exception as error:
-                codigo, detalle = clasificar_error(error)
-                raise FalloHttps("tls" if codigo == "red" else codigo, detalle)
             if alimentar:
                 alimentar()
             peticion = (

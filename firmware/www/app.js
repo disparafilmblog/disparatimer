@@ -577,7 +577,10 @@ document.getElementById("instalar").onclick = function () {
   fetch("/api/actualizacion/instalar", {method: "POST", body: JSON.stringify({archivos: plan.archivos})}).then(function (r) {
     return r.json();
   }).then(function (d) {
-    texto("nota_version", d.ok ? tr("instalado") : (tr("no_instalo") + d.error), d.ok ? "ok" : "aviso");
+    var clave = "err_" + (d.error || "");
+    var porque = (T[idioma] && T[idioma][clave]) || (T.es && T.es[clave]) || d.error || "";
+    var donde = d.archivo ? d.archivo + ": " : "";
+    texto("nota_version", d.ok ? tr("instalado") : (tr("no_instalo") + donde + porque), d.ok ? "ok" : "aviso");
   });
 };
 document.getElementById("idioma_es").onclick = function () { aplicarIdioma("es"); };

@@ -10,6 +10,7 @@ import unittest
 import soporte
 
 import dt_actualizacion
+import dt_bajar
 import dt_mdns
 import dt_config
 import dt_http
@@ -1232,6 +1233,169 @@ if (fallos.length) {
             self.assertIn("com.ebookfrenzy.disparafilmtimer", texto, nombre)
 
 
+
+
+class DescargaEnFlash(unittest.TestCase):
+    def _flujo(self, mensajes):
+        class Flujo(object):
+            def __init__(self):
+                self.pedidos = []
+                self._trozos = []
+                self.mensajes = list(mensajes)
+
+            def __call__(self, host, ruta):
+                self.pedidos.append((host, ruta))
+                datos = self.mensajes.pop(0)
+                self._trozos = [datos[i : i + 512] for i in range(0, len(datos), 512)]
+                return self
+
+            def write(self, _datos):
+                return None
+
+            def read(self, _n):
+                if not self._trozos:
+                    return b""
+                return self._trozos.pop(0)
+
+            def close(self):
+                return None
+
+        return Flujo()
+
+    def _http(self, linea, cabeceras, cuerpo=b""):
+        texto = linea + "\r\n"
+        for clave, valor in cabeceras:
+            texto += clave + ": " + valor + "\r\n"
+        texto += "\r\n"
+        return texto.encode("ascii") + cuerpo
+
+    def test_baja_mas_de_24_kb_tras_una_redireccion_larga(self):
+        import hashlib
+
+        cuerpo = b"Z" * 25000
+        self.assertGreater(len(cuerpo), dt_actualizacion.TOPE_RESPUESTA)
+        destino = "https://release-assets.githubusercontent.com/" + ("a" * 860)
+        self.assertGreater(len(destino), 900)
+        suma = hashlib.sha256(cuerpo).hexdigest()
+        flujo = self._flujo([
+            self._http(
+                "HTTP/1.1 302 Found",
+                [("Location", destino), ("Content-Length", "0")],
+            ),
+            self._http(
+                "HTTP/1.0 200 OK",
+                [("Content-Length", str(len(cuerpo)))],
+                cuerpo,
+            ),
+        ])
+        disco = soporte.Memoria({"dt_version.py": b"vieja\n"})
+        comidas = []
+        ok, digest = dt_bajar.guardar_desde_url(
+            disco,
+            "dt_version.py",
+            "https://github.com/disparafilmblog/disparatimer/releases/download/v1.0.5-beta/dt_version.py",
+            suma,
+            alimentar=lambda: comidas.append(1),
+            _conectar=flujo,
+        )
+        self.assertTrue(ok, digest)
+        self.assertEqual(digest, suma)
+        self.assertEqual(disco.leer("dt_version.py.nuevo"), cuerpo)
+        self.assertEqual(disco.leer("dt_version.py"), b"vieja\n")
+        self.assertEqual(flujo.pedidos[0][0], "github.com")
+        self.assertEqual(flujo.pedidos[1][0], "release-assets.githubusercontent.com")
+        self.assertGreater(len(comidas), 10)
+        ok_aplicar, motivo = dt_actualizacion.aplicar(disco, ["dt_version.py"], {"dt_version.py": suma})
+        self.assertTrue(ok_aplicar, motivo)
+        self.assertEqual(disco.leer("dt_version.py"), cuerpo)
+        self.assertFalse(disco.existe("dt_version.py.nuevo"))
+
+    def test_sha_incorrecto_no_cambia_nada(self):
+        cuerpo = b"archivo-bueno"
+        flujo = self._flujo([
+            self._http("HTTP/1.0 200 OK", [("Content-Length", str(len(cuerpo)))], cuerpo),
+        ])
+        disco = soporte.Memoria({"main.py": b"viejo\n"})
+        ok, motivo = dt_bajar.guardar_desde_url(
+            disco,
+            "main.py",
+            "https://github.com/x/y/releases/download/v1/main.py",
+            "0" * 64,
+            _conectar=flujo,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "hash")
+        self.assertEqual(disco.leer("main.py"), b"viejo\n")
+        self.assertFalse(disco.existe("main.py.nuevo"))
+        self.assertFalse(disco.existe("main.py.sha256"))
+
+    def test_un_corte_borra_los_nuevo(self):
+        import hashlib
+
+        bueno = b"version-nueva\n"
+        suma = hashlib.sha256(bueno).hexdigest()
+        cortado = self._http(
+            "HTTP/1.0 200 OK",
+            [("Content-Length", "30000")],
+            b"x" * 1000,
+        )
+        flujo = self._flujo([
+            self._http("HTTP/1.0 200 OK", [("Content-Length", str(len(bueno)))], bueno),
+            cortado,
+        ])
+        disco = soporte.Memoria({
+            "dt_version.py": b"vieja\n",
+            "main.py": b"viejo\n",
+        })
+        ok, _digest = dt_bajar.guardar_desde_url(
+            disco,
+            "dt_version.py",
+            "https://github.com/x/y/releases/download/v1/dt_version.py",
+            suma,
+            _conectar=flujo,
+        )
+        self.assertTrue(ok)
+        self.assertTrue(disco.existe("dt_version.py.nuevo"))
+        ok, motivo = dt_bajar.guardar_desde_url(
+            disco,
+            "main.py",
+            "https://github.com/x/y/releases/download/v1/main.py",
+            "ab" * 32,
+            _conectar=flujo,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "red")
+        dt_actualizacion.descartar_nuevos(disco)
+        self.assertEqual(disco.leer("dt_version.py"), b"vieja\n")
+        self.assertEqual(disco.leer("main.py"), b"viejo\n")
+        self.assertFalse(disco.existe("dt_version.py.nuevo"))
+        self.assertFalse(disco.existe("main.py.nuevo"))
+        self.assertFalse(disco.existe("dt_version.py.sha256"))
+
+    def test_la_pagina_recibe_el_archivo_y_el_motivo(self):
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria()
+        ctx.bajar_texto = lambda url, alimentar=None: b"main.py  " + (b"ab" * 32) + b"\n"
+        ctx.bajar_archivo = lambda nombre, url, sha, alimentar=None: (False, "memoria")
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({
+                "archivos": [
+                    {"nombre": "SHA256SUMS.txt", "url": "https://example/SHA256SUMS.txt"},
+                    {"nombre": "main.py", "url": "https://example/main.py"},
+                ]
+            }).encode(),
+        )
+        self.assertEqual(codigo, 400)
+        self.assertFalse(reiniciar)
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["error"], "memoria")
+        self.assertEqual(datos["archivo"], "main.py")
+        js = open(os.path.join(soporte.FIRMWARE, "www", "app.js"), encoding="utf-8").read()
+        self.assertIn("d.archivo", js)
 
 
 if __name__ == "__main__":
