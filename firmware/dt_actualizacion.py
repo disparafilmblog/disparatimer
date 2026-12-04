@@ -653,10 +653,10 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
         seguro = None
         crudo = None
         try:
-            # No atar el socket a la IP de casa. Con el punto de acceso
-            # también encendido, ese bind hacía que el TCP a GitHub
-            # caducara (errno 110) aunque el DNS, por otro socket, sí
-            # respondiera. Un segundo intento cubre el primer paquete perdido.
+            # Sin bind: lwIP no elige la interfaz por la IP local.
+            # La salida a internet se arregla en dt_red, al rearmar la
+            # STA después de cambiar el canal. Un segundo intento cubre
+            # el primer paquete perdido.
             ultimo = None
             intento = 0
             while intento < 2:

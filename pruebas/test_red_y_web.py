@@ -124,6 +124,92 @@ class Red(unittest.TestCase):
         self.assertEqual(ap.kwargs["channel"], 6)
         self.assertEqual(ap.kwargs["essid"], "DT-5A04")
 
+    def test_tras_el_canal_la_salida_vuelve_a_casa(self):
+        # El canal enciende el punto de acceso al final y se queda la ruta.
+        # Hay que rearmar la STA y no dar la casa por buena hasta que vuelva.
+        class Sta(object):
+            def __init__(self):
+                self.activo = True
+                self.entradas = 0
+                self.pasos = []
+                self.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.1.1")
+
+            def active(self, valor=None):
+                if valor is None:
+                    return self.activo
+                self.activo = bool(valor)
+                self.pasos.append("sta-on" if self.activo else "sta-off")
+
+            def config(self, *args, **kwargs):
+                if args and args[0] == "channel" and not kwargs:
+                    return 13
+                self.pasos.append("sta-config")
+                return None
+
+            def disconnect(self):
+                self.pasos.append("sta-disconnect")
+
+            def connect(self, *_args):
+                self.entradas += 1
+                self.pasos.append("sta-connect")
+
+            def isconnected(self):
+                return self.activo and self.entradas >= 1 and self.pasos[-1] != "sta-off"
+
+            def ifconfig(self, valor=None):
+                if valor is None:
+                    return self.cfg
+                self.pasos.append("sta-ifconfig")
+                self.cfg = valor
+
+            def status(self):
+                return 3 if self.isconnected() else 1
+
+        class Ap(object):
+            def __init__(self):
+                self.pasos = []
+                self.canal = None
+
+            def active(self, valor=None):
+                return True
+
+            def config(self, *args, **kwargs):
+                if kwargs.get("channel"):
+                    self.canal = kwargs["channel"]
+                    self.pasos.append("ap-canal")
+                return None
+
+        reloj = RelojPaso()
+        sta = Sta()
+        ap = Ap()
+        estado = {
+            "ap": ap,
+            "sta": sta,
+            "casa": False,
+            "aviso": "",
+            "motivo": "",
+            "fase": "casa",
+            "casa_nombre": "Lowi8ED0",
+            "casa_clave": "secreta",
+            "limite_ms": 30000,
+            "intento": 1,
+            "canal": None,
+            "inicio": 0,
+        }
+        sta.connect("Lowi8ED0", "secreta")
+        self.assertFalse(dt_red.avanzar(estado, reloj, lambda: None))
+        self.assertFalse(estado["casa"])
+        self.assertEqual(estado["fase"], "casa")
+        self.assertEqual(ap.canal, 13)
+        self.assertIn("sta-off", sta.pasos)
+        self.assertIn("sta-ifconfig", sta.pasos)
+        self.assertEqual(sta.pasos.index("sta-off") > ap.pasos.index("ap-canal"), True)
+        self.assertTrue(dt_red.avanzar(estado, reloj, lambda: None))
+        self.assertTrue(estado["casa"])
+        self.assertEqual(estado["fase"], "lista")
+        self.assertEqual(ap.pasos.count("ap-canal"), 1)
+        self.assertGreaterEqual(sta.entradas, 2)
+
     def test_clave_mala_corta_enseguida(self):
         class Sta(object):
             def __init__(self):

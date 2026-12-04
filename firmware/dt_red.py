@@ -227,29 +227,65 @@ def _empezar_intento(estado, reloj):
 
 def _aplicar_canal(ap, canal):
     if not ap or not canal:
-        return
+        return False
     try:
         ap.config(channel=canal)
-        return
+        return True
     except Exception:
         pass
     try:
         ap.active(False)
         ap.config(channel=canal)
         ap.active(True)
+        return True
     except Exception:
-        pass
+        return False
+
+
+def _rearmar_salida(estado):
+    """La STA vuelve a ser la puerta de salida, después del canal.
+
+    Al poner el canal, la Pico apaga y enciende el punto de acceso y
+    lo deja como ruta por defecto. lwIP manda el tráfico de fuera por
+    esa ruta y no hace caso del bind. El TCP a GitHub caduca (errno
+    110). El DNS de casa sí responde: el router está en su subred.
+    """
+    sta = estado["sta"]
+    datos = datos_salida(sta)
+    if not datos:
+        return False
+    try:
+        sta.active(False)
+        sta.active(True)
+        try:
+            sta.config(pm=PM_RENDIMIENTO)
+        except Exception:
+            pass
+        sta.ifconfig((datos["ip"], datos["mascara"], datos["puerta"], datos["dns"]))
+        if estado.get("casa_clave"):
+            sta.connect(estado["casa_nombre"], estado["casa_clave"])
+        else:
+            sta.connect(estado["casa_nombre"])
+        return True
+    except Exception:
+        return False
 
 
 def _casa_ok(estado):
-    canal = _canal(estado["sta"])
-    estado["canal"] = canal
-    _aplicar_canal(estado.get("ap"), canal)
+    if not estado.get("canal_aplicado"):
+        canal = _canal(estado["sta"])
+        estado["canal"] = canal
+        if _aplicar_canal(estado.get("ap"), canal):
+            estado["canal_aplicado"] = True
+            if _rearmar_salida(estado):
+                return False
+        estado["canal_aplicado"] = True
     reafirmar_salida(estado["sta"])
     estado["casa"] = True
     estado["motivo"] = "ok"
     estado["aviso"] = ""
     estado["fase"] = "lista"
+    return True
 
 
 def _cerrar_casa(estado, motivo):
@@ -280,7 +316,11 @@ def avanzar(estado, reloj, alimentar):
     codigo = _estado(sta)
     motivo = motivo_de_estado(codigo, conectado)
     if motivo == "ok":
-        _casa_ok(estado)
+        if not _casa_ok(estado):
+            # El canal dejó el punto de acceso como salida. Se rearma
+            # la STA y se espera a que vuelva a entrar, sin darla por buena.
+            estado["inicio"] = reloj.ahora()
+            return False
         return True
     # -1 y -2 salen un momento al empezar a buscar. Solo la clave
     # mala corta ya. «No encontrada» espera al límite del intento.
