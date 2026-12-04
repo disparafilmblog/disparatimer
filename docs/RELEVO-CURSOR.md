@@ -44,7 +44,7 @@ Cambios ya hechos, con el visto bueno de Chechu:
 - Pasos: la coma del número se apaga igual que el resto de la fila cuando ese tiempo no va a disparar. `03-pasos.png`.
 - Conectar: ya no está el texto «Conectar por Wi-Fi / Conéctate a la red…». Las redes `DT-` cercanas salen como tarjetas, con el mismo aspecto que la de Bluetooth. `01-conectar.png`. La contraseña está en `01b-conectar-clave.png`.
 - Opciones: «Buscar actualizaciones» es una fila propia, con el icono `system_update`, y ya no está dentro de Conectividad. `05-ajustes.png` y `05b-conectividad.png`.
-- Tablet: se puede elegir el orden timer–notas–explorador o explorador–notas–timer. Los dos órdenes están en `06-tablet-temporizador.png` y `06-tablet-explorador.png`. La fila del ajuste está en `06-tablet-orden.png`.
+- Tablet: se puede elegir el orden timer–nota–explorador o explorador–nota–timer. La nota es el formulario de la copia (película, papel, tiempos). El explorador es la lista de notas guardadas. Los dos órdenes están en `06-tablet-temporizador.png` y `06-tablet-explorador.png`. La fila del ajuste está en `06-tablet-orden.png`.
 - Aviso al abrir, copiado de `ios-referencias/aviso-ios.png`: título «Precaución en el cuarto oscuro», el texto del modo No molestar y el filtro rojo, botón rojo «Entendido» y el enlace «No volver a mostrar». Móvil: `00-aviso.png`. Tablet: `00-aviso-tablet.png`.
 
 ## Pendiente
