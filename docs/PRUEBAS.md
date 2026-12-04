@@ -25,7 +25,7 @@ desenchufa el temporizador.
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.4». Ese botón lleva a «Buscar actualizaciones». El nombre de la red (`DT-` y cuatro caracteres, o `DT-` más el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
+3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.4». Ese botón lleva a «Buscar actualizaciones». En la primera tarjeta, `DT-` está escrito delante de la caja. La caja, si no has puesto nombre, está vacía. No hay sección Avanzado ni calibración.
 4. La primera vez, la página sale en el idioma del navegador (español si empieza por `es`, si no inglés). El interruptor ES/EN lo cambia y se recuerda. Todos los textos de la página tienen que cambiar, también avisos y errores.
 5. En el pie, centrado, se lee «Soporte · DisparaTimer · disparafilm.com · Instagram». Soporte abre https://soportetimer.disparafilm.com y DisparaTimer abre https://disparatimer.disparafilm.com, en una pestaña nueva.
 6. Junto a Bluetooth, la red de casa y la ampliadora hay un punto de color: verde si está conectado o encendida, naranja si está conectando, rojo si falló o no hay Bluetooth, y gris si la ampliadora está apagada o no hay red de casa.
@@ -50,7 +50,7 @@ desenchufa el temporizador.
 
 ## 6. Otro nombre del aparato
 
-Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que el cambio se guarda. La red Wi-Fi pasa a llamarse `DT-` más ese nombre.
+Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que el cambio se guarda. Escribe el nombre en la caja, sin `DT-`. Antes de guardar, la página avisa de que el móvil se va a desconectar. Confirma. La red pasa a llamarse `DT-` más ese nombre. Vuelve a conectarte (clave `DISPARAFILM`) y abre la página: el nombre tiene que seguir en la caja.
 
 1. En «Nombre de tu DisparaTimer», cambia el nombre. Por ejemplo `Cuarto-2`. Si escribes un espacio, se convierte en un guion. No admite tildes ni otros signos.
 2. Pulsa «Guardar». El temporizador no debería reiniciarse.
@@ -69,7 +69,7 @@ Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que e
 ## 8. Actualizaciones y fábrica
 
 1. En «Buscar actualizaciones» se lee la versión instalada. Habla del programa del temporizador, no de MicroPython.
-2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.4)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar. Si falla, el texto dice el motivo (red, DNS, conexión segura, tiempo o memoria), no solo «Error de red».
+2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.4)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar. Si falla al momento, abre `http://192.168.4.1/api/diagnostico` y anota `detalle`, `errno` y `transcurrido_ms`. `tiempo` solo sale si de verdad esperó. `reloj` dice si la placa pudo ponerse en hora.
 3. Si la búsqueda falla (no hay respuesta, memoria, o no se entiende), la página no dice que ya tienes la última versión. Sale «No he podido comprobar si hay actualizaciones», el motivo y el botón «Reintentar».
 4. El interruptor «Recibir versiones de prueba» viene apagado. Si lo enciendes, busca también las versiones de prueba y vuelve a mirar enseguida. Nunca ofrece una versión más antigua que la instalada.
 5. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DT-` y los 4 caracteres de la placa, con la clave `DISPARAFILM`. El programa sigue.

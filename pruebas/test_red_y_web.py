@@ -286,6 +286,37 @@ class Web(unittest.TestCase):
         self.assertEqual(self.ctx.ble.nombre, "DT-Cuarto-2")
         self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-Cuarto-2")
 
+    def test_el_nombre_escrito_sigue_tras_reiniciar(self):
+        anterior = dt_config.SUFIJO_MAC
+        try:
+            dt_config.fijar_sufijo("5A03")
+            self.ctx.ajustes = dt_config.fabrica()
+            self.ctx.ajustes["nombre_red"] = "DT-5A03"
+            self.ctx.ajustes["nombre"] = ""
+            codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+                self.ctx,
+                "POST",
+                "/api/ajustes",
+                {},
+                json.dumps({"nombre": "Chechu"}).encode(),
+            )
+            self.assertEqual(codigo, 200, cuerpo)
+            self.assertTrue(reiniciar)
+            self.assertEqual(self.ctx.ajustes["nombre"], "Chechu")
+            self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-Chechu")
+            dt_config.fijar_sufijo("0000")
+            cargado = dt_config.cargar(self.ctx.disco)
+            self.assertEqual(cargado["nombre"], "Chechu")
+            self.assertEqual(dt_config.ssid_de(dt_config.semilla(cargado), "5A03"), "DT-Chechu")
+            # Lo que había en la caja era la MAC, no un nombre. No se queda escrito.
+            dt_config.fijar_sufijo("5A03")
+            ok, otra = dt_config.validar({"nombre": "DT-5A03"}, dt_config.fabrica())
+            self.assertTrue(ok)
+            self.assertEqual(otra["nombre"], "")
+            self.assertEqual(otra["nombre_red"], "DT-5A03")
+        finally:
+            dt_config.SUFIJO_MAC = anterior
+
     def test_reles_y_prueba(self):
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(
             self.ctx, "POST", "/api/reles", {}, json.dumps({"accion": "intercambiar"}).encode()
@@ -329,8 +360,11 @@ class Web(unittest.TestCase):
         self.assertIn(b"#FBE4E0", pagina)
         self.assertNotIn(b"Futura", pagina)
         self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
-        self.assertIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
-        self.assertIn("It has to start with DT-".encode("utf-8"), pagina)
+        self.assertIn("sin DT-".encode("utf-8"), pagina)
+        self.assertIn("without DT-".encode("utf-8"), pagina)
+        self.assertIn(b'id="prefijo_red"', pagina)
+        self.assertIn("La red Wi-Fi pasará a llamarse".encode("utf-8"), pagina)
+        self.assertIn("Your phone will disconnect".encode("utf-8"), pagina)
         self.assertIn("Puedes conectar tu dispositivo por Bluetooth para controlarlo.".encode("utf-8"), pagina)
         self.assertIn("Conecta DisparaTimer a tu red Wi-Fi".encode("utf-8"), pagina)
         self.assertIn("Opcional, pero necesario para actualizar tu DisparaTimer.".encode("utf-8"), pagina)
@@ -737,8 +771,18 @@ class DnsYSalida(unittest.TestCase):
             "https://api.github.com/repos/x/y/releases?per_page=1",
             _abrir=abrir_lento,
         )
-        self.assertEqual(lento["error"], "tiempo")
+        # Llegó al momento: no es una espera de red. El diagnóstico trae el errno.
+        self.assertEqual(lento["error"], "red")
         self.assertIn("110", lento["detalle"])
+        self.assertIn("110", lento.get("excepcion") or "")
+        self.assertEqual(lento["errno"], 110)
+        self.assertLess(lento["transcurrido_ms"], 1000)
+        codigo, detalle = dt_actualizacion.clasificar_error(OSError(110, "timed out"), 6000)
+        self.assertEqual(codigo, "tiempo")
+        self.assertIn("110", detalle)
+        codigo, detalle = dt_actualizacion.clasificar_error(OSError(11, "EAGAIN"), 0)
+        self.assertNotEqual(codigo, "tiempo")
+        self.assertIn("11", detalle)
         self.assertIsNone(
             dt_actualizacion.leer_url(
                 "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir

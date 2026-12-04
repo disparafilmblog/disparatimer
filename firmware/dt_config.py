@@ -166,6 +166,10 @@ def validar(datos, anterior):
             return False, "nombre"
         red = ssid_de(crudo)
         aparato = red[len(PREFIJO_RED):]
+        # DT- y la MAC no es un nombre elegido. Si se guarda como
+        # nombre, al volver a abrir la página parece que se borró.
+        if aparato.upper() == (SUFIJO_MAC or "").upper():
+            aparato = ""
     elif "nombre_red" in datos:
         crudo_red = datos.get("nombre_red", "")
         if not isinstance(crudo_red, str):

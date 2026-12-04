@@ -327,7 +327,13 @@ def _programa():
             elif _mismo_socket(entrada, web):
                 if _atender_web(web, ctx, perro.alimentar):
                     reles.apagar_ampliadora()
-                    time.sleep_ms(300)
+                    # La respuesta ya salió. Esta espera deja que el
+                    # móvil pinte el aviso antes de cambiar la red.
+                    espera = 0
+                    while espera < 2000:
+                        perro.alimentar()
+                        time.sleep_ms(200)
+                        espera += 200
                     import machine
                     machine.reset()
             elif mdns is not None and _mismo_socket(entrada, mdns):
@@ -341,8 +347,7 @@ def _programa():
                     ip_sta = ""
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
         if (
-            not listos
-            and getattr(ctx, "consulta_pedida", False)
+            getattr(ctx, "consulta_pedida", False)
             and not exposicion.activa
         ):
             import dt_rutas

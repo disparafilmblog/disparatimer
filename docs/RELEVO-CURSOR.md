@@ -26,7 +26,9 @@ La red se llama `DT-` más el nombre. Si no hay nombre, es `DT-` y los 4 último
 
 La página ya no es un bloque de unos 32 KB. Va en tres archivos comprimidos (`dt_index.html.gz`, `dt_estilos.css.gz`, `dt_app.js.gz`) y la placa los manda de 512 bytes en 512. El navegador los abre. La consulta a GitHub no se hace dentro de la petición que pinta la página: la página enseña lo local y la placa mira actualizaciones cuando está libre.
 
-Si «Buscar actualizaciones» falla, el motivo ya no es siempre «Error de red». Puede ser `dns`, `tls` (no pudo abrir la conexión segura), `tiempo` o `memoria`. `GET /api/diagnostico` añade `detalle` y `mem_libre`.
+Si «Buscar actualizaciones» falla, `GET /api/diagnostico` trae `detalle` (la excepción original), `errno`, `transcurrido_ms`, `reloj` y `mem_libre`. `tiempo` solo si la espera fue real. Un fallo al instante no se llama así.
+
+`DT-` está fuera de la caja del nombre. La caja guarda solo lo que escribe la persona. Antes de cambiar la red, la página pide confirmación. El reinicio espera a que esa frase se vea. Un nombre guardado sigue ahí después de reiniciar.
 
 Un paquete UDP que no es una orden sigue encendiendo o apagando los relés, igual que el `main.py` original de visogonzalez.
 
@@ -75,7 +77,7 @@ No había una Pico en este ordenador. Las cifras de abajo son del puerto unix de
 ## Qué tiene que probar Chechu
 
 1. Reinstala por el cable micro-USB y luego enchufa la fuente. La red tiene que salir como `DT-` y cuatro caracteres, no como `DISPARATIMER`. La clave es `DISPARAFILM`. La página `http://192.168.4.1` tiene que rellenar el contenido enseguida. `http://disparatimer.local` también. Un poco después, la placa debería entrar en el Wi-Fi de casa (Lowi8ED0).
-2. Pulsa «Buscar actualizaciones». Si hay internet, tiene que decir si hay versión nueva o que ya tienes la 1.0.4. Si falla, el texto tiene que decir el motivo. Abre `http://192.168.4.1/api/diagnostico` y anota `error`, `detalle` y `mem_libre`.
-3. Cambia el nombre. La red tiene que pasar a `DT-` más ese nombre, y el campo no deja quitar `DT-`.
+2. Pulsa «Buscar actualizaciones» con el Wi-Fi de casa conectado. Si falla al momento, abre `http://192.168.4.1/api/diagnostico` y anota `detalle`, `errno`, `transcurrido_ms` y `reloj`.
+3. En la caja del nombre, `DT-` está fuera. Escribe un nombre, confirma el aviso y vuelve a entrar en la red nueva. El nombre tiene que seguir en la caja.
 4. Con una clave de casa mal puesta: la red propia sale igual de rápido y la página explica que la clave no vale.
 5. El instalador, con internet: tiene que decir que busca el MicroPython estable más nuevo (hoy el 1.29.0) y saltarse ese paso si la placa ya lo tiene. Sin internet, usa el 1.29.0 guardado.

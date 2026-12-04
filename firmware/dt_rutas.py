@@ -65,6 +65,7 @@ def estado(ctx):
     datos["wifi_casa_clave"] = (ctx.ajustes or {}).get("wifi_casa_clave", "")
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
+    datos["sufijo"] = dt_config.SUFIJO_MAC
     return datos
 
 
@@ -277,6 +278,10 @@ def _mirar_actualizacion(ctx):
         codigo = (resultado or {}).get("codigo") or 0
         base["codigo"] = codigo
         base["detalle"] = (resultado or {}).get("detalle") or ""
+        base["excepcion"] = (resultado or {}).get("excepcion") or ""
+        base["errno"] = (resultado or {}).get("errno")
+        base["transcurrido_ms"] = (resultado or {}).get("transcurrido_ms")
+        base["reloj"] = (resultado or {}).get("reloj") or ""
         base["mem_antes"] = (resultado or {}).get("mem_antes")
         base["mem_despues"] = (resultado or {}).get("mem_despues")
         if codigo in (401, 403, 404):
@@ -342,6 +347,10 @@ def _mirar_en(ctx, base, url, incluir, puede_seguir):
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         base["codigo"] = (resultado or {}).get("codigo") or 0
         base["detalle"] = (resultado or {}).get("detalle") or ""
+        base["excepcion"] = (resultado or {}).get("excepcion") or ""
+        base["errno"] = (resultado or {}).get("errno")
+        base["transcurrido_ms"] = (resultado or {}).get("transcurrido_ms")
+        base["reloj"] = (resultado or {}).get("reloj") or ""
         base["error"] = (resultado or {}).get("error") or "red"
         if base["codigo"] in (401, 403, 404):
             base["error"] = "no_publicacion"

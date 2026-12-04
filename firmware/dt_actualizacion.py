@@ -311,9 +311,11 @@ TOPE_RESPUESTA = 24576
 
 
 class FalloHttps(Exception):
-    def __init__(self, error, detalle=""):
+    def __init__(self, error, detalle="", origen=None, transcurrido_ms=None):
         self.error = error
         self.detalle = detalle or ""
+        self.origen = origen
+        self.transcurrido_ms = transcurrido_ms
 
 
 def mem_libre():
@@ -326,21 +328,63 @@ def mem_libre():
         return None
 
 
-def clasificar_error(error):
-    """Un código corto para la página y un detalle para /api/diagnostico."""
-    if isinstance(error, MemoryError):
-        return "memoria", "MemoryError"
-    if isinstance(error, FalloHttps):
-        return error.error, error.detalle
-    numero = ""
+def _texto_error(error):
+    """La excepción tal cual, para /api/diagnostico."""
+    try:
+        texto = repr(error)
+    except Exception:
+        texto = type(error).__name__
+    if len(texto) > 180:
+        texto = texto[:180]
+    return texto
+
+
+def _errno_de(error):
     if isinstance(error, OSError) and getattr(error, "args", None):
-        numero = error.args[0]
-    detalle = ("errno " + str(numero)) if numero != "" else type(error).__name__
-    texto = str(error).lower()
-    if numero in (110, 116, -110, -116) or "timed out" in texto or "timeout" in texto:
-        return "tiempo", detalle
-    if numero in (12, -12) or "memory" in texto:
+        return error.args[0]
+    return None
+
+
+def _ahora_ms():
+    try:
+        import time
+
+        return time.ticks_ms()
+    except Exception:
+        import time
+
+        return int(time.time() * 1000)
+
+
+def _transcurrido(inicio):
+    try:
+        import time
+
+        return time.ticks_diff(time.ticks_ms(), inicio)
+    except Exception:
+        return _ahora_ms() - inicio
+
+
+def clasificar_error(error, transcurrido_ms=None):
+    """Un código corto para la página y la excepción original en el detalle.
+
+    Un errno 110 que llega al momento no es una espera de red: la página
+    no debe decir que el servidor tardó.
+    """
+    detalle = _texto_error(error)
+    if isinstance(error, MemoryError):
         return "memoria", detalle
+    if isinstance(error, FalloHttps):
+        return error.error, error.detalle or detalle
+    numero = _errno_de(error)
+    texto = detalle.lower()
+    if numero in (12, -12) or isinstance(error, MemoryError) or "memory" in texto:
+        return "memoria", detalle
+    # 11 es EAGAIN, 115 es EINPROGRESS. No son una espera agotada.
+    espera = numero in (110, 116, -110, -116) or "timed out" in texto
+    inmediato = transcurrido_ms is not None and transcurrido_ms < 1000
+    if espera and not inmediato:
+        return "tiempo", detalle
     return "red", detalle
 
 
@@ -559,27 +603,69 @@ def _alimentar_durante(alimentar, hacer):
             alimentar()
 
 
+def _poner_en_hora(alimentar=None):
+    """La Pico arranca en 2021. Sin hora, el cifrado a GitHub falla al momento."""
+    try:
+        import time
+
+        if time.localtime()[0] >= 2024:
+            return "ok"
+    except Exception:
+        pass
+    try:
+        import ntptime
+
+        if alimentar:
+            alimentar()
+        if hasattr(ntptime, "timeout"):
+            ntptime.timeout = 2
+        ntptime.settime()
+        return "ntp"
+    except Exception as error:
+        return "sin_hora " + _texto_error(error)
+
+
 def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
     """Lee una https y dice cómo fue. Sigue un salto."""
     antes = mem_libre()
+    inicio = _ahora_ms()
+    _pedir_https.reloj = ""
     if saltos > 2 or not url or not url.startswith("https://"):
         return _resultado("direccion", 0, b"", "url", antes)
     resto = url[len("https://") :]
     host, _barra, ruta = resto.partition("/")
     ruta = "/" + ruta
+
+    def _anotar(resultado, error=None):
+        resultado["transcurrido_ms"] = _transcurrido(inicio)
+        resultado["reloj"] = getattr(_pedir_https, "reloj", "") or ""
+        if error is not None:
+            resultado["excepcion"] = _texto_error(error)
+            errno = _errno_de(error)
+            if errno is None and isinstance(error, FalloHttps):
+                errno = _errno_de(getattr(error, "origen", None))
+            resultado["errno"] = errno
+        return resultado
+
     try:
         datos = _pedir_https(
             host, ruta, alimentar, _abrir, origen=origen, dns=dns, _udp=_udp
         )
-    except MemoryError:
-        return _resultado("memoria", 0, b"", "MemoryError", antes)
+    except MemoryError as error:
+        return _anotar(_resultado("memoria", 0, b"", _texto_error(error), antes), error)
     except FalloHttps as error:
-        return _resultado(error.error, 0, b"", error.detalle, antes)
+        codigo = error.error
+        ms = error.transcurrido_ms
+        if ms is None:
+            ms = _transcurrido(inicio)
+        if codigo == "tiempo" and ms < 1000:
+            codigo = "red"
+        return _anotar(_resultado(codigo, 0, b"", error.detalle, antes), error)
     except Exception as error:
-        codigo, detalle = clasificar_error(error)
-        return _resultado(codigo, 0, b"", detalle, antes)
+        codigo, detalle = clasificar_error(error, _transcurrido(inicio))
+        return _anotar(_resultado(codigo, 0, b"", detalle, antes), error)
     if not datos:
-        return _resultado("red", 0, b"", "vacio", antes)
+        return _anotar(_resultado("red", 0, b"", "vacio", antes))
     codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
     if codigo in (301, 302, 303, 307, 308):
         destino = cabeceras.get("location") or ""
@@ -595,8 +681,8 @@ def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=N
             _udp=_udp,
         )
     if codigo != 200:
-        return _resultado("http", codigo, cuerpo, "http " + str(codigo), antes)
-    return _resultado("", codigo, cuerpo, "", antes)
+        return _anotar(_resultado("http", codigo, cuerpo, "http " + str(codigo), antes))
+    return _anotar(_resultado("", codigo, cuerpo, "", antes))
 
 
 def leer_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
@@ -647,36 +733,50 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
 
     mem_libre()
 
+    _pedir_https.reloj = ""
+
     def _trabajo():
+        _pedir_https.reloj = _poner_en_hora(alimentar)
         ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
         if not ip:
             raise FalloHttps("dns", host)
         crudo = socket.socket()
+        try:
+            crudo.setblocking(True)
+        except Exception:
+            pass
         crudo.settimeout(TIEMPO_HTTPS_S)
         seguro = None
         try:
-            if origen:
+            # 192.168.4.x es la red propia: por ahí no hay salida a internet.
+            if origen and not str(origen).startswith("192.168.4."):
                 try:
                     crudo.bind((origen, 0))
                 except OSError:
                     pass
             if alimentar:
                 alimentar()
+            inicio_fase = _ahora_ms()
             try:
                 crudo.connect((ip, 443))
             except OSError as error:
-                codigo, detalle = clasificar_error(error)
-                raise FalloHttps(codigo, "conexion " + detalle)
+                ms = _transcurrido(inicio_fase)
+                codigo, detalle = clasificar_error(error, ms)
+                raise FalloHttps(codigo, "conexion " + detalle, error, ms)
             if alimentar:
                 alimentar()
             mem_libre()
+            inicio_fase = _ahora_ms()
             try:
                 seguro = _envolver(ssl, crudo, host)
             except MemoryError:
                 raise
             except Exception as error:
-                codigo, detalle = clasificar_error(error)
-                raise FalloHttps("tls" if codigo == "red" else codigo, detalle)
+                ms = _transcurrido(inicio_fase)
+                codigo, detalle = clasificar_error(error, ms)
+                if codigo == "red":
+                    codigo = "tls"
+                raise FalloHttps(codigo, detalle, error, ms)
             if alimentar:
                 alimentar()
             peticion = (
