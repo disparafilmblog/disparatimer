@@ -317,9 +317,9 @@ class PaisWifi(unittest.TestCase):
 
         modulo = Modulo()
         boot.fijar_pais(rp2=modulo, network=modulo)
-        self.assertIn(("pais", "ES"), modulo.orden)
+        self.assertIn(("pais", "XX"), modulo.orden)
         self.assertIn(("wlan", 0), modulo.orden)
-        self.assertLess(modulo.orden.index(("pais", "ES")), modulo.orden.index(("wlan", 0)))
+        self.assertLess(modulo.orden.index(("pais", "XX")), modulo.orden.index(("wlan", 0)))
 
 
 class Chip(unittest.TestCase):

@@ -94,16 +94,17 @@ def esperar_conexion(listo, reloj, dormir, alimentar, limite_ms, paso_ms):
 
 
 def preparar_radio():
-    """País España (canales 12 y 13) y nombre disparatimer.local."""
+    """En esta placa ES no abre los canales 12 y 13; XX sí. Nombre disparatimer.local."""
     try:
         import rp2
-        rp2.country("ES")
+        rp2.country("XX")
     except Exception:
-        try:
-            import network
-            network.country("ES")
-        except Exception:
-            pass
+        pass
+    try:
+        import network
+        network.country("XX")
+    except Exception:
+        pass
     try:
         import network
         network.hostname(NOMBRE_LOCAL)
@@ -281,13 +282,22 @@ def avanzar(estado, reloj, alimentar):
     if motivo == "ok":
         _casa_ok(estado)
         return True
-    # -1 aparece un momento mientras asocia. Solo cortamos ya
-    # si la clave es mala o la red no existe.
-    if motivo in ("clave", "no_encontrada"):
+    # -1 y -2 salen un momento al empezar a buscar. Solo la clave
+    # mala corta ya. «No encontrada» espera al límite del intento.
+    if motivo == "clave":
         _cerrar_casa(estado, motivo)
         return True
     if reloj.transcurrido(estado["inicio"]) < estado["limite_ms"]:
         return False
+    if motivo == "no_encontrada":
+        if estado.get("intento", 1) < 2:
+            try:
+                _empezar_intento(estado, reloj)
+                return False
+            except Exception:
+                pass
+        _cerrar_casa(estado, "no_encontrada")
+        return True
     final = "fallo" if codigo == -1 else "tiempo"
     if estado.get("intento", 1) < 2:
         try:

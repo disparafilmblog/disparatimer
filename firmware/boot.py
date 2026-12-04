@@ -181,7 +181,7 @@ def _parpadear(led, esperar):
     led.on()
 
 
-PAIS_WIFI = "ES"
+PAIS_WIFI = "XX"
 
 
 def _poner_pais(modulo):
