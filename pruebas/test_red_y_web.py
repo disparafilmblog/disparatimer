@@ -1397,6 +1397,84 @@ class DescargaEnFlash(unittest.TestCase):
         js = open(os.path.join(soporte.FIRMWARE, "www", "app.js"), encoding="utf-8").read()
         self.assertIn("d.archivo", js)
 
+    def test_la_suma_funciona_sin_hexdigest(self):
+        """Como el sha256 de MicroPython: tiene digest y no tiene hexdigest."""
+        import binascii
+        import hashlib
+
+        original = hashlib.sha256
+
+        class ShaPico(object):
+            def __init__(self, datos=b""):
+                self._real = original(datos)
+
+            def update(self, trozo):
+                self._real.update(trozo)
+
+            def digest(self):
+                return self._real.digest()
+
+        self.assertFalse(hasattr(ShaPico(), "hexdigest"))
+        cuerpo = b"abc-pico"
+        esperado = binascii.hexlify(original(cuerpo).digest()).decode()
+        dt_bajar.hashlib.sha256 = lambda datos=b"": ShaPico(datos)
+        try:
+            flujo = self._flujo([
+                self._http(
+                    "HTTP/1.0 200 OK",
+                    [("Content-Length", str(len(cuerpo)))],
+                    cuerpo,
+                ),
+            ])
+            disco = soporte.Memoria()
+            ok, digest = dt_bajar.guardar_desde_url(
+                disco,
+                "main.py",
+                "https://github.com/x/y/releases/download/v1/main.py",
+                esperado,
+                _conectar=flujo,
+            )
+        finally:
+            dt_bajar.hashlib.sha256 = original
+        self.assertTrue(ok, digest)
+        self.assertEqual(digest, esperado)
+
+    def test_un_error_raro_sale_como_interno(self):
+        fallo = AttributeError("'sha256' object has no attribute 'hexdigest'")
+        codigo, detalle = dt_actualizacion.clasificar_error(fallo)
+        self.assertEqual(codigo, "interno")
+        self.assertEqual(detalle, "AttributeError")
+        self.assertEqual(dt_actualizacion.clasificar_error(OSError(113, "ehostunreach"))[0], "red")
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria({"main.py": b"viejo\n"})
+
+        def texto(_url, _alimentar=None):
+            raise fallo
+
+        ctx.bajar_texto = texto
+        ctx.bajar_archivo = lambda *_args, **_kwargs: (True, "no-debe-usarse")
+        codigo_http, _tipo, cuerpo, _reiniciar = dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({
+                "archivos": [
+                    {"nombre": "SHA256SUMS.txt", "url": "https://example/SHA256SUMS.txt"},
+                    {"nombre": "main.py", "url": "https://example/main.py"},
+                ]
+            }).encode(),
+        )
+        self.assertEqual(codigo_http, 400)
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["error"], "interno")
+        self.assertEqual(datos["detalle"], "AttributeError")
+        self.assertEqual(datos["archivo"], "SHA256SUMS.txt")
+        self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+        js = open(os.path.join(soporte.FIRMWARE, "www", "app.js"), encoding="utf-8").read()
+        self.assertIn("err_interno", js)
+        self.assertIn("Internal error.", js)
+
 
 if __name__ == "__main__":
     unittest.main()

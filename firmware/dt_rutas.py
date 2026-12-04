@@ -388,11 +388,14 @@ def _mirar_en(ctx, base, url, incluir, puede_seguir):
     return _consulta_actualizacion(ctx, resumen)
 
 
-def _fallo_archivo(disco, nombre, motivo):
+def _fallo_archivo(disco, nombre, motivo, detalle=""):
     import dt_actualizacion
 
     dt_actualizacion.descartar_nuevos(disco)
-    return _json(400, {"ok": False, "error": motivo or "red", "archivo": nombre})
+    datos = {"ok": False, "error": motivo or "red", "archivo": nombre}
+    if detalle:
+        datos["detalle"] = detalle
+    return _json(400, datos)
 
 
 def _instalar_en_flash(ctx, archivos):
@@ -408,8 +411,13 @@ def _instalar_en_flash(ctx, archivos):
             except MemoryError:
                 return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", "memoria")
             except Exception as error:
-                codigo, _detalle = dt_actualizacion.clasificar_error(error)
-                return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", codigo)
+                codigo, detalle = dt_actualizacion.clasificar_error(error)
+                return _fallo_archivo(
+                    ctx.disco,
+                    "SHA256SUMS.txt",
+                    codigo,
+                    detalle if codigo == "interno" else "",
+                )
             break
     if not texto:
         return _fallo_archivo(ctx.disco, "SHA256SUMS.txt", "red")
@@ -422,14 +430,18 @@ def _instalar_en_flash(ctx, archivos):
             continue
         sha = sumas.get(nombre) or item.get("sha256") or ""
         try:
-            ok, info = ctx.bajar_archivo(nombre, item.get("url") or "", sha, alimentar)
+            resultado = ctx.bajar_archivo(nombre, item.get("url") or "", sha, alimentar)
         except MemoryError:
             return _fallo_archivo(ctx.disco, nombre, "memoria")
         except Exception as error:
-            codigo, _detalle = dt_actualizacion.clasificar_error(error)
-            return _fallo_archivo(ctx.disco, nombre, codigo)
-        if not ok:
-            return _fallo_archivo(ctx.disco, nombre, info)
+            codigo, detalle = dt_actualizacion.clasificar_error(error)
+            return _fallo_archivo(
+                ctx.disco, nombre, codigo, detalle if codigo == "interno" else ""
+            )
+        if not resultado[0]:
+            detalle = resultado[2] if len(resultado) > 2 else ""
+            return _fallo_archivo(ctx.disco, nombre, resultado[1], detalle)
+        info = resultado[1]
         nombres.append(nombre)
         hashes[nombre] = info
     ctx.reles.apagar_ampliadora()

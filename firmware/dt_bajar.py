@@ -9,6 +9,7 @@
 No se junta el cuerpo en la RAM: cada trozo se escribe y se suma.
 """
 
+import binascii
 import hashlib
 
 import dt_actualizacion as base
@@ -141,7 +142,8 @@ def _bajar_cuerpo(url, escribir, alimentar, origen, dns, _conectar, _udp, saltos
                 escribir(trozo)
 
             _volcar_cuerpo(leer, cabeceras, resto, anotar, alimentar)
-            return resumen.hexdigest()
+            # MicroPython no tiene hexdigest.
+            return binascii.hexlify(resumen.digest()).decode()
     finally:
         try:
             if seguro:
@@ -207,7 +209,9 @@ def guardar_desde_url(
         return False, error.error or "red"
     except Exception as error:
         disco.borrar(temporal)
-        codigo, _detalle = base.clasificar_error(error)
+        codigo, detalle = base.clasificar_error(error)
+        if codigo == "interno":
+            return False, codigo, detalle
         return False, codigo
     finally:
         cerrar = getattr(archivo, "close", None)

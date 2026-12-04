@@ -20,6 +20,7 @@ boot.py no se acepta aquí a propósito: si un boot.py malo se
 instalara por la red, ya no habría quién deshiciera el cambio.
 """
 
+import binascii
 import hashlib
 import json
 
@@ -82,7 +83,8 @@ def nombre_permitido(nombre):
 
 
 def _sha256(contenido):
-    return hashlib.sha256(contenido).hexdigest()
+    # MicroPython no tiene hexdigest.
+    return binascii.hexlify(hashlib.sha256(contenido).digest()).decode()
 
 
 def _sha_de_nombre(disco, nombre):
@@ -102,7 +104,7 @@ def _sha_de_nombre(disco, nombre):
         cerrar = getattr(archivo, "close", None)
         if cerrar:
             cerrar()
-    return resumen.hexdigest()
+    return binascii.hexlify(resumen.digest()).decode()
 
 
 def descartar_nuevos(disco):
@@ -497,9 +499,12 @@ def clasificar_error(error):
     texto = str(error).lower()
     if numero in (110, 116, -110, -116) or "timed out" in texto or "timeout" in texto:
         return "tiempo", detalle
-    if numero in (12, -12) or "memory" in texto:
+    if isinstance(error, OSError) and (numero in (12, -12) or "memory" in texto):
         return "memoria", detalle
-    return "red", detalle
+    if isinstance(error, OSError):
+        return "red", detalle
+    # Un fallo que no es de red (por ejemplo AttributeError) no es «memoria».
+    return "interno", type(error).__name__
 
 
 def _resultado(error, codigo, cuerpo, detalle="", antes=None):

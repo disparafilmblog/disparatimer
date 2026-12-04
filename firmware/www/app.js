@@ -43,6 +43,7 @@ var T = {
     err_dns: "No pude resolver el nombre del servidor.",
     err_json: "La respuesta no se entendió.",
     err_memoria: "No hay memoria suficiente en el temporizador.",
+    err_interno: "Error interno.",
     err_no_publicacion: "No encuentro la publicación.",
     err_http: "El servidor respondió con un error.",
     err_direccion: "La dirección de búsqueda no es válida.",
@@ -107,6 +108,7 @@ var T = {
     err_dns: "I could not resolve the server name.",
     err_json: "The response could not be understood.",
     err_memoria: "The timer does not have enough memory.",
+    err_interno: "Internal error.",
     err_no_publicacion: "I cannot find the release.",
     err_http: "The server responded with an error.",
     err_direccion: "The update address is not valid.",
@@ -580,7 +582,8 @@ document.getElementById("instalar").onclick = function () {
     var clave = "err_" + (d.error || "");
     var porque = (T[idioma] && T[idioma][clave]) || (T.es && T.es[clave]) || d.error || "";
     var donde = d.archivo ? d.archivo + ": " : "";
-    texto("nota_version", d.ok ? tr("instalado") : (tr("no_instalo") + donde + porque), d.ok ? "ok" : "aviso");
+    var extra = (d.error === "interno" && d.detalle) ? " (" + d.detalle + ")" : "";
+    texto("nota_version", d.ok ? tr("instalado") : (tr("no_instalo") + donde + porque + extra), d.ok ? "ok" : "aviso");
   });
 };
 document.getElementById("idioma_es").onclick = function () { aplicarIdioma("es"); };
