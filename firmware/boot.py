@@ -181,6 +181,74 @@ def _parpadear(led, esperar):
     led.on()
 
 
+PAIS_WIFI = "ES"
+
+
+def _poner_pais(modulo):
+    if modulo is None:
+        return
+    funcion = getattr(modulo, "country", None)
+    if funcion is None:
+        return
+    try:
+        funcion(PAIS_WIFI)
+    except Exception:
+        pass
+
+
+def fijar_pais(rp2=None, network=None):
+    """Canales 12 y 13. El país va antes de la primera WLAN.
+
+    Ponerlo con la radio ya encendida no cambia los canales. Si la
+    radio ya estaba encendida, se apaga y se vuelve a encender.
+    """
+    if rp2 is None and network is None:
+        try:
+            import rp2
+        except Exception:
+            rp2 = None
+        try:
+            import network
+        except Exception:
+            network = None
+    _poner_pais(rp2)
+    _poner_pais(network)
+    if network is None or not hasattr(network, "WLAN"):
+        return
+    modos = []
+    for nombre in ("STA_IF", "AP_IF"):
+        modo = getattr(network, nombre, None)
+        if modo is not None and modo not in modos:
+            modos.append(modo)
+    for modo in modos:
+        try:
+            radio = network.WLAN(modo)
+        except Exception:
+            continue
+        try:
+            encendida = bool(radio.active())
+        except Exception:
+            encendida = False
+        if not encendida:
+            continue
+        try:
+            radio.active(False)
+        except Exception:
+            pass
+        apagar = getattr(radio, "deinit", None)
+        if apagar is not None:
+            try:
+                apagar()
+            except Exception:
+                pass
+        _poner_pais(rp2)
+        _poner_pais(network)
+        try:
+            radio.active(True)
+        except Exception:
+            pass
+
+
 def arranque_placa():
     from machine import Pin
     import time
@@ -222,6 +290,11 @@ def arranque_placa():
         Pin(PIN_AMPLIADORA, Pin.OUT).off()
         Pin(PIN_SEGURIDAD, Pin.OUT).on()
 
+
+try:
+    fijar_pais()
+except Exception:
+    pass
 
 if sys.platform == "rp2":
     arranque_placa()

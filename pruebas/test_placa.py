@@ -297,6 +297,31 @@ class Fabrica(unittest.TestCase):
         self.assertFalse(boot.puente_fabrica(leer_suelta, lambda ms: None))
 
 
+class PaisWifi(unittest.TestCase):
+    def test_el_pais_va_antes_de_la_primera_wlan(self):
+        class Modulo(object):
+            def __init__(self):
+                self.orden = []
+                self.STA_IF = 0
+                self.AP_IF = 1
+
+            def country(self, codigo):
+                self.orden.append(("pais", codigo))
+
+            def WLAN(self, modo):
+                self.orden.append(("wlan", modo))
+                return self
+
+            def active(self, valor=None):
+                return False
+
+        modulo = Modulo()
+        boot.fijar_pais(rp2=modulo, network=modulo)
+        self.assertIn(("pais", "ES"), modulo.orden)
+        self.assertIn(("wlan", 0), modulo.orden)
+        self.assertLess(modulo.orden.index(("pais", "ES")), modulo.orden.index(("wlan", 0)))
+
+
 class Chip(unittest.TestCase):
     def test_deteccion(self):
         self.assertEqual(
