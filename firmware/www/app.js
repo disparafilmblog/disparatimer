@@ -4,7 +4,8 @@ var T = {
     ayuda: "¿Necesitas ayuda? Visita la <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">página de soporte</a>.",
     version: "Versión",
     nombre_tit: "Nombre de tu DisparaTimer",
-    nombre_txt: "Este es el nombre de la red Wi-Fi. Tiene que empezar por DT- para que la app lo reconozca. El de fábrica es DT- y los 4 últimos caracteres de la placa. La clave sigue siendo DISPARAFILM.",
+    nombre_txt: "El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.",
+    aviso_ssid: "La red Wi-Fi pasará a llamarse DT-xxx. Tu móvil se desconectará: vuelve a conectarte a la red nueva (clave DISPARAFILM) y abre de nuevo la página.",
     guardar: "Guardar",
     ble_txt: "Puedes conectar tu dispositivo por Bluetooth para controlarlo. Si tienes problemas, la conexión más estable es por la Wi-Fi propia.",
     ble_conectado: "Conectado",
@@ -67,7 +68,8 @@ var T = {
     ayuda: "Need help? Visit the <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">support page</a>.",
     version: "Version",
     nombre_tit: "Your DisparaTimer name",
-    nombre_txt: "This is the Wi-Fi network name. It has to start with DT- so the app can recognise it. The factory name is DT- plus the last 4 characters of the board. The password stays DISPARAFILM.",
+    nombre_txt: "The name that will appear when you look for it over Bluetooth or Wi-Fi.",
+    aviso_ssid: "The Wi-Fi network will be called DT-xxx. Your phone will disconnect: connect again to the new network (password DISPARAFILM) and open the page again.",
     guardar: "Save",
     ble_txt: "You can connect your device over Bluetooth to control it. If you have problems, the most stable connection is the timer's own Wi-Fi.",
     ble_conectado: "Connected",
@@ -137,6 +139,7 @@ var buscandoRedes = false;
 var cuentaActiva = false;
 var relojCuenta = 0;
 var ultimoEstado = null;
+var nombreEditado = false;
 var ultimaActualizacion = null;
 function tr(clave) {
   return (T[idioma] && T[idioma][clave]) || (T.es && T.es[clave]) || clave;
@@ -200,12 +203,18 @@ function filtrarNombre(valor) {
   }
   return salida;
 }
-function conPrefijo(valor) {
+function soloNombre(valor) {
   var resto = filtrarNombre(valor);
   if (resto.toUpperCase().indexOf("DT-") === 0) resto = resto.substring(3);
   while (resto.charAt(0) === "-") resto = resto.substring(1);
   if (resto.length > 20) resto = resto.substring(0, 20);
-  return "DT-" + resto;
+  return resto;
+}
+function ssidPrevisto(nombre) {
+  if (nombre) return "DT-" + nombre;
+  var sufijo = (ultimoEstado && ultimoEstado.sufijo) || "";
+  if (sufijo) return "DT-" + sufijo;
+  return (ultimoEstado && ultimoEstado.nombre_red) || "DT-";
 }
 function ampliadoraEncendida(d) {
   return !!(d && (d.estado === "manual" || (d.estado && d.estado.indexOf("exponiendo") === 0)));
@@ -229,16 +238,16 @@ function avisoWifi(d) {
 }
 function pintarEstado(d) {
   ultimoEstado = d;
-  document.getElementById("pastilla_version").textContent = tr("version") + " " + (d.version || "");
+  document.getElementById("pastilla_version").textContent = "v" + (d.version || "");
   var cajaNombre = document.getElementById("nombre");
-  if (document.activeElement !== cajaNombre) {
-    cajaNombre.value = conPrefijo(d.nombre_red || d.nombre || "");
+  if (!nombreEditado && document.activeElement !== cajaNombre) {
+    cajaNombre.value = soloNombre(d.nombre || d.nombre_red || "");
   }
   // El estado no trae las claves. El campo se queda vacío. Si se
   // guarda vacío, la placa conserva la clave que ya tenía.
   var prueba = document.getElementById("versiones_prueba");
   if (document.activeElement !== prueba) prueba.checked = !!d.versiones_prueba;
-  llenarRedes([], d.wifi_casa_nombre || "");
+  elegirRedGuardada(d.wifi_casa_nombre || "");
   if (d.wifi_casa_conectada && d.wifi_casa_nombre) {
     texto("nota_casa", tr("conectado_a") + d.wifi_casa_nombre, "");
     ponerPunto("punto_casa", "verde");
@@ -293,7 +302,9 @@ function leerEstado(tambienPrograma) {
       setTimeout(function () { mirarPrograma(!d.wifi_casa_conectada, d.version, false); }, 0);
     }
   }).catch(function () {
-    document.getElementById("pastilla_version").textContent = tr("version");
+    if (ultimoEstado && ultimoEstado.version) {
+      document.getElementById("pastilla_version").textContent = "v" + ultimoEstado.version;
+    }
   });
 }
 function mostrarNotas(d) {
@@ -331,7 +342,6 @@ function pintarActualizacion(d) {
   if (d.error) {
     var motivo = tr("err_" + d.error) || d.error;
     var extra = (d.error === "http" && d.codigo) ? " (HTTP " + d.codigo + ")" : "";
-    if (!extra && d.detalle) extra = " (" + d.detalle + ")";
     texto("nota_version", tr("no_pude") + " " + motivo + extra, "aviso");
     mostrarNotas({});
     reintentar.className = "secundario";
@@ -411,16 +421,21 @@ function guardar(cuerpo, notaId) {
   });
 }
 document.getElementById("nombre").addEventListener("input", function () {
-  var limpio = conPrefijo(this.value);
+  nombreEditado = true;
+  var limpio = soloNombre(this.value);
   if (this.value !== limpio) this.value = limpio;
 });
 document.getElementById("guardar_nombre").onclick = function () {
-  var nombre = conPrefijo(document.getElementById("nombre").value);
-  document.getElementById("nombre").value = nombre;
-  if (nombre === "DT-") {
-    texto("nota_nombre", tr("nombre_invalido"), "aviso");
-    return;
+  var caja = document.getElementById("nombre");
+  var nombre = soloNombre(caja.value);
+  caja.value = nombre;
+  var actual = (ultimoEstado && ultimoEstado.nombre_red) || "";
+  var ssid = ssidPrevisto(nombre);
+  if (ssid !== actual) {
+    var aviso = tr("aviso_ssid").replace("DT-xxx", ssid);
+    if (!window.confirm(aviso)) return;
   }
+  nombreEditado = false;
   guardar({nombre: nombre}, "nota_nombre");
 };
 document.getElementById("guardar_casa").onclick = function () {
@@ -518,6 +533,24 @@ function llenarRedes(redes, elegida) {
   otra.textContent = tr("otra_red");
   lista.appendChild(otra);
   if (actual) ponerRedElegida(actual);
+}
+function elegirRedGuardada(elegida) {
+  var lista = document.getElementById("elegir_red");
+  var nombre = elegida || "";
+  if (!lista || !nombre) return;
+  var i, existe = false;
+  for (i = 0; i < lista.options.length; i++) {
+    if (lista.options[i].value === nombre) existe = true;
+  }
+  if (!existe) {
+    var opcion = document.createElement("option");
+    opcion.value = nombre;
+    opcion.textContent = nombre;
+    var ultima = lista.options[lista.options.length - 1];
+    if (ultima && ultima.value === "__otra__") lista.insertBefore(opcion, ultima);
+    else lista.appendChild(opcion);
+  }
+  if (document.activeElement !== lista) lista.value = nombre;
 }
 function buscarRedes() {
   if (buscandoRedes) return;

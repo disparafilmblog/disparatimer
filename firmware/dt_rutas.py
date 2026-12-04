@@ -62,6 +62,7 @@ def estado(ctx):
     datos.update(publica)
     # Las claves no salen. El campo queda vacío y, si se guarda vacío,
     # se conserva la que ya había.
+    datos["sufijo"] = dt_config.SUFIJO_MAC
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     return datos

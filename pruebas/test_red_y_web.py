@@ -329,8 +329,17 @@ class Web(unittest.TestCase):
         self.assertIn(b"#FBE4E0", pagina)
         self.assertNotIn(b"Futura", pagina)
         self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
-        self.assertIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
-        self.assertIn("It has to start with DT-".encode("utf-8"), pagina)
+        self.assertIn("El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("The name that will appear when you look for it over Bluetooth or Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn(b'id="prefijo_red"', pagina)
+        self.assertIn(b'class="prefijo-red"', pagina)
+        self.assertNotIn(b"conPrefijo", pagina)
+        self.assertNotIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
+        self.assertIn("La red Wi-Fi pasará a llamarse DT-xxx.".encode("utf-8"), pagina)
+        self.assertIn("The Wi-Fi network will be called DT-xxx.".encode("utf-8"), pagina)
+        self.assertIn(b'href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener"', pagina)
+        self.assertIn(b'id="enlace_ios" target="_blank" rel="noopener"', pagina)
+        self.assertIn(b'id="enlace_android" target="_blank" rel="noopener"', pagina)
         self.assertIn("Puedes conectar tu dispositivo por Bluetooth para controlarlo.".encode("utf-8"), pagina)
         self.assertIn("Conecta DisparaTimer a tu red Wi-Fi".encode("utf-8"), pagina)
         self.assertIn("Opcional, pero necesario para actualizar tu DisparaTimer.".encode("utf-8"), pagina)
@@ -745,6 +754,53 @@ class DnsYSalida(unittest.TestCase):
             )
         )
 
+    def test_el_tcp_no_se_ata_a_la_ip_y_reintenta(self):
+        import sys
+
+        sockets = []
+
+        class FalsoSocket:
+            def __init__(self):
+                self.binds = []
+                sockets.append(self)
+
+            def settimeout(self, _segundos):
+                pass
+
+            def bind(self, direccion):
+                self.binds.append(direccion)
+
+            def connect(self, _direccion):
+                if len(sockets) == 1:
+                    raise OSError(110, "timed out")
+
+            def close(self):
+                pass
+
+        class ModuloSocket:
+            @staticmethod
+            def socket():
+                return FalsoSocket()
+
+        import socket as socket_real
+        import ssl  # noqa: F401  carga ssl con el socket de verdad
+
+        original = dt_actualizacion.resolver_host
+        dt_actualizacion.resolver_host = lambda *_a, **_k: "1.2.3.4"
+        sys.modules["socket"] = ModuloSocket
+        try:
+            dt_actualizacion._pedir_https(
+                "api.github.com", "/repos/x", lambda: None, None, origen="192.168.1.20"
+            )
+        except Exception:
+            pass
+        finally:
+            dt_actualizacion.resolver_host = original
+            sys.modules["socket"] = socket_real
+        self.assertEqual(len(sockets), 2)
+        self.assertEqual(sockets[0].binds, [])
+        self.assertEqual(sockets[1].binds, [])
+
 
 class Mdns(unittest.TestCase):
     def test_pregunta_y_respuesta_a(self):
@@ -856,8 +912,121 @@ class Manifiesto(unittest.TestCase):
                 comprimido,
             )
 
+    def test_el_prefijo_no_se_duplica_y_el_estado_no_borra_redes(self):
+        import json
+        import shutil
+        import subprocess
 
-class Aviso(unittest.TestCase):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node no está instalado")
+        programa = r"""
+const fs = require("fs");
+const vm = require("vm");
+function El() {
+  this.value = "";
+  this.textContent = "";
+  this.className = "";
+  this.checked = false;
+  this.tagName = "DIV";
+  this.options = [];
+  this._on = {};
+  var self = this;
+  Object.defineProperty(this, "innerHTML", {
+    get: function () { return ""; },
+    set: function () { self.options = []; }
+  });
+}
+El.prototype.addEventListener = function (tipo, fn) { this._on[tipo] = fn; };
+El.prototype.appendChild = function (nodo) { this.options.push(nodo); return nodo; };
+El.prototype.insertBefore = function (nodo, antes) {
+  var i = this.options.indexOf(antes);
+  if (i < 0) this.options.push(nodo);
+  else this.options.splice(i, 0, nodo);
+  return nodo;
+};
+El.prototype.setAttribute = function () {};
+El.prototype.getAttribute = function () { return ""; };
+const elementos = {};
+function elemento(id) {
+  if (!elementos[id]) elementos[id] = new El();
+  return elementos[id];
+}
+const document = {
+  title: "",
+  documentElement: { lang: "" },
+  activeElement: null,
+  getElementById: elemento,
+  createElement: function () { return new El(); },
+  querySelectorAll: function () { return []; }
+};
+const sandbox = {
+  document: document,
+  navigator: { language: "es" },
+  localStorage: { getItem: function () { return null; }, setItem: function () {} },
+  fetch: function () {
+    function Luego(fn) { this.fn = fn; }
+    Luego.prototype.then = function (ok) {
+      var valor = this.fn();
+      if (valor && valor.then) return valor.then(ok);
+      return new Luego(function () { return ok(valor); });
+    };
+    Luego.prototype.catch = function () { return this; };
+    return new Luego(function () {
+      return { json: function () { return new Luego(function () { return {}; }); } };
+    });
+  },
+  setTimeout: function () { return 0; },
+  clearTimeout: function () {},
+  console: console
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
+const nombre = elemento("nombre");
+function editar(valor) {
+  nombre.value = valor;
+  nombre._on.input.call(nombre);
+  return nombre.value;
+}
+const fallos = [];
+if (editar("DT-Cuarto") !== "Cuarto") fallos.push("DT-Cuarto se queda con el prefijo");
+if (editar("DTCuarto") !== "DTCuarto") fallos.push("DTCuarto se reescribe");
+if (editar("DTCuarto").indexOf("DT-DT") === 0) fallos.push("prefijo duplicado");
+if (editar("T-5A03") !== "T-5A03") fallos.push("un retroceso mete DT-");
+sandbox.nombreEditado = false;
+sandbox.llenarRedes(["Lowi8ED0", "Vecino", "Cafeteria", "Movistar", "Orange"], "Lowi8ED0");
+const lista = elemento("elegir_red");
+sandbox.pintarEstado({
+  version: "1.0.4",
+  nombre: "Cuarto",
+  nombre_red: "DT-Cuarto",
+  sufijo: "5A03",
+  wifi_casa_nombre: "Lowi8ED0",
+  wifi_casa_conectada: true,
+  estado: "reposo",
+  bluetooth: true
+});
+["Vecino", "Cafeteria", "Movistar", "Orange", "Lowi8ED0"].forEach(function (red) {
+  var esta = lista.options.some(function (op) { return op.value === red; });
+  if (!esta) fallos.push("falta " + red);
+});
+if (nombre.value !== "Cuarto") fallos.push("el nombre pintado es " + nombre.value);
+if (elemento("pastilla_version").textContent !== "v1.0.4") fallos.push("version " + elemento("pastilla_version").textContent);
+if (fallos.length) {
+  console.error(fallos.join("\n"));
+  process.exit(1);
+}
+"""
+        resultado = subprocess.run(
+            [node, "-e", programa, os.path.join(soporte.FIRMWARE, "www", "app.js")],
+            capture_output=True,
+        )
+        self.assertEqual(
+            resultado.returncode,
+            0,
+            resultado.stderr.decode("utf-8", "replace") + resultado.stdout.decode("utf-8", "replace"),
+        )
     def test_cabeceras_citan_al_autor_original(self):
         for nombre in ("main.py", "boot.py", "dt_protocolo.py"):
             texto = open(os.path.join(soporte.FIRMWARE, nombre), encoding="utf-8").read()

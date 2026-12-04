@@ -327,7 +327,13 @@ def _programa():
             elif _mismo_socket(entrada, web):
                 if _atender_web(web, ctx, perro.alimentar):
                     reles.apagar_ampliadora()
-                    time.sleep_ms(300)
+                    # La respuesta HTTP ya salió. El móvil pinta el aviso
+                    # y luego cambia el punto de acceso o se reinicia.
+                    espera = 0
+                    while espera < 2000:
+                        perro.alimentar()
+                        time.sleep_ms(200)
+                        espera += 200
                     import machine
                     machine.reset()
             elif mdns is not None and _mismo_socket(entrada, mdns):

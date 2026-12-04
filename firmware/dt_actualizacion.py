@@ -302,9 +302,8 @@ def partir_respuesta_http(datos):
     return codigo, cabeceras, cuerpo
 
 
-# Por debajo de los 8 s del perro guardián. El cifrado a GitHub, con
-# el reloj de la Pico sin poner en hora, es lo que antes salía como
-# «Error de red» aunque el Wi-Fi de casa sí estuviera conectado.
+# Cada intento queda por debajo de los 8 s del perro guardián.
+# Hay un segundo intento: el primero a veces se pierde al salir.
 TIEMPO_HTTPS_S = 6
 TIEMPO_DNS_S = 1
 TOPE_RESPUESTA = 24576
@@ -651,21 +650,34 @@ def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None)
         ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
         if not ip:
             raise FalloHttps("dns", host)
-        crudo = socket.socket()
-        crudo.settimeout(TIEMPO_HTTPS_S)
         seguro = None
+        crudo = None
         try:
-            if origen:
+            # No atar el socket a la IP de casa. Con el punto de acceso
+            # también encendido, ese bind hacía que el TCP a GitHub
+            # caducara (errno 110) aunque el DNS, por otro socket, sí
+            # respondiera. Un segundo intento cubre el primer paquete perdido.
+            ultimo = None
+            intento = 0
+            while intento < 2:
+                crudo = socket.socket()
+                crudo.settimeout(TIEMPO_HTTPS_S)
+                if alimentar:
+                    alimentar()
                 try:
-                    crudo.bind((origen, 0))
-                except OSError:
-                    pass
-            if alimentar:
-                alimentar()
-            try:
-                crudo.connect((ip, 443))
-            except OSError as error:
-                codigo, detalle = clasificar_error(error)
+                    crudo.connect((ip, 443))
+                    ultimo = None
+                    break
+                except OSError as error:
+                    ultimo = error
+                    try:
+                        crudo.close()
+                    except Exception:
+                        pass
+                    crudo = None
+                    intento += 1
+            if ultimo is not None:
+                codigo, detalle = clasificar_error(ultimo)
                 raise FalloHttps(codigo, "conexion " + detalle)
             if alimentar:
                 alimentar()
