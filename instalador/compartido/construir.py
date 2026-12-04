@@ -46,7 +46,7 @@ def construir(salida):
         "--specpath", trabajo,
         "--paths", INSTALADOR,
         "--paths", AQUI,
-        "--add-data", os.path.join(AQUI, "recursos", "logo.png") + sep + "recursos",
+        "--add-data", os.path.join(AQUI, "recursos") + sep + "recursos",
         "--hidden-import", "serial.tools.list_ports",
         "--exclude-module", "numpy",
         "--exclude-module", "PIL",

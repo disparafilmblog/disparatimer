@@ -119,10 +119,6 @@ TEXTOS = {
         "es": "Ya puedes desconectar el cable micro-USB.",
         "en": "You can now unplug the micro-USB cable.",
     },
-    "exito_2": {
-        "es": "Enchufa el temporizador a su fuente de 5 V.",
-        "en": "Plug the timer into its 5 V power supply.",
-    },
     "exito_3": {
         "es": "En el móvil, busca la red Wi-Fi DISPARATIMER. La clave es DISPARAFILM.",
         "en": "On your phone, look for the DISPARATIMER Wi-Fi network. The password is DISPARAFILM.",

@@ -35,7 +35,8 @@ VERDE = "#4CAF6A"
 APAGADO = "#3A3A38"
 
 ANCHO = 720
-ALTO = 600
+ALTO = 640
+# Escala de Tk en una pantalla Linux normal (72 ppp): ahí 1 punto = 1 píxel.
 CIERRE_AUTOMATICO_S = 60
 
 
@@ -78,15 +79,20 @@ class Ventana(object):
         raiz.configure(bg=FONDO)
         raiz.geometry("{0}x{1}".format(ANCHO, ALTO))
         raiz.minsize(ANCHO, ALTO)
+        self.alto = ALTO
         raiz.resizable(False, False)
         self.lienzo = tk.Canvas(raiz, width=ANCHO, height=ALTO, bg=FONDO, highlightthickness=0)
         self.lienzo.pack(fill="both", expand=True)
         self.logo = None
+        self.logo_png = None
         try:
-            imagen = tk.PhotoImage(file=recurso("logo.png"))
-            factor = max(1, int(round(imagen.width() / 52.0)))
-            self.logo = imagen.subsample(factor, factor)
-            raiz.iconphoto(True, imagen)
+            with open(recurso("logo.png"), "rb") as archivo:
+                self.logo_png = archivo.read()
+            self.logo = self._logo_suave(52)
+            try:
+                raiz.iconphoto(True, self._logo_suave(64))
+            except Exception:
+                pass
         except Exception:
             self.logo = None
         self.zonas = []
@@ -97,6 +103,27 @@ class Ventana(object):
         self.raiz.after(80, self._leer_cola)
         if arrancar:
             self.arrancar()
+
+    def _logo_suave(self, lado):
+        """Logo reducido con suavizado: primero el PNG ya preparado, luego Pillow, luego Tk."""
+        ruta = recurso("logo-{0}.png".format(lado))
+        if os.path.exists(ruta):
+            try:
+                return tk.PhotoImage(file=ruta)
+            except Exception:
+                pass
+        try:
+            import io
+
+            from PIL import Image, ImageTk
+
+            imagen = Image.open(io.BytesIO(self.logo_png)).convert("RGBA")
+            imagen = imagen.resize((lado, lado), Image.LANCZOS)
+            return ImageTk.PhotoImage(imagen)
+        except Exception:
+            imagen = tk.PhotoImage(data=self.logo_png)
+            factor = max(1, int(round(imagen.width() / float(lado))))
+            return imagen.subsample(factor, factor)
 
     # ------------------------------------------------------------ motor
     def arrancar(self):
@@ -182,6 +209,7 @@ class Ventana(object):
     def dibujar(self):
         c = self.lienzo
         c.delete("all")
+        self._ajustar_alto(ALTO)
         self.zonas = []
         self._cabecera()
         self._pasos()
@@ -194,7 +222,7 @@ class Ventana(object):
             self._exito()
         elif pantalla == "error":
             self._error()
-        c.create_text(ANCHO / 2, ALTO - 18, text=self.t("pie"), fill="#7D7D78", font=self.fuente(9))
+        c.create_text(ANCHO / 2, self.alto - 22, text=self.t("pie"), fill="#7D7D78", font=self.fuente(9))
 
     def _cabecera(self):
         c = self.lienzo
@@ -250,9 +278,8 @@ class Ventana(object):
                 c.create_text(x, y, text=str(i + 1), fill=letra, font=self.fuente(12, True))
             c.create_text(x, y + 30, text=self.t(nombre), fill=texto_color, font=self.fuente(10, i == actual))
 
-    def _tarjeta(self, y1=186, y2=552):
-        self.redondeado(32, y1, ANCHO - 32, y2, 16, fill=TARJETA, outline=BORDE, width=1)
-        return y1, y2
+    def _tarjeta(self, y1=186, y2=592):
+        return self.redondeado(32, y1, ANCHO - 32, y2, 16, fill=TARJETA, outline=BORDE, width=1)
 
     def _instrucciones(self):
         c = self.lienzo
@@ -276,11 +303,13 @@ class Ventana(object):
         ident = c.create_text(x, y, text=self.t("instr_ya"), fill=SUAVE, font=self.fuente(11), anchor="nw",
                               width=ANCHO - 2 * 64)
         y = c.bbox(ident)[3] + 8
-        c.create_text(x, y, text=self.t("instr_internet"), fill=SUAVE, font=self.fuente(11), anchor="nw")
-        # Estado
+        ident = c.create_text(x, y, text=self.t("instr_internet"), fill=SUAVE, font=self.fuente(11), anchor="nw")
+        contenido_abajo = c.bbox(ident)[3]
+        # Estado: debajo del contenido, pegado abajo de la tarjeta.
         clave = self.estado.get("clave") or "estado_esperando"
         color = ROSADO if clave == "estado_sistema_viejo" else SUAVE
-        self._estado_abajo(self.t(clave, **self._datos()), color, puntos=True, ancho=ANCHO - 160)
+        self._estado_abajo(self.t(clave, **self._datos()), color, puntos=True, ancho=ANCHO - 160,
+                           minimo_arriba=contenido_abajo + 16)
 
     def _datos(self):
         datos = dict(self.estado.get("datos") or {})
@@ -288,10 +317,33 @@ class Ventana(object):
         datos["placa"] = textos.nombre_placa(placa, self.idioma) if placa else "Pico"
         return datos
 
-    def _estado_abajo(self, texto, color=SUAVE, puntos=False, ancho=None):
-        """Franja de estado pegada abajo de la tarjeta."""
+    def _ajustar_alto(self, alto):
+        """Cambia el alto de la ventana si hace falta (letras más grandes)."""
+        alto = int(round(alto))
+        if alto == getattr(self, "alto", ALTO):
+            return
+        self.alto = alto
+        self.lienzo.configure(height=alto)
+        self.raiz.geometry("{0}x{1}".format(ANCHO, alto))
+        self.raiz.minsize(ANCHO, alto)
+
+    def _estado_abajo(self, texto, color=SUAVE, puntos=False, ancho=None, minimo_arriba=None):
+        """Franja de estado pegada abajo de la tarjeta.
+
+        Si el contenido de arriba llega más abajo (letras más altas en otro
+        sistema), la franja y la ventana bajan para que nada se pise.
+        """
         c = self.lienzo
-        y1, y2 = 468, 536
+        alto_franja = 68
+        y2 = ALTO - 64
+        y1 = y2 - alto_franja
+        if minimo_arriba is not None and minimo_arriba > y1:
+            y1 = minimo_arriba
+            y2 = y1 + alto_franja
+        tarjeta_abajo = y2 + 16
+        self._ajustar_alto(tarjeta_abajo + 48)
+        tarjeta = self._tarjeta(186, tarjeta_abajo)
+        self.lienzo.tag_lower(tarjeta)
         self.redondeado(48, y1, ANCHO - 48, y2, 12, fill="#121211", outline=BORDE)
         cy = (y1 + y2) / 2.0
         if puntos:
@@ -339,7 +391,7 @@ class Ventana(object):
         ident = c.create_text(cx, 302, text=self.t("exito_titulo", **datos), fill=CREMA, font=self.fuente(19, True),
                               width=ANCHO - 120, justify="center", anchor="n")
         y = c.bbox(ident)[3] + 18
-        for clave in ("exito_1", "exito_2", "exito_3"):
+        for clave in ("exito_1", "exito_3"):
             ident = c.create_text(cx, y, text=self.t(clave), fill=ROSADO if clave == "exito_3" else SUAVE,
                                   font=self.fuente(12), width=ANCHO - 140, justify="center", anchor="n")
             y = c.bbox(ident)[3] + 8
