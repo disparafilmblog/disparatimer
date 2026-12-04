@@ -347,7 +347,9 @@ def _programa():
                     ip_sta = ""
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
         if (
-            getattr(ctx, "consulta_pedida", False)
+            not listos
+            and red.get("fase") != "casa"
+            and getattr(ctx, "consulta_pedida", False)
             and not exposicion.activa
         ):
             import dt_rutas

@@ -166,6 +166,53 @@ class Red(unittest.TestCase):
         self.assertIn("clave", dt_red.texto_aviso("clave"))
         self.assertIn("2,4", dt_red.texto_aviso("no_encontrada"))
 
+    def test_la_estacion_esta_encendida_al_escanear_y_conectar(self):
+        class Sta(object):
+            def __init__(self):
+                self.activo = False
+                self.al_escanear = None
+                self.al_conectar = None
+
+            def active(self, valor=None):
+                if valor is None:
+                    return self.activo
+                self.activo = bool(valor)
+
+            def scan(self):
+                self.al_escanear = self.activo
+                return [(b"Lowi8ED0",)]
+
+            def config(self, *args, **kwargs):
+                return 6
+
+            def disconnect(self):
+                # En la placa, disconnect() deja la estación apagada.
+                self.activo = False
+
+            def connect(self, *_args):
+                self.al_conectar = self.activo
+
+            def isconnected(self):
+                return False
+
+            def status(self):
+                return 1
+
+        sta = Sta()
+        nombres = dt_red.escanear_nombres(sta)
+        self.assertTrue(sta.al_escanear)
+        self.assertEqual(nombres, ["Lowi8ED0"])
+        dt_red._empezar_intento(
+            {
+                "sta": sta,
+                "casa_nombre": "Lowi8ED0",
+                "casa_clave": "claveclave",
+                "intento": 0,
+            },
+            RelojPaso(),
+        )
+        self.assertTrue(sta.al_conectar)
+
     def test_espera(self):
         reloj = RelojPaso()
         llamadas = {"n": 0}
@@ -360,8 +407,10 @@ class Web(unittest.TestCase):
         self.assertIn(b"#FBE4E0", pagina)
         self.assertNotIn(b"Futura", pagina)
         self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
-        self.assertIn("sin DT-".encode("utf-8"), pagina)
-        self.assertIn("without DT-".encode("utf-8"), pagina)
+        self.assertIn("El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("The name that will appear when you look for it over Bluetooth or Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn(b">v1.0.4<", pagina)
+        self.assertNotIn("Versión …".encode("utf-8"), pagina)
         self.assertIn(b'id="prefijo_red"', pagina)
         self.assertIn("La red Wi-Fi pasará a llamarse".encode("utf-8"), pagina)
         self.assertIn("Your phone will disconnect".encode("utf-8"), pagina)

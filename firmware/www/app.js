@@ -1,10 +1,10 @@
 var T = {
   es: {
     titulo: "Ajustes de DisparaTimer",
-    ayuda: "¿Necesitas ayuda? Visita la <a href=\\"https://soportetimer.disparafilm.com\\" target=\\"_blank\\" rel=\\"noopener\\">página de soporte</a>.",
-    version: "Versión",
+    ayuda: "¿Necesitas ayuda? Visita la <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">página de soporte</a>.",
+    version: "v",
     nombre_tit: "Nombre de tu DisparaTimer",
-    nombre_txt: "Escribe solo el nombre, sin DT-. Ese prefijo va delante y no se quita, para que la app lo reconozca. Si lo dejas vacío, la red es DT- y los 4 últimos caracteres de la placa. Un espacio pasa a guion. La clave sigue siendo DISPARAFILM.",
+    nombre_txt: "El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.",
     aviso_ssid: "La red Wi-Fi pasará a llamarse DT-xxx. Tu móvil se desconectará: vuelve a conectarte a la red nueva (clave DISPARAFILM) y abre de nuevo la página.",
     guardar: "Guardar",
     ble_txt: "Puedes conectar tu dispositivo por Bluetooth para controlarlo. Si tienes problemas, la conexión más estable es por la Wi-Fi propia.",
@@ -66,10 +66,10 @@ var T = {
   },
   en: {
     titulo: "DisparaTimer settings",
-    ayuda: "Need help? Visit the <a href=\\"https://soportetimer.disparafilm.com\\" target=\\"_blank\\" rel=\\"noopener\\">support page</a>.",
-    version: "Version",
+    ayuda: "Need help? Visit the <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">support page</a>.",
+    version: "v",
     nombre_tit: "Your DisparaTimer name",
-    nombre_txt: "Type only the name, without DT-. That prefix sits in front and stays there, so the app can recognise it. If you leave it empty, the network is DT- plus the last 4 characters of the board. A space becomes a hyphen. The password stays DISPARAFILM.",
+    nombre_txt: "The name that will appear when you look for it over Bluetooth or Wi-Fi.",
     aviso_ssid: "The Wi-Fi network will be called DT-xxx. Your phone will disconnect: connect again to the new network (password DISPARAFILM) and open the page again.",
     guardar: "Save",
     ble_txt: "You can connect your device over Bluetooth to control it. If you have problems, the most stable connection is the timer's own Wi-Fi.",
@@ -178,7 +178,7 @@ function aplicarIdioma(nuevo) {
   if (ultimoEstado) pintarEstado(ultimoEstado);
   else {
     var pastilla = document.getElementById("pastilla_version");
-    if (pastilla && pastilla.textContent.indexOf("…") !== -1) pastilla.textContent = tr("version") + " …";
+    if (pastilla && pastilla.textContent.indexOf("…") !== -1) pastilla.textContent = "v1.0.4";
   }
   if (!cuentaActiva) document.getElementById("probar").textContent = tr("cinco");
   if (ultimaActualizacion) pintarActualizacion(ultimaActualizacion);
@@ -242,10 +242,14 @@ function avisoWifi(d) {
 }
 function pintarEstado(d) {
   ultimoEstado = d;
-  document.getElementById("pastilla_version").textContent = tr("version") + " " + (d.version || "");
+  document.getElementById("pastilla_version").textContent = "v" + (d.version || "1.0.4");
   var cajaNombre = document.getElementById("nombre");
   if (!nombreEditado && document.activeElement !== cajaNombre) {
-    cajaNombre.value = soloNombre(d.nombre || "");
+    var escrito = soloNombre(d.nombre || "");
+    // Si el nombre guardado es solo la MAC (por ejemplo 5A03), la caja
+    // se muestra vacía. La red sigue siendo DT- más esos 4 caracteres.
+    if (d.sufijo && escrito.toUpperCase() === String(d.sufijo).toUpperCase()) escrito = "";
+    cajaNombre.value = escrito;
   }
   if (document.activeElement !== document.getElementById("clave")) {
     document.getElementById("clave").value = d.clave_red || "";
@@ -310,7 +314,7 @@ function leerEstado(tambienPrograma) {
       setTimeout(function () { mirarPrograma(!d.wifi_casa_conectada, d.version, false); }, 0);
     }
   }).catch(function () {
-    document.getElementById("pastilla_version").textContent = tr("version");
+    document.getElementById("pastilla_version").textContent = "v" + ((ultimoEstado && ultimoEstado.version) || "1.0.4");
   });
 }
 function mostrarNotas(d) {

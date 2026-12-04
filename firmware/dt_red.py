@@ -18,6 +18,9 @@ su canal. Si falla, se dice el motivo (clave, red no encontrada o tiempo).
 # y el Wi-Fi de casa no llegaba a entrar.
 PM_RENDIMIENTO = 0xA11140
 ESPERA_CASA_MS = 30000
+# -2 sale al momento, antes de que el escaneo termine. No apagamos la
+# estación hasta que el intento lleve este rato.
+GRACIA_ESCANEO_MS = 5000
 PASO_MS = 250
 NOMBRE_LOCAL = "disparatimer"
 
@@ -73,6 +76,7 @@ def nombres_de_escaneo(filas):
 
 def escanear_nombres(sta, alimentar=None):
     try:
+        # scan() con la estación apagada no ve ninguna red.
         sta.active(True)
         if alimentar:
             alimentar()
@@ -207,7 +211,6 @@ def misma_subred(ip_a, ip_b, mascara="255.255.255.0"):
 
 def _empezar_intento(estado, reloj):
     sta = estado["sta"]
-    sta.active(True)
     try:
         sta.config(pm=PM_RENDIMIENTO)
     except Exception:
@@ -216,6 +219,9 @@ def _empezar_intento(estado, reloj):
         sta.disconnect()
     except Exception:
         pass
+    # disconnect() puede dejar la estación apagada. connect() solo
+    # funciona si active(True) va justo antes.
+    sta.active(True)
     if estado["casa_clave"]:
         sta.connect(estado["casa_nombre"], estado["casa_clave"])
     else:
@@ -281,9 +287,29 @@ def avanzar(estado, reloj, alimentar):
     if motivo == "ok":
         _casa_ok(estado)
         return True
-    # -1 aparece un momento mientras asocia. Solo cortamos ya
-    # si la clave es mala o la red no existe.
-    if motivo in ("clave", "no_encontrada"):
+    try:
+        encendida = bool(sta.active())
+    except Exception:
+        encendida = True
+    if not encendida:
+        # Algo (el punto de acceso o el reloj) la apagó a medias.
+        if estado.get("intento", 0) >= 2:
+            _cerrar_casa(estado, "fallo")
+            return True
+        try:
+            _empezar_intento(estado, reloj)
+        except Exception:
+            _cerrar_casa(estado, "fallo")
+            return True
+        return False
+    # -1 aparece un momento mientras asocia. La clave mala corta ya.
+    # «No encontrada» al instante es el escaneo sin terminar: esperamos.
+    if motivo == "clave":
+        _cerrar_casa(estado, motivo)
+        return True
+    if motivo == "no_encontrada":
+        if reloj.transcurrido(estado["inicio"]) < GRACIA_ESCANEO_MS:
+            return False
         _cerrar_casa(estado, motivo)
         return True
     if reloj.transcurrido(estado["inicio"]) < estado["limite_ms"]:
@@ -358,11 +384,17 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
         modo_ap = fabrica_wlan.AP_IF
         modo_sta = fabrica_wlan.STA_IF
     ap = fabrica_wlan(modo_ap)
+    sta = fabrica_wlan(modo_sta)
+    # La estación antes que el punto de acceso. Si el punto se enciende
+    # primero, el escaneo de casa responde «no encontrada» y se apaga.
+    try:
+        sta.active(True)
+    except Exception:
+        pass
     try:
         ap.active(False)
     except Exception:
         pass
-    sta = fabrica_wlan(modo_sta)
     # La red propia primero, para que la página conteste sin esperar a casa.
     # El nombre es DT- más el nombre, o DT- y los 4 últimos de la MAC.
     import dt_config

@@ -61,6 +61,7 @@ h1 { font-size: 1.35rem; font-weight: 650; margin: 0.15rem 0 0; color: var(--tex
   text-decoration: none;
   font-size: 0.95rem;
   min-height: 2.4rem;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .pastilla:hover { background: var(--acento); color: var(--texto); }
