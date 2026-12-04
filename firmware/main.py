@@ -167,6 +167,7 @@ def _programa():
         time.sleep_ms(ms)
 
     red = dt_red.arrancar(ajustes, reloj_espera, dormir, perro.alimentar)
+    red["anunciado"] = False
     from machine import Timer
 
     reloj = dt_exposicion.RelojPlaca(time, Timer)
@@ -264,6 +265,15 @@ def _programa():
     ultimo_led = time.ticks_ms()
     while True:
         perro.alimentar()
+        if dt_red.avanzar(red, reloj_espera, perro.alimentar):
+            if not red.get("anunciado"):
+                red["anunciado"] = True
+                ctx.aviso_red = red["aviso"]
+                ctx.motivo_red = red.get("motivo") or ""
+                if red.get("casa"):
+                    print("Wi-Fi de casa conectado.")
+                elif red["aviso"]:
+                    print(red["aviso"])
         aviso = dt_ordenes.mensaje_fin(ctx)
         if aviso is not None:
             destino, datos = aviso

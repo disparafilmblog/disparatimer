@@ -7,11 +7,11 @@
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.
 
-"""La red propia siempre se enciende.
+"""La red propia se enciende enseguida.
 
-El Wi-Fi de casa se intenta antes, en el mismo canal, y sin el modo
-de ahorro que corta la conexión. Si falla, se sigue con la red propia
-y se dice el motivo (clave, red no encontrada o tiempo).
+El Wi-Fi de casa se intenta a la vez, en segundo plano, sin el modo
+de ahorro que corta la conexión. Cuando entra, la red propia pasa a
+su canal. Si falla, se dice el motivo (clave, red no encontrada o tiempo).
 """
 
 # Sin ahorro de energía. El valor viejo 0x111022 dejaba el chip dormido
@@ -205,7 +205,8 @@ def misma_subred(ip_a, ip_b, mascara="255.255.255.0"):
     return True
 
 
-def _un_intento(sta, nombre, clave, reloj, dormir, alimentar, limite_ms):
+def _empezar_intento(estado, reloj):
+    sta = estado["sta"]
     sta.active(True)
     try:
         sta.config(pm=PM_RENDIMIENTO)
@@ -215,45 +216,117 @@ def _un_intento(sta, nombre, clave, reloj, dormir, alimentar, limite_ms):
         sta.disconnect()
     except Exception:
         pass
-    if clave:
-        sta.connect(nombre, clave)
+    if estado["casa_clave"]:
+        sta.connect(estado["casa_nombre"], estado["casa_clave"])
     else:
-        sta.connect(nombre)
-    inicio = reloj.ahora()
-    ultimo = 1
-    while reloj.transcurrido(inicio) < limite_ms:
+        sta.connect(estado["casa_nombre"])
+    estado["inicio"] = reloj.ahora()
+    estado["intento"] = estado.get("intento", 0) + 1
+
+
+def _aplicar_canal(ap, canal):
+    if not ap or not canal:
+        return
+    try:
+        ap.config(channel=canal)
+        return
+    except Exception:
+        pass
+    try:
+        ap.active(False)
+        ap.config(channel=canal)
+        ap.active(True)
+    except Exception:
+        pass
+
+
+def _casa_ok(estado):
+    canal = _canal(estado["sta"])
+    estado["canal"] = canal
+    _aplicar_canal(estado.get("ap"), canal)
+    reafirmar_salida(estado["sta"])
+    estado["casa"] = True
+    estado["motivo"] = "ok"
+    estado["aviso"] = ""
+    estado["fase"] = "lista"
+
+
+def _cerrar_casa(estado, motivo):
+    estado["casa"] = False
+    estado["motivo"] = motivo
+    estado["aviso"] = texto_aviso(motivo)
+    estado["fase"] = "lista"
+    try:
+        estado["sta"].active(False)
+    except Exception:
+        pass
+
+
+def avanzar(estado, reloj, alimentar):
+    """Un vistazo al Wi-Fi de casa. No se queda esperando.
+
+    True cuando el intento ya terminó (entró, falló o no había que hacerlo).
+    """
+    if estado.get("fase") != "casa":
+        return True
+    if alimentar:
         alimentar()
+    sta = estado["sta"]
+    try:
+        conectado = bool(sta.isconnected())
+    except Exception:
+        conectado = False
+    codigo = _estado(sta)
+    motivo = motivo_de_estado(codigo, conectado)
+    if motivo == "ok":
+        _casa_ok(estado)
+        return True
+    # -1 aparece un momento mientras asocia. Solo cortamos ya
+    # si la clave es mala o la red no existe.
+    if motivo in ("clave", "no_encontrada"):
+        _cerrar_casa(estado, motivo)
+        return True
+    if reloj.transcurrido(estado["inicio"]) < estado["limite_ms"]:
+        return False
+    final = "fallo" if codigo == -1 else "tiempo"
+    if estado.get("intento", 1) < 2:
         try:
-            conectado = bool(sta.isconnected())
+            _empezar_intento(estado, reloj)
+            return False
         except Exception:
-            conectado = False
-        ultimo = _estado(sta)
-        motivo = motivo_de_estado(ultimo, conectado)
-        if motivo == "ok":
-            return True, _canal(sta), "ok"
-        # -1 aparece un momento mientras asocia. Solo cortamos ya
-        # si la clave es mala o la red no existe.
-        if motivo in ("clave", "no_encontrada"):
-            return False, None, motivo
+            final = "fallo"
+    _cerrar_casa(estado, final)
+    return True
+
+
+def completar(estado, reloj, dormir, alimentar):
+    """Sigue con el Wi-Fi de casa hasta que termine. Lo usan las pruebas."""
+    while estado.get("fase") == "casa":
+        if avanzar(estado, reloj, alimentar):
+            break
         dormir(PASO_MS)
-    if ultimo == -1:
-        return False, None, "fallo"
-    return False, None, "tiempo"
+    return estado
 
 
 def intentar_casa(sta, nombre, clave, reloj, dormir, alimentar, limite_ms=None):
     if limite_ms is None:
         limite_ms = ESPERA_CASA_MS
-    nombre = (nombre or "").strip()
-    ultimo = "tiempo"
-    for _intento in (1, 2):
-        ok, canal, motivo = _un_intento(
-            sta, nombre, clave, reloj, dormir, alimentar, limite_ms
-        )
-        if ok or motivo in ("clave", "no_encontrada"):
-            return ok, canal, motivo
-        ultimo = motivo
-    return False, None, ultimo
+    estado = {
+        "ap": None,
+        "sta": sta,
+        "casa": False,
+        "aviso": "",
+        "motivo": "",
+        "fase": "casa",
+        "casa_nombre": (nombre or "").strip(),
+        "casa_clave": clave or "",
+        "limite_ms": limite_ms,
+        "intento": 0,
+        "canal": None,
+    }
+    _empezar_intento(estado, reloj)
+    completar(estado, reloj, dormir, alimentar)
+    return bool(estado["casa"]), estado.get("canal"), estado["motivo"]
 
 
 def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
@@ -276,34 +349,8 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     except Exception:
         pass
     sta = fabrica_wlan(modo_sta)
-    casa_ok = False
-    canal = None
-    motivo = ""
-    if ajustes.get("wifi_casa_activo") and (ajustes.get("wifi_casa_nombre") or "").strip():
-        try:
-            casa_ok, canal, motivo = intentar_casa(
-                sta,
-                ajustes.get("wifi_casa_nombre") or "",
-                ajustes.get("wifi_casa_clave") or "",
-                reloj,
-                dormir,
-                alimentar,
-            )
-        except Exception:
-            casa_ok = False
-            motivo = "fallo"
-        if not casa_ok:
-            try:
-                sta.active(False)
-            except Exception:
-                pass
-    else:
-        try:
-            sta.active(False)
-        except Exception:
-            pass
-    aviso = texto_aviso(motivo)
-    _configurar_ap(ap, ajustes["nombre_red"], ajustes["clave_red"], canal)
+    # La red propia primero, para que la página conteste sin esperar a casa.
+    _configurar_ap(ap, ajustes["nombre_red"], ajustes["clave_red"], None)
     ap.active(True)
     encendido = esperar_conexion(
         lambda: bool(ap.active()),
@@ -315,12 +362,29 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     )
     if not encendido:
         raise RuntimeError("red")
-    if casa_ok:
-        reafirmar_salida(sta)
-    return {
+    estado = {
         "ap": ap,
         "sta": sta,
-        "casa": casa_ok,
-        "aviso": aviso,
-        "motivo": motivo,
+        "casa": False,
+        "aviso": "",
+        "motivo": "",
+        "fase": "lista",
+        "casa_nombre": (ajustes.get("wifi_casa_nombre") or "").strip(),
+        "casa_clave": ajustes.get("wifi_casa_clave") or "",
+        "limite_ms": ESPERA_CASA_MS,
+        "intento": 0,
+        "canal": None,
+        "inicio": reloj.ahora(),
     }
+    if ajustes.get("wifi_casa_activo") and estado["casa_nombre"]:
+        try:
+            _empezar_intento(estado, reloj)
+            estado["fase"] = "casa"
+        except Exception:
+            _cerrar_casa(estado, "fallo")
+    else:
+        try:
+            sta.active(False)
+        except Exception:
+            pass
+    return estado

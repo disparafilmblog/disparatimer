@@ -52,7 +52,9 @@ class Red(unittest.TestCase):
             def config(self, *args, **kwargs):
                 if args and args[0] == "channel":
                     return 6
-                self.kwargs = kwargs
+                self.kwargs = dict(self.kwargs or {})
+                self.kwargs.update(kwargs)
+                self.configs = getattr(self, "configs", 0) + 1
 
         class Fabrica(object):
             AP_IF = 1
@@ -68,7 +70,7 @@ class Red(unittest.TestCase):
 
         return Fabrica()
 
-    def _arrancar(self, casa_ok, activo):
+    def _preparar(self, casa_ok, activo):
         reloj = RelojPaso()
         ajustes = dt_config.fabrica()
         ajustes["wifi_casa_activo"] = activo
@@ -83,6 +85,11 @@ class Red(unittest.TestCase):
         resultado = dt_red.arrancar(
             ajustes, reloj, dormir, lambda: alimentados.append(1), fabrica
         )
+        return resultado, fabrica, alimentados, reloj, dormir
+
+    def _arrancar(self, casa_ok, activo):
+        resultado, fabrica, alimentados, reloj, dormir = self._preparar(casa_ok, activo)
+        dt_red.completar(resultado, reloj, dormir, lambda: alimentados.append(1))
         return resultado, fabrica, alimentados
 
     def test_si_la_casa_falla_sigue_la_red_propia(self):
@@ -94,6 +101,17 @@ class Red(unittest.TestCase):
         self.assertTrue(ap.activo)
         self.assertEqual(ap.kwargs["pm"], dt_red.PM_RENDIMIENTO)
         self.assertTrue(alimentados)
+
+    def test_la_red_propia_arranca_sin_esperar_a_casa(self):
+        resultado, fabrica, _alimentados, reloj, dormir = self._preparar(False, True)
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
+        self.assertTrue(ap.activo)
+        self.assertEqual(reloj.ms, 0)
+        self.assertEqual(resultado["fase"], "casa")
+        self.assertFalse(resultado["casa"])
+        dt_red.completar(resultado, reloj, dormir, lambda: None)
+        self.assertEqual(resultado["motivo"], "tiempo")
+        self.assertGreaterEqual(reloj.ms, dt_red.ESPERA_CASA_MS)
 
     def test_casa_ok_comparte_canal(self):
         resultado, fabrica, _alimentados = self._arrancar(True, True)

@@ -8,3 +8,6 @@
 ## App de Android
 - [ ] Pantalla de ajustes dentro de la app, con las mismas opciones que la página (nombre, wifi de casa, wifi propio, actualizaciones), que funcione también por Bluetooth.
 - [ ] Rojo puro #FF0000 sobre negro.
+
+## Red Wi-Fi propia
+- [ ] El nombre de la red pasará a ser `DT-` seguido del nombre del temporizador. El de fábrica será `DT-XXXX`. La página de ajustes no dejará quitar el prefijo `DT-`, para que la app de Android reconozca cualquier red de un DisparaTimer. Hoy la red sigue llamándose `DISPARATIMER`. El plan está aprobado; el cambio, no.
