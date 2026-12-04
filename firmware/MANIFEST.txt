@@ -1,0 +1,21 @@
+# Archivos que se copian a la Pico. Uno por línea.
+# boot.py solo se instala por USB. La actualización por Wi-Fi no lo toca.
+boot.py
+main.py
+dt_version.py
+dt_protocolo.py
+dt_exposicion.py
+dt_reles.py
+dt_config.py
+dt_archivos.py
+dt_actualizacion.py
+dt_red.py
+dt_mdns.py
+dt_ble.py
+dt_http.py
+dt_ordenes.py
+dt_rutas.py
+dt_pagina.py
+dt_index.html.gz
+dt_estilos.css.gz
+dt_app.js.gz

@@ -1,0 +1,942 @@
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE.
+
+import json
+import os
+import unittest
+
+import soporte
+
+import dt_actualizacion
+import dt_mdns
+import dt_config
+import dt_http
+import dt_pagina
+import dt_red
+import dt_rutas
+
+
+class RelojPaso(object):
+    def __init__(self):
+        self.ms = 0
+
+    def ahora(self):
+        return self.ms
+
+    def transcurrido(self, inicio):
+        return self.ms - inicio
+
+
+class Red(unittest.TestCase):
+    def _fabrica(self, casa_ok):
+        class Wlan(object):
+            def __init__(self, modo):
+                self.modo = modo
+                self.activo = False
+                self.conectado = False
+                self.kwargs = None
+
+            def active(self, valor=None):
+                if valor is None:
+                    return self.activo
+                self.activo = bool(valor)
+
+            def connect(self, *_args):
+                self.conectado = casa_ok
+
+            def isconnected(self):
+                return self.activo and self.conectado
+
+            def config(self, *args, **kwargs):
+                if args and not kwargs:
+                    if args[0] == "channel":
+                        return 6
+                    if args[0] == "mac":
+                        return b"\x28\xcd\xc1\x00\x5a\x04"
+                self.kwargs = dict(self.kwargs or {})
+                self.kwargs.update(kwargs)
+                self.configs = getattr(self, "configs", 0) + 1
+
+        class Fabrica(object):
+            AP_IF = 1
+            STA_IF = 0
+
+            def __init__(self):
+                self.creados = []
+
+            def __call__(self, modo):
+                wlan = Wlan(modo)
+                self.creados.append(wlan)
+                return wlan
+
+        return Fabrica()
+
+    def _preparar(self, casa_ok, activo):
+        reloj = RelojPaso()
+        ajustes = dt_config.fabrica()
+        ajustes["wifi_casa_activo"] = activo
+        ajustes["wifi_casa_nombre"] = "CASA"
+        ajustes["wifi_casa_clave"] = "clave-casa"
+        alimentados = []
+
+        def dormir(ms):
+            reloj.ms += ms
+
+        fabrica = self._fabrica(casa_ok)
+        resultado = dt_red.arrancar(
+            ajustes, reloj, dormir, lambda: alimentados.append(1), fabrica
+        )
+        return resultado, fabrica, alimentados, reloj, dormir
+
+    def _arrancar(self, casa_ok, activo):
+        resultado, fabrica, alimentados, reloj, dormir = self._preparar(casa_ok, activo)
+        dt_red.completar(resultado, reloj, dormir, lambda: alimentados.append(1))
+        return resultado, fabrica, alimentados
+
+    def test_si_la_casa_falla_sigue_la_red_propia(self):
+        resultado, fabrica, alimentados = self._arrancar(False, True)
+        self.assertFalse(resultado["casa"])
+        self.assertEqual(resultado["motivo"], "tiempo")
+        self.assertIn("tiempo", resultado["aviso"])
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
+        self.assertTrue(ap.activo)
+        self.assertEqual(ap.kwargs["pm"], dt_red.PM_RENDIMIENTO)
+        self.assertTrue(alimentados)
+
+    def test_la_red_propia_arranca_sin_esperar_a_casa(self):
+        resultado, fabrica, _alimentados, reloj, dormir = self._preparar(False, True)
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
+        self.assertTrue(ap.activo)
+        self.assertEqual(reloj.ms, 0)
+        self.assertEqual(resultado["fase"], "casa")
+        self.assertFalse(resultado["casa"])
+        dt_red.completar(resultado, reloj, dormir, lambda: None)
+        self.assertEqual(resultado["motivo"], "tiempo")
+        self.assertGreaterEqual(reloj.ms, dt_red.ESPERA_CASA_MS)
+
+    def test_casa_ok_comparte_canal(self):
+        resultado, fabrica, _alimentados = self._arrancar(True, True)
+        self.assertTrue(resultado["casa"])
+        self.assertEqual(resultado["aviso"], "")
+        ap = [item for item in fabrica.creados if item.modo == 1][-1]
+        self.assertEqual(ap.kwargs["channel"], 6)
+        self.assertEqual(ap.kwargs["essid"], "DT-5A04")
+
+    def test_clave_mala_corta_enseguida(self):
+        class Sta(object):
+            def __init__(self):
+                self.nombre = ""
+                self.clave = ""
+
+            def active(self, valor=None):
+                return True
+
+            def config(self, *args, **kwargs):
+                return 11
+
+            def disconnect(self):
+                return None
+
+            def connect(self, nombre, clave=""):
+                self.nombre = nombre
+                self.clave = clave
+
+            def isconnected(self):
+                return False
+
+            def status(self):
+                return -3
+
+        reloj = RelojPaso()
+
+        def dormir(ms):
+            reloj.ms += ms
+
+        sta = Sta()
+        ok, _canal, motivo = dt_red.intentar_casa(
+            sta, "  Mi Red  ", "p@ss w0rd!", reloj, dormir, lambda: None, 30000
+        )
+        self.assertFalse(ok)
+        self.assertEqual(motivo, "clave")
+        self.assertEqual(sta.nombre, "Mi Red")
+        self.assertEqual(sta.clave, "p@ss w0rd!")
+        self.assertLess(reloj.ms, 1000)
+        self.assertIn("clave", dt_red.texto_aviso("clave"))
+        self.assertIn("2,4", dt_red.texto_aviso("no_encontrada"))
+
+    def test_la_estacion_esta_encendida_al_escanear_y_conectar(self):
+        class Sta(object):
+            def __init__(self):
+                self.activo = False
+                self.al_escanear = None
+                self.al_conectar = None
+
+            def active(self, valor=None):
+                if valor is None:
+                    return self.activo
+                self.activo = bool(valor)
+
+            def scan(self):
+                self.al_escanear = self.activo
+                return [(b"Lowi8ED0",)]
+
+            def config(self, *args, **kwargs):
+                return 6
+
+            def disconnect(self):
+                # En la placa, disconnect() deja la estación apagada.
+                self.activo = False
+
+            def connect(self, *_args):
+                self.al_conectar = self.activo
+
+            def isconnected(self):
+                return False
+
+            def status(self):
+                return 1
+
+        sta = Sta()
+        nombres = dt_red.escanear_nombres(sta)
+        self.assertTrue(sta.al_escanear)
+        self.assertEqual(nombres, ["Lowi8ED0"])
+        dt_red._empezar_intento(
+            {
+                "sta": sta,
+                "casa_nombre": "Lowi8ED0",
+                "casa_clave": "claveclave",
+                "intento": 0,
+            },
+            RelojPaso(),
+        )
+        self.assertTrue(sta.al_conectar)
+
+    def test_espera(self):
+        reloj = RelojPaso()
+        llamadas = {"n": 0}
+
+        def listo():
+            llamadas["n"] += 1
+            return llamadas["n"] >= 3
+
+        def dormir(ms):
+            reloj.ms += ms
+
+        self.assertTrue(
+            dt_red.esperar_conexion(listo, reloj, dormir, lambda: None, 1000, 100)
+        )
+        self.assertFalse(
+            dt_red.esperar_conexion(lambda: False, reloj, dormir, lambda: None, 500, 100)
+        )
+
+
+class Web(unittest.TestCase):
+    def setUp(self):
+        self.ctx = soporte.Contexto()
+        self.ctx.disco = soporte.Memoria()
+        self.ctx.ajustes = dt_config.fabrica()
+        self.ctx.ap = self
+        self.ctx.sta = self
+        self._conectado = False
+
+    def ifconfig(self):
+        return ("192.168.4.1", "", "", "")
+
+    def isconnected(self):
+        return self._conectado
+
+    def test_estado_sin_claves(self):
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx, "GET", "/api/estado", {}, b""
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["nombre_red"], "DT-0000")
+        self.assertEqual(datos["clave_red"], "DISPARAFILM")
+        self.assertEqual(datos["wifi_casa_clave"], "")
+        self.assertEqual(datos["nombre"], "")
+        self.assertEqual(datos["ip_propia"], "192.168.4.1")
+        self.assertFalse(datos["bluetooth"])
+        self.assertEqual(datos["bluetooth_nombre"], "")
+        self.assertFalse(datos["bluetooth_conectado"])
+        self.assertEqual(datos.get("motivo_red", ""), "")
+        self.assertFalse(datos["versiones_prueba"])
+
+    def test_estado_trae_motivo_y_versiones_de_prueba(self):
+        self.ctx.motivo_red = "clave"
+        self.ctx.ajustes["versiones_prueba"] = True
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/estado", {}, b"")
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["motivo_red"], "clave")
+        self.assertTrue(datos["versiones_prueba"])
+
+    def test_guardar_ajuste_no_reinicia_y_la_red_si(self):
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"ajuste_ms": 25, "nombre_red": "DISPARATIMER"}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertEqual(self.ctx.exposicion.ajuste_ms, 25)
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"nombre_red": "CUARTO-B", "ajuste_ms": 25}).encode(),
+        )
+        self.assertTrue(reiniciar)
+        self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-CUARTO-B")
+        self.ctx.ajustes["ajuste_ms"] = 25
+        self.ctx.exposicion.fijar_ajuste(25)
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"nombre_red": "CUARTO-B"}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertEqual(self.ctx.ajustes["ajuste_ms"], 25)
+        self.assertEqual(self.ctx.exposicion.ajuste_ms, 25)
+
+    def test_guardar_nombre_no_reinicia(self):
+        class Ble(object):
+            def __init__(self):
+                self.nombre = "DisparaTimer-0000"
+            def fijar_nombre(self, nombre):
+                self.nombre = nombre
+            def estado(self):
+                return {
+                    "bluetooth": True,
+                    "bluetooth_nombre": self.nombre,
+                    "bluetooth_conectado": False,
+                }
+        self.ctx.ble = Ble()
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"nombre": "Cuarto 2"}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertTrue(reiniciar)
+        self.assertEqual(self.ctx.ajustes["nombre"], "Cuarto-2")
+        self.assertEqual(self.ctx.ble.nombre, "DT-Cuarto-2")
+        self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-Cuarto-2")
+
+    def test_el_nombre_escrito_sigue_tras_reiniciar(self):
+        anterior = dt_config.SUFIJO_MAC
+        try:
+            dt_config.fijar_sufijo("5A03")
+            self.ctx.ajustes = dt_config.fabrica()
+            self.ctx.ajustes["nombre_red"] = "DT-5A03"
+            self.ctx.ajustes["nombre"] = ""
+            codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+                self.ctx,
+                "POST",
+                "/api/ajustes",
+                {},
+                json.dumps({"nombre": "Chechu"}).encode(),
+            )
+            self.assertEqual(codigo, 200, cuerpo)
+            self.assertTrue(reiniciar)
+            self.assertEqual(self.ctx.ajustes["nombre"], "Chechu")
+            self.assertEqual(self.ctx.ajustes["nombre_red"], "DT-Chechu")
+            dt_config.fijar_sufijo("0000")
+            cargado = dt_config.cargar(self.ctx.disco)
+            self.assertEqual(cargado["nombre"], "Chechu")
+            self.assertEqual(dt_config.ssid_de(dt_config.semilla(cargado), "5A03"), "DT-Chechu")
+            # Lo que había en la caja era la MAC, no un nombre. No se queda escrito.
+            dt_config.fijar_sufijo("5A03")
+            ok, otra = dt_config.validar({"nombre": "DT-5A03"}, dt_config.fabrica())
+            self.assertTrue(ok)
+            self.assertEqual(otra["nombre"], "")
+            self.assertEqual(otra["nombre_red"], "DT-5A03")
+        finally:
+            dt_config.SUFIJO_MAC = anterior
+
+    def test_reles_y_prueba(self):
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(
+            self.ctx, "POST", "/api/reles", {}, json.dumps({"accion": "intercambiar"}).encode()
+        )
+        self.assertEqual(json.loads(cuerpo.decode())["estado"], "manual")
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(
+            self.ctx, "POST", "/api/exponer", {}, json.dumps({"segundos": 5}).encode()
+        )
+        self.assertTrue(json.loads(cuerpo.decode())["ok"])
+        self.assertEqual(self.ctx.reles.ampliadora, 1)
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(
+            self.ctx, "POST", "/api/parar", {}, b"{}"
+        )
+        self.assertEqual(self.ctx.reles.ampliadora, 0)
+
+    def test_pagina_sin_subida_manual(self):
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(
+            self.ctx, "POST", "/api/firmware", {"x-archivo": "main.py"}, b"print(1)\n"
+        )
+        self.assertEqual(codigo, 404)
+        codigo, tipo, pagina, _r = dt_rutas.atender(self.ctx, "GET", "/", {}, b"")
+        self.assertEqual(codigo, 200)
+        self.assertEqual(tipo, "text/html; charset=utf-8")
+        import gzip
+        html = gzip.open(pagina.ruta_archivo, "rb").read()
+        pagina = html + dt_pagina.css_pagina() + dt_pagina.js_pagina()
+        self.assertNotIn(b"GP22", pagina)
+        self.assertNotIn(b"Avanzado", pagina)
+        self.assertNotIn(b'id="ajuste"', pagina)
+        self.assertIn(b"id6744536272", pagina)
+        self.assertNotIn("Jesús".encode("utf-8"), pagina)
+        self.assertIn(b"DISPARAFILM", pagina)
+        self.assertIn(b'class="marca"', pagina)
+        self.assertIn(b'class="pastilla"', pagina)
+        self.assertIn(b"text-align: center", pagina)
+        self.assertIn(b"M11.69 21.6H22.11V25.2", pagina)
+        self.assertNotIn(b'stroke="#F4F4EF"', pagina)
+        self.assertIn(b"#993333", pagina)
+        self.assertIn(b"#0F0F0F", pagina)
+        self.assertIn(b"#F4F4EF", pagina)
+        self.assertIn(b"#FBE4E0", pagina)
+        self.assertNotIn(b"Futura", pagina)
+        self.assertIn("Nombre de tu DisparaTimer".encode("utf-8"), pagina)
+        self.assertIn("El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("The name that will appear when you look for it over Bluetooth or Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn(b">v1.0.4<", pagina)
+        self.assertNotIn("Versión …".encode("utf-8"), pagina)
+        self.assertIn(b'id="prefijo_red"', pagina)
+        self.assertIn("La red Wi-Fi pasará a llamarse".encode("utf-8"), pagina)
+        self.assertIn("Your phone will disconnect".encode("utf-8"), pagina)
+        self.assertIn("Puedes conectar tu dispositivo por Bluetooth para controlarlo.".encode("utf-8"), pagina)
+        self.assertIn("Conecta DisparaTimer a tu red Wi-Fi".encode("utf-8"), pagina)
+        self.assertIn("Opcional, pero necesario para actualizar tu DisparaTimer.".encode("utf-8"), pagina)
+        self.assertIn("Cambia la contraseña para acceder al Wi-Fi generado por tu DisparaTimer.".encode("utf-8"), pagina)
+        self.assertIn("Buscar actualizaciones".encode("utf-8"), pagina)
+        self.assertIn("Prueba tu DisparaTimer desde aquí.".encode("utf-8"), pagina)
+        self.assertIn(b'id="test_rele"', pagina)
+        self.assertIn(b">5 segundos<", pagina)
+        self.assertIn("App iOS".encode("utf-8"), pagina)
+        self.assertIn("disparafilm.com".encode("utf-8"), pagina)
+        self.assertIn(b"https://disparafilm.com", pagina)
+        self.assertIn(b"https://instagram.disparafilm.com", pagina)
+        self.assertIn(b">Instagram<", pagina)
+        self.assertIn(b'target="_blank"', pagina)
+        self.assertIn("App Android".encode("utf-8"), pagina)
+        self.assertIn("elegir_red".encode("utf-8"), pagina)
+        self.assertIn("Otra red".encode("utf-8"), pagina)
+        self.assertNotIn("Usar también el Wi-Fi de casa".encode("utf-8"), pagina)
+        self.assertNotIn("En blanco = no cambiar".encode("utf-8"), pagina)
+        self.assertNotIn("Dirección en casa".encode("utf-8"), pagina)
+        self.assertIn(b">Actualizar<", pagina)
+        self.assertNotIn(b'id="casa_activa"', pagina)
+        self.assertNotIn(b'id="buscar_redes"', pagina)
+        self.assertNotIn(b'id="fabrica"', pagina)
+        self.assertNotIn("Encender ampliadora".encode("utf-8"), pagina)
+        self.assertIn("Tienes la última versión (".encode("utf-8"), pagina)
+        self.assertIn("You have the latest version (".encode("utf-8"), pagina)
+        self.assertIn("Hay una versión nueva: ".encode("utf-8"), pagina)
+        self.assertIn("Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.".encode("utf-8"), pagina)
+        self.assertIn("No he podido comprobar si hay actualizaciones.".encode("utf-8"), pagina)
+        self.assertIn("I could not check for updates.".encode("utf-8"), pagina)
+        self.assertIn("Recibir versiones de prueba".encode("utf-8"), pagina)
+        self.assertIn("Receive test versions".encode("utf-8"), pagina)
+        self.assertIn("página de soporte".encode("utf-8"), pagina)
+        self.assertIn(b"https://soportetimer.disparafilm.com", pagina)
+        self.assertIn(b"https://disparatimer.disparafilm.com", pagina)
+        self.assertIn(">Soporte<".encode("utf-8"), pagina)
+        self.assertIn(b"appearance: none", pagina)
+        self.assertIn(b"-webkit-appearance: none", pagina)
+        self.assertIn(b"background-position: right 0.8rem center", pagina)
+        self.assertIn(b"padding-right: 2.4rem", pagina)
+        self.assertIn(b'data-version="1.0.4"', pagina)
+        self.assertIn(b"dt_idioma", pagina)
+        self.assertIn(b'id="idioma_es"', pagina)
+        self.assertIn(b'id="idioma_en"', pagina)
+        self.assertIn(b'id="versiones_prueba"', pagina)
+        self.assertIn(b'id="reintentar"', pagina)
+        self.assertIn(b"class=\"punto", pagina)
+        self.assertIn(b"leerEstado(true)", pagina)
+        self.assertIn(b'type="text"', pagina)
+        self.assertNotIn(b'type="password"', pagina)
+        self.assertNotIn(b'type="file"', pagina)
+        self.assertNotIn("Subir archivos".encode("utf-8"), pagina)
+        self.assertNotIn(b"Futura", pagina)
+        self.assertEqual(html, dt_pagina.html_pagina())
+        self.assertIn(b'href="/estilos.css"', html)
+        self.assertIn(b'src="/app.js"', html)
+
+    def test_no_instala_durante_una_exposicion(self):
+        self.ctx.exposicion.iniciar(3)
+        codigo, _tipo, respuesta, _r = dt_rutas.atender(
+            self.ctx, "POST", "/api/actualizacion/instalar", {}, b"{}"
+        )
+        self.assertEqual(codigo, 409)
+
+    def test_estado_muestra_la_ip_de_casa(self):
+        class Sta(object):
+            def isconnected(self):
+                return True
+
+            def ifconfig(self):
+                return ("192.168.1.40", "", "", "")
+
+        self.ctx.sta = Sta()
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/estado", {}, b"")
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["ip_casa"], "192.168.1.40")
+        self.assertTrue(datos["wifi_casa_conectada"])
+
+    def test_parser_http(self):
+        crudo = (
+            b"POST /api/parar HTTP/1.1\r\n"
+            b"Content-Length: 2\r\n"
+            b"X-Archivo: main.py\r\n"
+            b"\r\n"
+            b"{}"
+        )
+        metodo, ruta, cab, cuerpo = dt_http.partir_cabecera(crudo)
+        self.assertEqual(metodo, "POST")
+        self.assertEqual(ruta, "/api/parar")
+        self.assertEqual(cab["x-archivo"], "main.py")
+        self.assertEqual(cuerpo, b"{}")
+        respuesta = dt_http.formatear_respuesta(200, "text/plain", "ok")
+        self.assertTrue(respuesta.startswith(b"HTTP/1.0 200 OK\r\n"))
+        self.assertIn(b"\r\n\r\nok", respuesta)
+
+
+    def test_actualizar_desde_1_0_0_trae_la_pagina_y_el_nombre(self):
+        """Una placa con 1.0.0 instala la página nueva y el tratamiento del nombre."""
+        import hashlib
+
+        firmware = soporte.FIRMWARE
+        antiguos = {
+            "dt_pagina.py": "Ajustes antiguos sin disparafilm.com",
+            "dt_config.py": "config antigua sin filtrar_nombre",
+            "main.py": "main 1.0.0",
+            "dt_version.py": 'VERSION = "1.0.0"\n',
+        }
+        for nombre, texto in antiguos.items():
+            self.ctx.disco.escribir(nombre, texto.encode("utf-8"))
+        # Un config.json de 1.0.0, sin el campo nombre.
+        self.ctx.disco.escribir(
+            "config.json",
+            b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}',
+        )
+
+        manifiestos = []
+        with open(os.path.join(firmware, "MANIFEST.txt"), encoding="utf-8") as archivo:
+            for linea in archivo:
+                linea = linea.split("#", 1)[0].strip()
+                if linea:
+                    manifiestos.append(linea)
+        self.assertIn("dt_pagina.py", manifiestos)
+        self.assertIn("dt_config.py", manifiestos)
+        self.assertIn("dt_ble.py", manifiestos)
+        self.assertIn("dt_rutas.py", manifiestos)
+
+        contenidos = {}
+        sumas = []
+        for nombre in manifiestos:
+            datos = open(os.path.join(firmware, nombre), "rb").read()
+            contenidos[nombre] = datos
+            sumas.append(hashlib.sha256(datos).hexdigest() + "  " + nombre)
+        contenidos["SHA256SUMS.txt"] = ("\n".join(sumas) + "\n").encode("utf-8")
+
+        # Como lo haría una placa 1.0.0: todos los .py menos boot.py, y las sumas.
+        cuerpo_github = json.dumps({
+            "tag_name": "v1.0.3-beta",
+            "assets": [
+                {"name": n, "browser_download_url": "https://example/" + n}
+                for n in list(manifiestos) + ["SHA256SUMS.txt"]
+            ],
+        })
+        resumen = dt_actualizacion.resumir_publicacion("1.0.0", cuerpo_github)
+        self.assertTrue(resumen["hay_nueva"])
+        self.assertEqual(resumen["version_remota"], "1.0.3-beta")
+        nombres_ota = [item["nombre"] for item in resumen["archivos"]]
+        for clave in ("dt_pagina.py", "dt_config.py", "main.py", "dt_ble.py", "dt_rutas.py", "dt_version.py", "SHA256SUMS.txt"):
+            self.assertIn(clave, nombres_ota)
+        self.assertNotIn("boot.py", nombres_ota)
+        for nombre in nombres_ota:
+            if nombre.endswith(".py"):
+                self.assertTrue(dt_actualizacion.nombre_permitido(nombre), nombre)
+
+        def leer(url, _alimentar=None):
+            return contenidos.get(url.rsplit("/", 1)[-1])
+
+        self.ctx.leer_url = leer
+        codigo, _tipo, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({"archivos": resumen["archivos"]}).encode(),
+        )
+        self.assertEqual(codigo, 200, cuerpo)
+        self.assertTrue(reiniciar)
+        self.assertTrue(json.loads(cuerpo.decode())["ok"])
+        import gzip
+        pagina = gzip.decompress(self.ctx.disco.leer("dt_index.html.gz"))
+        self.assertIn(b"disparafilm.com", pagina)
+        self.assertIn(b"https://instagram.disparafilm.com", pagina)
+        self.assertIn(b"M11.69 21.6H22.11V25.2", pagina)
+        self.assertTrue(dt_actualizacion.nombre_permitido("dt_index.html.gz"))
+        self.assertNotIn(b"Ajustes antiguos", pagina)
+        config_py = self.ctx.disco.leer("dt_config.py")
+        self.assertIn(b"def filtrar_nombre", config_py)
+        self.assertIn(b'VERSION = "1.0.4"', self.ctx.disco.leer("dt_version.py"))
+        # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
+        self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
+        cargado = dt_config.cargar(self.ctx.disco)
+        self.assertEqual(cargado["nombre_red"], "DT-0000")
+        self.assertEqual(cargado["nombre"], "")
+        self.assertEqual(cargado["clave_red"], "DISPARAFILM")
+
+
+class PaginaNueva(unittest.TestCase):
+    def setUp(self):
+        self.ctx = soporte.Contexto()
+        self.ctx.disco = soporte.Memoria()
+        self.ctx.ajustes = dt_config.fabrica()
+        self.ctx.ap = self
+        self.ctx.sta = self
+        self.ctx.version = "1.0.0"
+        self.ctx.tiene_internet = lambda: False
+
+    def ifconfig(self):
+        return ("192.168.4.1", "", "", "")
+
+    def isconnected(self):
+        return False
+
+    def test_fabrica_deja_el_programa(self):
+        self.ctx.disco.escribir(dt_config.ARCHIVO, b'{"nombre_red":"OTRA"}')
+        codigo, _t, cuerpo, reiniciar = dt_rutas.atender(
+            self.ctx, "POST", "/api/fabrica", {}, b"{}"
+        )
+        self.assertEqual(codigo, 200)
+        self.assertTrue(reiniciar)
+        self.assertFalse(self.ctx.disco.existe(dt_config.ARCHIVO))
+        self.assertTrue(json.loads(cuerpo.decode())["ok"])
+
+    def test_lista_de_redes(self):
+        self.ctx.escanear = lambda: ["Casa", "Taller"]
+        _c, _t, cuerpo, _r = dt_rutas.atender(self.ctx, "GET", "/api/redes", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["redes"], ["Casa", "Taller"])
+        self.assertEqual(
+            dt_red.nombres_de_escaneo([(b"Casa\x00",), ("",), (b"Otra",), (b"Casa",)]),
+            ["Casa", "Otra"],
+        )
+
+    def test_publicacion_mas_nueva(self):
+        cuerpo = json.dumps({
+            "tag_name": "v1.2.0",
+            "assets": [
+                {"name": "main.py", "browser_download_url": "https://example/main.py"},
+                {"name": "boot.py", "browser_download_url": "https://example/boot.py"},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "https://example/sums"},
+            ],
+        })
+        resumen = dt_actualizacion.resumir_publicacion("1.0.0", cuerpo)
+        self.assertTrue(resumen["hay_nueva"])
+        nombres = [item["nombre"] for item in resumen["archivos"]]
+        self.assertIn("main.py", nombres)
+        self.assertNotIn("boot.py", nombres)
+        self.assertFalse(dt_actualizacion.resumir_publicacion("1.2.0", cuerpo)["hay_nueva"])
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        self.assertFalse(json.loads(datos.decode())["internet"])
+
+
+    def test_publicacion_404_no_dice_sin_internet(self):
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.consultar_url = lambda _url: {
+            "error": "http",
+            "codigo": 404,
+            "cuerpo": b'{"message":"Not Found"}',
+        }
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertTrue(cuerpo["internet"])
+        self.assertEqual(cuerpo["error"], "no_publicacion")
+        self.assertFalse(cuerpo["hay_nueva"])
+
+    def test_publicacion_con_red_caida(self):
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.consultar_url = lambda _url: {
+            "error": "dns",
+            "codigo": 0,
+            "cuerpo": b"",
+        }
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertTrue(cuerpo["internet"])
+        self.assertEqual(cuerpo["error"], "dns")
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        visto = json.loads(diagnostico.decode())
+        self.assertEqual(visto["error"], "dns")
+        self.assertTrue(visto["internet"])
+
+    def test_versiones_de_prueba_piden_la_lista_y_no_reinician(self):
+        vistas = []
+        self.ctx.tiene_internet = lambda: True
+        self.ctx.ajustes["versiones_prueba"] = True
+
+        def consultar(url):
+            vistas.append(url)
+            return {
+                "error": "",
+                "codigo": 200,
+                "cuerpo": json.dumps([
+                    {
+                        "tag_name": "v1.0.2",
+                        "prerelease": False,
+                        "draft": False,
+                        "body": "",
+                        "assets": [],
+                    },
+                    {
+                        "tag_name": "v1.2.0",
+                        "prerelease": True,
+                        "draft": False,
+                        "body": "## Español\n- Beta\n\n## English\n- Beta",
+                        "assets": [{"name": "main.py", "browser_download_url": "https://x/main.py"}],
+                    },
+                ]).encode(),
+            }
+
+        self.ctx.consultar_url = consultar
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertEqual(vistas, [dt_actualizacion.URL_LISTA])
+        self.assertIn("per_page=1", dt_actualizacion.URL_LISTA)
+        self.assertTrue(cuerpo["hay_nueva"])
+        self.assertEqual(cuerpo["version_remota"], "1.2.0")
+        self.assertTrue(cuerpo["prueba"])
+        self.assertEqual(cuerpo["notas_es"], "- Beta")
+        self.assertEqual(cuerpo["notas_en"], "- Beta")
+        codigo, _tipo, respuesta, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/ajustes",
+            {},
+            json.dumps({"versiones_prueba": True}).encode(),
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(reiniciar)
+        self.assertTrue(json.loads(respuesta.decode())["ok"])
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        visto = json.loads(diagnostico.decode())
+        self.assertEqual(visto["version_remota"], "1.2.0")
+        self.assertEqual(visto["error"], "")
+
+    def test_la_consulta_fallida_queda_en_el_diagnostico(self):
+        self.ctx.tiene_internet = lambda: True
+
+        def reventar(_url):
+            raise MemoryError
+
+        self.ctx.consultar_url = reventar
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertEqual(cuerpo["error"], "memoria")
+        self.assertFalse(cuerpo["hay_nueva"])
+        _c, _t, diagnostico, _r = dt_rutas.atender(self.ctx, "GET", "/api/diagnostico", {}, b"")
+        self.assertEqual(json.loads(diagnostico.decode())["error"], "memoria")
+
+
+class DnsYSalida(unittest.TestCase):
+    def test_misma_subred(self):
+        self.assertTrue(dt_red.misma_subred("192.168.4.1", "192.168.4.20"))
+        self.assertFalse(dt_red.misma_subred("192.168.4.1", "192.168.1.10"))
+        self.assertFalse(dt_red.misma_subred("no-ip", "192.168.4.1"))
+
+    def test_reafirmar_salida(self):
+        class Sta(object):
+            def __init__(self):
+                self.conectado = True
+                self.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.1.1")
+                self.puesto = None
+
+            def isconnected(self):
+                return self.conectado
+
+            def ifconfig(self, valor=None):
+                if valor is None:
+                    return self.cfg
+                self.puesto = valor
+
+        sta = Sta()
+        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.1.1")
+        self.assertTrue(dt_red.reafirmar_salida(sta))
+        self.assertEqual(sta.puesto, sta.cfg)
+        sta.conectado = False
+        self.assertFalse(dt_red.reafirmar_salida(sta))
+
+    def test_dns_a_y_consultar_404(self):
+        consulta = dt_actualizacion.construir_consulta_dns("api.github.com", 0x1234)
+        self.assertTrue(consulta.startswith(dt_actualizacion._u16(0x1234)))
+        # Respuesta mínima: misma pregunta y una respuesta A 1.2.3.4
+        # con puntero al nombre.
+        respuesta = consulta[:12]
+        # ancount = 1
+        respuesta = respuesta[:6] + dt_actualizacion._u16(1) + respuesta[8:]
+        respuesta += consulta[12:]  # la pregunta
+        respuesta += b"\xc0\x0c" + dt_actualizacion._u16(1) + dt_actualizacion._u16(1)
+        respuesta += b"\x00\x00\x00\x3c" + dt_actualizacion._u16(4) + bytes([1, 2, 3, 4])
+        self.assertEqual(dt_actualizacion.parsear_respuesta_dns(respuesta, 0x1234), "1.2.3.4")
+
+        def udp(peticion, servidor):
+            self.assertEqual(servidor, "192.168.1.1")
+            return respuesta
+
+        self.assertEqual(
+            dt_actualizacion.resolver_host(
+                "api.github.com", dns="192.168.1.1", _udp=udp
+            ),
+            "1.2.3.4",
+        )
+
+        def abrir(_host, _ruta):
+            return b"HTTP/1.0 404 Not Found\r\nContent-Length: 2\r\n\r\n{}"
+
+        resultado = dt_actualizacion.consultar_url(
+            "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
+        )
+        self.assertEqual(resultado["codigo"], 404)
+        self.assertEqual(resultado["error"], "http")
+        self.assertIn("detalle", resultado)
+
+        def abrir_lento(_host, _ruta):
+            raise OSError(110, "timed out")
+
+        lento = dt_actualizacion.consultar_url(
+            "https://api.github.com/repos/x/y/releases?per_page=1",
+            _abrir=abrir_lento,
+        )
+        # Llegó al momento: no es una espera de red. El diagnóstico trae el errno.
+        self.assertEqual(lento["error"], "red")
+        self.assertIn("110", lento["detalle"])
+        self.assertIn("110", lento.get("excepcion") or "")
+        self.assertEqual(lento["errno"], 110)
+        self.assertLess(lento["transcurrido_ms"], 1000)
+        codigo, detalle = dt_actualizacion.clasificar_error(OSError(110, "timed out"), 6000)
+        self.assertEqual(codigo, "tiempo")
+        self.assertIn("110", detalle)
+        codigo, detalle = dt_actualizacion.clasificar_error(OSError(11, "EAGAIN"), 0)
+        self.assertNotEqual(codigo, "tiempo")
+        self.assertIn("11", detalle)
+        self.assertIsNone(
+            dt_actualizacion.leer_url(
+                "https://api.github.com/repos/x/y/releases/latest", _abrir=abrir
+            )
+        )
+
+
+class Mdns(unittest.TestCase):
+    def test_pregunta_y_respuesta_a(self):
+        consulta = (
+            dt_mdns._u16(0x1234)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("disparatimer.local")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+        va, unicast = dt_mdns.es_pregunta_nuestra(consulta)
+        self.assertTrue(va)
+        self.assertFalse(unicast)
+        paquete = dt_mdns.construir_respuesta(consulta, "192.168.4.1")
+        self.assertEqual(paquete[:2], dt_mdns._u16(0x1234))
+        self.assertIn(bytes([192, 168, 4, 1]), paquete)
+        self.assertTrue(dt_mdns.es_pregunta_nuestra(consulta)[0])
+        otra = consulta[:-4] + dt_mdns._u16(12) + dt_mdns._u16(1)  # PTR
+        self.assertFalse(dt_mdns.es_pregunta_nuestra(otra)[0])
+
+    def test_ip_segun_el_origen(self):
+        self.assertEqual(
+            dt_mdns.ip_para("192.168.4.8", "192.168.4.1", "192.168.1.40"),
+            "192.168.4.1",
+        )
+        self.assertEqual(
+            dt_mdns.ip_para("192.168.1.10", "192.168.4.1", "192.168.1.40"),
+            "192.168.1.40",
+        )
+
+    def test_atender_no_bloquea_si_no_hay_datos(self):
+        class Sock(object):
+            def recvfrom(self, _n):
+                raise OSError("vacio")
+        self.assertFalse(dt_mdns.atender(Sock(), "192.168.4.1", ""))
+
+
+class VentanaInstalador(unittest.TestCase):
+    def test_ventana(self):
+        import main as programa
+        self.assertTrue(programa.ventana_instalador(lambda _ms: [1], 100))
+        self.assertFalse(programa.ventana_instalador(lambda _ms: [], 100))
+        def falla(_ms):
+            raise OSError("stdin")
+        self.assertFalse(programa.ventana_instalador(falla, 100))
+
+
+
+class Manifiesto(unittest.TestCase):
+    def test_todos_los_py_estan_en_la_lista(self):
+        ruta = os.path.join(soporte.FIRMWARE, "MANIFEST.txt")
+        lista = []
+        for linea in open(ruta, encoding="utf-8"):
+            linea = linea.split("#", 1)[0].strip()
+            if linea:
+                lista.append(linea)
+        presentes = [
+            nombre
+            for nombre in os.listdir(soporte.FIRMWARE)
+            if nombre.endswith(".py")
+        ]
+        presentes_py = [nombre for nombre in lista if nombre.endswith(".py")]
+        self.assertEqual(sorted(presentes_py), sorted(presentes))
+        self.assertIn("dt_index.html.gz", lista)
+        self.assertIn("dt_estilos.css.gz", lista)
+        self.assertIn("dt_app.js.gz", lista)
+        import gzip
+        pares = (
+            ("www/index.html", "dt_index.html.gz"),
+            ("www/estilos.css", "dt_estilos.css.gz"),
+            ("www/app.js", "dt_app.js.gz"),
+        )
+        for fuente, comprimido in pares:
+            crudo = open(os.path.join(soporte.FIRMWARE, fuente), "rb").read()
+            self.assertEqual(
+                gzip.decompress(open(os.path.join(soporte.FIRMWARE, comprimido), "rb").read()),
+                crudo,
+                comprimido,
+            )
+        for nombre in lista:
+            self.assertTrue(os.path.isfile(os.path.join(soporte.FIRMWARE, nombre)))
+
+
+class Aviso(unittest.TestCase):
+    def test_cabeceras_citan_al_autor_original(self):
+        for nombre in ("main.py", "boot.py", "dt_protocolo.py"):
+            texto = open(os.path.join(soporte.FIRMWARE, nombre), encoding="utf-8").read()
+            self.assertIn("© 2026 Disparafilm", texto, nombre)
+            self.assertNotIn("Jesús", texto, nombre)
+            self.assertIn("Basado en el trabajo original de visogonzalez (GPL-3.0)", texto, nombre)
+            self.assertIn("GPL", texto, nombre)
+            self.assertIn("com.ebookfrenzy.disparafilmtimer", texto, nombre)
+
+
+
+
+if __name__ == "__main__":
+    unittest.main()

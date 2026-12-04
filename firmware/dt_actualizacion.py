@@ -1,0 +1,815 @@
+# DisparaTimer — guardar un firmware nuevo y cambiarlo con red de seguridad.
+# © 2026 Disparafilm
+# Basado en el trabajo original de visogonzalez (GPL-3.0)
+# Copyright (C) 2024 Juan Carlos Viso (visogonzalez)
+# Licencia: GNU GPL v3.0 únicamente. Ver LICENSE en la raíz del repositorio.
+# https://github.com/visogonzalez/DisparaTimer
+# App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
+# Modificado en diciembre de 2026.
+
+"""Actualización por la red de la propia Pico.
+
+1. El archivo llega entero y se guarda como nombre.nuevo.
+2. Se comprueba el tamaño y, si vino, la suma SHA-256.
+3. Al aplicar, el archivo que está en uso pasa a nombre.copia,
+   el nuevo ocupa su sitio y se anota actualizacion.pendiente.
+4. boot.py, que no se actualiza por la red, cuenta los arranques.
+   Si el programa nuevo no confirma, devuelve las copias.
+
+boot.py no se acepta aquí a propósito: si un boot.py malo se
+instalara por la red, ya no habría quién deshiciera el cambio.
+"""
+
+import hashlib
+import json
+
+ARCHIVO_PENDIENTE = "actualizacion.pendiente"
+ARCHIVO_INTENTOS = "intentos.arranque"
+UMBRAL_INTENTOS = 2
+MAX_BYTES = 200000
+
+
+ESTATICOS = (
+    "dt_index.html.gz",
+    "dt_estilos.css.gz",
+    "dt_app.js.gz",
+)
+
+
+def nombre_permitido(nombre):
+    if nombre in ESTATICOS:
+        return True
+    if not nombre or nombre != nombre.strip():
+        return False
+    if "/" in nombre or "\\" in nombre or ".." in nombre:
+        return False
+    if nombre == "main.py":
+        return True
+    if not nombre.startswith("dt_") or not nombre.endswith(".py"):
+        return False
+    medio = nombre[3:-3]
+    if not medio:
+        return False
+    for caracter in medio:
+        if caracter not in "abcdefghijklmnopqrstuvwxyz0123456789_":
+            return False
+    return True
+
+
+def _sha256(contenido):
+    return hashlib.sha256(contenido).hexdigest()
+
+
+def guardar_temporal(disco, nombre, contenido, sha_esperado=None, tamano_esperado=None):
+    if not nombre_permitido(nombre):
+        return False, "nombre"
+    if not isinstance(contenido, (bytes, bytearray)):
+        return False, "tamano"
+    contenido = bytes(contenido)
+    if len(contenido) < 1 or len(contenido) > MAX_BYTES:
+        return False, "tamano"
+    if tamano_esperado is not None and int(tamano_esperado) != len(contenido):
+        return False, "tamano"
+    digest = _sha256(contenido)
+    if sha_esperado:
+        if sha_esperado.strip().lower() != digest:
+            return False, "hash"
+    disco.escribir(nombre + ".nuevo", contenido)
+    disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+    return True, digest
+
+
+def _nombres_preparados(disco):
+    encontrados = []
+    for nombre in disco.listar():
+        if nombre.endswith(".nuevo"):
+            base = nombre[:-6]
+            if nombre_permitido(base) and base not in encontrados:
+                encontrados.append(base)
+    encontrados.sort()
+    return encontrados
+
+
+def aplicar(disco, nombres=None, hashes=None):
+    """Cambia los archivos ya comprobados. No reinicia la placa."""
+    if nombres is None:
+        nombres = _nombres_preparados(disco)
+    else:
+        nombres = list(nombres)
+    if not nombres:
+        return False, "vacio"
+    vistos = []
+    for nombre in nombres:
+        if not nombre_permitido(nombre):
+            return False, "nombre"
+        if nombre in vistos:
+            continue
+        vistos.append(nombre)
+    for nombre in vistos:
+        if not disco.existe(nombre + ".nuevo") or not disco.existe(nombre + ".sha256"):
+            return False, "falta"
+        contenido = disco.leer(nombre + ".nuevo")
+        esperado = disco.leer(nombre + ".sha256").decode("ascii").strip()
+        if _sha256(contenido) != esperado:
+            return False, "hash"
+        if hashes and nombre in hashes:
+            if hashes[nombre].strip().lower() != esperado:
+                return False, "hash"
+    # main.py se sustituye el último. La nota de pendiente se escribe
+    # antes de mover nada, para que un corte de luz a medias se deshaga.
+    orden = [n for n in vistos if n != "main.py"]
+    if "main.py" in vistos:
+        orden.append("main.py")
+    disco.escribir(ARCHIVO_PENDIENTE, ("\n".join(orden) + "\n").encode("utf-8"))
+    if disco.existe(ARCHIVO_INTENTOS):
+        disco.borrar(ARCHIVO_INTENTOS)
+    for nombre in orden:
+        if disco.existe(nombre):
+            disco.renombrar(nombre, nombre + ".copia")
+        disco.renombrar(nombre + ".nuevo", nombre)
+        if disco.existe(nombre + ".sha256"):
+            disco.borrar(nombre + ".sha256")
+    return True, "ok"
+
+
+def confirmar_arranque(disco):
+    disco.borrar(ARCHIVO_PENDIENTE)
+    disco.borrar(ARCHIVO_INTENTOS)
+
+
+def version_a_numeros(texto):
+    if not texto:
+        return None
+    limpio = str(texto).strip()
+    if limpio[:1] in ("v", "V"):
+        limpio = limpio[1:]
+    numeros = []
+    for parte in limpio.split("."):
+        cifras = ""
+        for caracter in parte:
+            if caracter < "0" or caracter > "9":
+                break
+            cifras += caracter
+        if not cifras:
+            return None
+        numeros.append(int(cifras))
+    if not numeros:
+        return None
+    while len(numeros) < 3:
+        numeros.append(0)
+    return tuple(numeros[:3])
+
+
+def parsear_sumas(texto):
+    if isinstance(texto, bytes):
+        texto = texto.decode("utf-8", "replace")
+    mapa = {}
+    for linea in (texto or "").splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        trozos = linea.split()
+        if len(trozos) < 2:
+            continue
+        mapa[trozos[-1]] = trozos[0].lower()
+    return mapa
+
+
+def _titulo_seccion(linea):
+    texto = (linea or "").strip()
+    if not texto.startswith("##"):
+        return ""
+    return texto.lstrip("#").strip().lower()
+
+
+def partir_notas(cuerpo):
+    """Separa las notas ## Español / ## English. Si no hay apartados, el mismo texto vale para ambos."""
+    if isinstance(cuerpo, bytes):
+        cuerpo = cuerpo.decode("utf-8", "replace")
+    cuerpo = cuerpo or ""
+    actual = ""
+    bloques = {"es": [], "en": []}
+    aliases = {
+        "español": "es",
+        "espanol": "es",
+        "spanish": "es",
+        "english": "en",
+        "inglés": "en",
+        "ingles": "en",
+    }
+    hay_apartados = False
+    general = []
+    for linea in cuerpo.replace("\r\n", "\n").split("\n"):
+        clave = aliases.get(_titulo_seccion(linea))
+        if clave:
+            hay_apartados = True
+            actual = clave
+            continue
+        if hay_apartados:
+            if actual:
+                bloques[actual].append(linea)
+        else:
+            general.append(linea)
+
+    def _juntar(lineas):
+        return "\n".join(lineas).strip()
+
+    if hay_apartados:
+        return {"es": _juntar(bloques["es"]), "en": _juntar(bloques["en"])}
+    mismo = _juntar(general)
+    return {"es": mismo, "en": mismo}
+
+
+def _archivos_de(datos):
+    archivos = []
+    for asset in datos.get("assets") or []:
+        nombre = asset.get("name") or ""
+        url = asset.get("browser_download_url") or ""
+        if (
+            nombre in ESTATICOS
+            or nombre == "SHA256SUMS.txt"
+            or (nombre.endswith(".py") and nombre != "boot.py")
+        ):
+            archivos.append({"nombre": nombre, "url": url, "sha256": ""})
+    return archivos
+
+
+def elegir_publicacion(lista, incluir_pruebas):
+    """La publicación más nueva según la versión. Nunca una anterior."""
+    mejor = None
+    mejor_ver = None
+    for item in lista or []:
+        if not isinstance(item, dict) or item.get("draft"):
+            continue
+        if not incluir_pruebas and item.get("prerelease"):
+            continue
+        ver = version_a_numeros(item.get("tag_name") or "")
+        if not ver:
+            continue
+        if mejor_ver is None or ver > mejor_ver:
+            mejor = item
+            mejor_ver = ver
+    return mejor
+
+
+def resumir_publicacion(version_local, cuerpo_json, incluir_pruebas=False):
+    """Qué dice la publicación de GitHub respecto a esta placa."""
+    if isinstance(cuerpo_json, bytes):
+        cuerpo_json = cuerpo_json.decode("utf-8", "replace")
+    datos = json.loads(cuerpo_json)
+    if isinstance(datos, list):
+        datos = elegir_publicacion(datos, incluir_pruebas) or {}
+    elif not incluir_pruebas and datos.get("prerelease"):
+        datos = {}
+    etiqueta = str(datos.get("tag_name") or "").strip()
+    if etiqueta[:1] in ("v", "V"):
+        etiqueta = etiqueta[1:]
+    archivos = _archivos_de(datos)
+    local = version_a_numeros(version_local)
+    remota = version_a_numeros(etiqueta)
+    # Solo se ofrece una versión más nueva. Nunca se baja de una beta.
+    hay_nueva = bool(local and remota and remota > local)
+    notas = partir_notas(datos.get("body") or "")
+    return {
+        "version_local": version_local,
+        "version_remota": etiqueta,
+        "hay_nueva": hay_nueva,
+        "archivos": archivos,
+        "notas_es": notas["es"],
+        "notas_en": notas["en"],
+        "prueba": bool(datos.get("prerelease")),
+    }
+
+
+def partir_respuesta_http(datos):
+    if not datos or b"\r\n\r\n" not in datos:
+        return 0, {}, b""
+    cabeza, cuerpo = datos.split(b"\r\n\r\n", 1)
+    lineas = cabeza.decode("latin-1").split("\r\n")
+    try:
+        codigo = int(lineas[0].split(" ")[1])
+    except (IndexError, ValueError):
+        codigo = 0
+    cabeceras = {}
+    for linea in lineas[1:]:
+        if ":" not in linea:
+            continue
+        clave, valor = linea.split(":", 1)
+        cabeceras[clave.strip().lower()] = valor.strip()
+    largo = cabeceras.get("content-length")
+    if largo and largo.isdigit():
+        cuerpo = cuerpo[: int(largo)]
+    return codigo, cabeceras, cuerpo
+
+
+# Por debajo de los 8 s del perro guardián. El cifrado a GitHub, con
+# el reloj de la Pico sin poner en hora, es lo que antes salía como
+# «Error de red» aunque el Wi-Fi de casa sí estuviera conectado.
+TIEMPO_HTTPS_S = 6
+TIEMPO_DNS_S = 1
+TOPE_RESPUESTA = 24576
+
+
+class FalloHttps(Exception):
+    def __init__(self, error, detalle="", origen=None, transcurrido_ms=None):
+        self.error = error
+        self.detalle = detalle or ""
+        self.origen = origen
+        self.transcurrido_ms = transcurrido_ms
+
+
+def mem_libre():
+    try:
+        import gc
+
+        gc.collect()
+        return gc.mem_free()
+    except Exception:
+        return None
+
+
+def _texto_error(error):
+    """La excepción tal cual, para /api/diagnostico."""
+    try:
+        texto = repr(error)
+    except Exception:
+        texto = type(error).__name__
+    if len(texto) > 180:
+        texto = texto[:180]
+    return texto
+
+
+def _errno_de(error):
+    if isinstance(error, OSError) and getattr(error, "args", None):
+        return error.args[0]
+    return None
+
+
+def _ahora_ms():
+    try:
+        import time
+
+        return time.ticks_ms()
+    except Exception:
+        import time
+
+        return int(time.time() * 1000)
+
+
+def _transcurrido(inicio):
+    try:
+        import time
+
+        return time.ticks_diff(time.ticks_ms(), inicio)
+    except Exception:
+        return _ahora_ms() - inicio
+
+
+def clasificar_error(error, transcurrido_ms=None):
+    """Un código corto para la página y la excepción original en el detalle.
+
+    Un errno 110 que llega al momento no es una espera de red: la página
+    no debe decir que el servidor tardó.
+    """
+    detalle = _texto_error(error)
+    if isinstance(error, MemoryError):
+        return "memoria", detalle
+    if isinstance(error, FalloHttps):
+        return error.error, error.detalle or detalle
+    numero = _errno_de(error)
+    texto = detalle.lower()
+    if numero in (12, -12) or isinstance(error, MemoryError) or "memory" in texto:
+        return "memoria", detalle
+    # 11 es EAGAIN, 115 es EINPROGRESS. No son una espera agotada.
+    espera = numero in (110, 116, -110, -116) or "timed out" in texto
+    inmediato = transcurrido_ms is not None and transcurrido_ms < 1000
+    if espera and not inmediato:
+        return "tiempo", detalle
+    return "red", detalle
+
+
+def _resultado(error, codigo, cuerpo, detalle="", antes=None):
+    return {
+        "error": error,
+        "codigo": codigo,
+        "cuerpo": cuerpo if isinstance(cuerpo, (bytes, bytearray)) else b"",
+        "detalle": detalle or "",
+        "mem_antes": antes,
+        "mem_despues": mem_libre(),
+    }
+URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases/latest"
+# Solo la más nueva. La lista entera (varias publicaciones con todos
+# sus archivos) no cabe en la memoria de la Pico.
+URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases?per_page=1"
+
+
+def es_ipv4(texto):
+    partes = (texto or "").split(".")
+    if len(partes) != 4:
+        return False
+    for parte in partes:
+        if not parte.isdigit():
+            return False
+        valor = int(parte)
+        if valor < 0 or valor > 255:
+            return False
+        if parte != str(valor):
+            return False
+    return True
+
+
+def _u16(numero):
+    return bytes([(numero >> 8) & 255, numero & 255])
+
+
+def _etiquetas(nombre):
+    partes = b""
+    for etiqueta in nombre.encode("ascii").split(b"."):
+        if not etiqueta or len(etiqueta) > 63:
+            raise ValueError("dns")
+        partes += bytes([len(etiqueta)]) + etiqueta
+    return partes + b"\x00"
+
+
+def construir_consulta_dns(nombre, ident=0x1234):
+    cabeza = _u16(ident) + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    return cabeza + _etiquetas(nombre) + b"\x00\x01\x00\x01"
+
+
+def _saltar_nombre(datos, pos):
+    vistos = 0
+    while pos < len(datos) and vistos < 20:
+        marca = datos[pos]
+        if marca == 0:
+            return pos + 1
+        if marca & 0xC0 == 0xC0:
+            if pos + 1 >= len(datos):
+                return None
+            return pos + 2
+        if marca & 0xC0:
+            return None
+        pos += 1 + marca
+        vistos += 1
+    return None
+
+
+def parsear_respuesta_dns(datos, ident=None):
+    if not datos or len(datos) < 12:
+        return None
+    recibido = (datos[0] << 8) | datos[1]
+    if ident is not None and recibido != ident:
+        return None
+    flags = (datos[2] << 8) | datos[3]
+    if flags & 0x000F:
+        return None
+    preguntas = (datos[4] << 8) | datos[5]
+    respuestas = (datos[6] << 8) | datos[7]
+    pos = 12
+    indice = 0
+    while indice < preguntas:
+        pos = _saltar_nombre(datos, pos)
+        if pos is None or pos + 4 > len(datos):
+            return None
+        pos += 4
+        indice += 1
+    indice = 0
+    while indice < respuestas:
+        pos = _saltar_nombre(datos, pos)
+        if pos is None or pos + 10 > len(datos):
+            return None
+        tipo = (datos[pos] << 8) | datos[pos + 1]
+        clase = (datos[pos + 2] << 8) | datos[pos + 3]
+        largo = (datos[pos + 8] << 8) | datos[pos + 9]
+        pos += 10
+        if pos + largo > len(datos):
+            return None
+        if tipo == 1 and clase == 1 and largo == 4:
+            return "%d.%d.%d.%d" % (
+                datos[pos],
+                datos[pos + 1],
+                datos[pos + 2],
+                datos[pos + 3],
+            )
+        pos += largo
+        indice += 1
+    return None
+
+
+def consulta_dns(nombre, servidor, alimentar=None, origen=None, tiempo=None, _udp=None):
+    """Resuelve un nombre A preguntando a un DNS concreto."""
+    if tiempo is None:
+        tiempo = TIEMPO_DNS_S
+    ident = 0x1234
+    try:
+        peticion = construir_consulta_dns(nombre, ident)
+    except (ValueError, UnicodeError, OSError):
+        return None
+    if _udp is not None:
+        try:
+            if alimentar:
+                alimentar()
+            respuesta = _udp(peticion, servidor)
+        except Exception:
+            return None
+        return parsear_respuesta_dns(respuesta, ident)
+    import socket
+
+    crudo = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    crudo.settimeout(tiempo)
+    try:
+        if origen:
+            try:
+                crudo.bind((origen, 0))
+            except OSError:
+                pass
+        if alimentar:
+            alimentar()
+        crudo.sendto(peticion, (servidor, 53))
+        if alimentar:
+            alimentar()
+        datos, _remitente = crudo.recvfrom(512)
+        return parsear_respuesta_dns(datos, ident)
+    except OSError:
+        return None
+    finally:
+        try:
+            crudo.close()
+        except OSError:
+            pass
+        if alimentar:
+            alimentar()
+
+
+def resolver_host(host, dns=None, origen=None, alimentar=None, _udp=None):
+    """Devuelve una IPv4 o None. Prefiere el DNS de casa, no el de la red propia."""
+    if es_ipv4(host):
+        return host
+    servidores = []
+    if dns and es_ipv4(dns) and dns not in ("0.0.0.0", "255.255.255.255"):
+        servidores.append(dns)
+    # Un solo DNS público. Tres esperas de 2 s, más el cifrado, pasaban
+    # de los 8 s del perro guardián y la placa se reiniciaba a mitad.
+    for extra in ("1.1.1.1",):
+        if extra not in servidores:
+            servidores.append(extra)
+    for servidor in servidores:
+        ip = consulta_dns(
+            host, servidor, alimentar=alimentar, origen=origen, _udp=_udp
+        )
+        if ip:
+            return ip
+    if _udp is not None:
+        return None
+    try:
+        if alimentar:
+            alimentar()
+        import socket
+
+        info = socket.getaddrinfo(host, 443)[0][-1]
+        if alimentar:
+            alimentar()
+        if info and es_ipv4(info[0]):
+            return info[0]
+    except Exception:
+        return None
+    return None
+
+
+def _alimentar_durante(alimentar, hacer):
+    """Alimenta el perro cada segundo mientras una operación puede bloquearse."""
+    temporizador = None
+    try:
+        if alimentar:
+            alimentar()
+            try:
+                from machine import Timer
+
+                temporizador = Timer(-1)
+                temporizador.init(
+                    mode=Timer.PERIODIC,
+                    period=1000,
+                    callback=lambda _t: alimentar(),
+                )
+            except Exception:
+                temporizador = None
+        return hacer()
+    finally:
+        if temporizador is not None:
+            try:
+                temporizador.deinit()
+            except Exception:
+                pass
+        if alimentar:
+            alimentar()
+
+
+def _poner_en_hora(alimentar=None):
+    """La Pico arranca en 2021. Sin hora, el cifrado a GitHub falla al momento."""
+    try:
+        import time
+
+        if time.localtime()[0] >= 2024:
+            return "ok"
+    except Exception:
+        pass
+    try:
+        import ntptime
+
+        if alimentar:
+            alimentar()
+        if hasattr(ntptime, "timeout"):
+            ntptime.timeout = 2
+        ntptime.settime()
+        return "ntp"
+    except Exception as error:
+        return "sin_hora " + _texto_error(error)
+
+
+def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
+    """Lee una https y dice cómo fue. Sigue un salto."""
+    antes = mem_libre()
+    inicio = _ahora_ms()
+    _pedir_https.reloj = ""
+    if saltos > 2 or not url or not url.startswith("https://"):
+        return _resultado("direccion", 0, b"", "url", antes)
+    resto = url[len("https://") :]
+    host, _barra, ruta = resto.partition("/")
+    ruta = "/" + ruta
+
+    def _anotar(resultado, error=None):
+        resultado["transcurrido_ms"] = _transcurrido(inicio)
+        resultado["reloj"] = getattr(_pedir_https, "reloj", "") or ""
+        if error is not None:
+            resultado["excepcion"] = _texto_error(error)
+            errno = _errno_de(error)
+            if errno is None and isinstance(error, FalloHttps):
+                errno = _errno_de(getattr(error, "origen", None))
+            resultado["errno"] = errno
+        return resultado
+
+    try:
+        datos = _pedir_https(
+            host, ruta, alimentar, _abrir, origen=origen, dns=dns, _udp=_udp
+        )
+    except MemoryError as error:
+        return _anotar(_resultado("memoria", 0, b"", _texto_error(error), antes), error)
+    except FalloHttps as error:
+        codigo = error.error
+        ms = error.transcurrido_ms
+        if ms is None:
+            ms = _transcurrido(inicio)
+        if codigo == "tiempo" and ms < 1000:
+            codigo = "red"
+        return _anotar(_resultado(codigo, 0, b"", error.detalle, antes), error)
+    except Exception as error:
+        codigo, detalle = clasificar_error(error, _transcurrido(inicio))
+        return _anotar(_resultado(codigo, 0, b"", detalle, antes), error)
+    if not datos:
+        return _anotar(_resultado("red", 0, b"", "vacio", antes))
+    codigo, cabeceras, cuerpo = partir_respuesta_http(datos)
+    if codigo in (301, 302, 303, 307, 308):
+        destino = cabeceras.get("location") or ""
+        if destino.startswith("/"):
+            destino = "https://" + host + destino
+        return consultar_url(
+            destino,
+            alimentar,
+            _abrir,
+            saltos + 1,
+            origen=origen,
+            dns=dns,
+            _udp=_udp,
+        )
+    if codigo != 200:
+        return _anotar(_resultado("http", codigo, cuerpo, "http " + str(codigo), antes))
+    return _anotar(_resultado("", codigo, cuerpo, "", antes))
+
+
+def leer_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
+    """Lee una https. Si no hay red o no es 200, devuelve None. Sigue un salto."""
+    resultado = consultar_url(
+        url,
+        alimentar,
+        _abrir,
+        saltos,
+        origen=origen,
+        dns=dns,
+        _udp=_udp,
+    )
+    if resultado.get("codigo") == 200:
+        return resultado.get("cuerpo")
+    return None
+
+
+def _envolver(ssl, crudo, host):
+    """Cifra sin comprobar el certificado.
+
+    La Pico no tiene hora ni almacén de autoridades. Con la comprobación
+    puesta, GitHub falla aunque el Wi-Fi de casa esté bien. La clave del
+    Wi-Fi es la cerradura, como en el resto de la actualización.
+    """
+    if (
+        hasattr(ssl, "CERT_NONE")
+        and hasattr(ssl, "SSLContext")
+        and hasattr(ssl, "PROTOCOL_TLS_CLIENT")
+    ):
+        try:
+            contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            contexto.verify_mode = ssl.CERT_NONE
+            return contexto.wrap_socket(crudo, server_hostname=host)
+        except Exception:
+            pass
+    if hasattr(ssl, "wrap_socket"):
+        return ssl.wrap_socket(crudo, server_hostname=host)
+    contexto = ssl.create_default_context()
+    return contexto.wrap_socket(crudo, server_hostname=host)
+
+
+def _pedir_https(host, ruta, alimentar, abrir, origen=None, dns=None, _udp=None):
+    if abrir is not None:
+        return abrir(host, ruta)
+    import socket
+    import ssl
+
+    mem_libre()
+
+    _pedir_https.reloj = ""
+
+    def _trabajo():
+        _pedir_https.reloj = _poner_en_hora(alimentar)
+        ip = resolver_host(host, dns=dns, origen=origen, alimentar=alimentar, _udp=_udp)
+        if not ip:
+            raise FalloHttps("dns", host)
+        crudo = socket.socket()
+        try:
+            crudo.setblocking(True)
+        except Exception:
+            pass
+        crudo.settimeout(TIEMPO_HTTPS_S)
+        seguro = None
+        try:
+            # 192.168.4.x es la red propia: por ahí no hay salida a internet.
+            if origen and not str(origen).startswith("192.168.4."):
+                try:
+                    crudo.bind((origen, 0))
+                except OSError:
+                    pass
+            if alimentar:
+                alimentar()
+            inicio_fase = _ahora_ms()
+            try:
+                crudo.connect((ip, 443))
+            except OSError as error:
+                ms = _transcurrido(inicio_fase)
+                codigo, detalle = clasificar_error(error, ms)
+                raise FalloHttps(codigo, "conexion " + detalle, error, ms)
+            if alimentar:
+                alimentar()
+            mem_libre()
+            inicio_fase = _ahora_ms()
+            try:
+                seguro = _envolver(ssl, crudo, host)
+            except MemoryError:
+                raise
+            except Exception as error:
+                ms = _transcurrido(inicio_fase)
+                codigo, detalle = clasificar_error(error, ms)
+                if codigo == "red":
+                    codigo = "tls"
+                raise FalloHttps(codigo, detalle, error, ms)
+            if alimentar:
+                alimentar()
+            peticion = (
+                "GET {ruta} HTTP/1.0\r\nHost: {host}\r\n"
+                "User-Agent: DisparaTimer\r\n"
+                "Accept: application/vnd.github+json\r\n"
+                "Connection: close\r\n\r\n"
+            ).format(ruta=ruta, host=host)
+            seguro.write(peticion.encode("ascii"))
+            datos = bytearray()
+            while len(datos) < TOPE_RESPUESTA:
+                if alimentar:
+                    alimentar()
+                try:
+                    parte = seguro.read(512)
+                except Exception:
+                    # Sin Content-Length, algunos SSL avisan al cerrar
+                    # en vez de devolver vacío. Conservamos lo leído.
+                    break
+                if not parte:
+                    break
+                datos.extend(parte)
+            else:
+                raise FalloHttps("memoria", "respuesta")
+            return bytes(datos)
+        finally:
+            try:
+                if seguro:
+                    seguro.close()
+                else:
+                    crudo.close()
+            except Exception:
+                pass
+            mem_libre()
+
+    return _alimentar_durante(alimentar, _trabajo)
