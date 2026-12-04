@@ -135,6 +135,12 @@ class Configuracion(unittest.TestCase):
         self.assertTrue(ok, nuevo)
         self.assertEqual(nuevo["wifi_casa_nombre"], "Casa")
         self.assertEqual(nuevo["wifi_casa_clave"], "a!b@c#12")
+        ok, seguido = dt_config.validar(
+            {"wifi_casa_nombre": "Casa", "wifi_casa_clave": ""},
+            nuevo,
+        )
+        self.assertTrue(ok, seguido)
+        self.assertEqual(seguido["wifi_casa_clave"], "a!b@c#12")
 
     def test_nombre_del_aparato(self):
         self.assertEqual(dt_config.filtrar_nombre("Mi cuarto!"), "Mi-cuarto")

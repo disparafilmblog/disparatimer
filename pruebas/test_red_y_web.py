@@ -208,8 +208,8 @@ class Web(unittest.TestCase):
         self.assertFalse(reiniciar)
         datos = json.loads(cuerpo.decode())
         self.assertEqual(datos["nombre_red"], "DT-0000")
-        self.assertEqual(datos["clave_red"], "DISPARAFILM")
-        self.assertEqual(datos["wifi_casa_clave"], "")
+        self.assertNotIn("clave_red", datos)
+        self.assertNotIn("wifi_casa_clave", datos)
         self.assertEqual(datos["nombre"], "")
         self.assertEqual(datos["ip_propia"], "192.168.4.1")
         self.assertFalse(datos["bluetooth"])
@@ -830,6 +830,31 @@ class Manifiesto(unittest.TestCase):
             )
         for nombre in lista:
             self.assertTrue(os.path.isfile(os.path.join(soporte.FIRMWARE, nombre)))
+
+    def test_el_javascript_vale_y_los_gz_coinciden(self):
+        import gzip
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if node:
+            resultado = subprocess.run(
+                [node, "--check", os.path.join(soporte.FIRMWARE, "www", "app.js")],
+                capture_output=True,
+            )
+            self.assertEqual(resultado.returncode, 0, resultado.stderr.decode("utf-8", "replace"))
+        pares = (
+            ("www/index.html", "dt_index.html.gz"),
+            ("www/estilos.css", "dt_estilos.css.gz"),
+            ("www/app.js", "dt_app.js.gz"),
+        )
+        for fuente, comprimido in pares:
+            crudo = open(os.path.join(soporte.FIRMWARE, fuente), "rb").read()
+            self.assertEqual(
+                gzip.decompress(open(os.path.join(soporte.FIRMWARE, comprimido), "rb").read()),
+                crudo,
+                comprimido,
+            )
 
 
 class Aviso(unittest.TestCase):

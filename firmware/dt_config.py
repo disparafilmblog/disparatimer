@@ -147,8 +147,8 @@ def semilla(ajustes):
 def validar(datos, anterior):
     """Devuelve (True, ajustes) o (False, motivo).
 
-    Los campos que no vienen se dejan como estaban. Una clave de red
-    en blanco conserva la anterior.
+    Los campos que no vienen se dejan como estaban. Una clave en
+    blanco, de la red propia o de casa, conserva la anterior.
     """
     if not isinstance(datos, dict) or not isinstance(anterior, dict):
         return False, "json"
@@ -204,7 +204,7 @@ def validar(datos, anterior):
             casa_activa = bool(datos.get("wifi_casa_activo"))
         else:
             casa_activa = bool(anterior.get("wifi_casa_activo", False)) and bool(casa_nombre)
-    if "wifi_casa_clave" not in datos:
+    if "wifi_casa_clave" not in datos or datos.get("wifi_casa_clave", "") == "":
         casa_clave = anterior.get("wifi_casa_clave", "")
     else:
         casa_clave_nueva = datos.get("wifi_casa_clave", "")

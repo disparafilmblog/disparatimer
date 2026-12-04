@@ -60,9 +60,8 @@ def estado(ctx):
         datos["bluetooth_nombre"] = ""
         datos["bluetooth_conectado"] = False
     datos.update(publica)
-    # La página de ajustes enseña las claves para poder cambiarlas.
-    datos["clave_red"] = (ctx.ajustes or {}).get("clave_red", "")
-    datos["wifi_casa_clave"] = (ctx.ajustes or {}).get("wifi_casa_clave", "")
+    # Las claves no salen. El campo queda vacío y, si se guarda vacío,
+    # se conserva la que ya había.
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     return datos

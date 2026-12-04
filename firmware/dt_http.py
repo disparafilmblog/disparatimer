@@ -111,7 +111,7 @@ def leer_peticion(recv, alimentar, max_cuerpo, max_pausas=80):
     return ("ok", metodo, ruta, cabeceras, cuerpo[:largo])
 
 
-def cabecera_respuesta(codigo, tipo, largo, codificacion=""):
+def cabecera_respuesta(codigo, tipo, largo, codificacion="", cache=""):
     """Solo la cabecera HTTP, sin el cuerpo.
 
     Así la página se manda sin hacer una copia entera de ella
@@ -124,11 +124,15 @@ def cabecera_respuesta(codigo, tipo, largo, codificacion=""):
     cod = ""
     if codificacion:
         cod = "Content-Encoding: " + codificacion + "\r\n"
+    control = ""
+    if cache:
+        control = "Cache-Control: " + cache + "\r\n"
     cabecera = (
         "HTTP/1.0 {codigo} {motivo}\r\n"
         "Content-Type: {tipo}\r\n"
         "Content-Length: {largo}\r\n"
         "{cod}"
+        "{control}"
         "Connection: close\r\n"
         "{extra}"
         "Access-Control-Allow-Origin: *\r\n"
@@ -142,6 +146,7 @@ def cabecera_respuesta(codigo, tipo, largo, codificacion=""):
         largo=largo,
         extra=extra,
         cod=cod,
+        control=control,
     )
     return cabecera.encode("ascii")
 
@@ -206,7 +211,7 @@ def enviar_archivo(enviar, ruta, tipo, codificacion, alimentar):
     largo = os.stat(ruta)[6]
     enviar_todo(
         enviar,
-        cabecera_respuesta(200, tipo, largo, codificacion),
+        cabecera_respuesta(200, tipo, largo, codificacion, "no-cache"),
         alimentar,
     )
     archivo = open(ruta, "rb")

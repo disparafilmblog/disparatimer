@@ -129,6 +129,7 @@ class Navegador(unittest.TestCase):
             ]
         )
         self.assertEqual(respuestas[0][0], 200)
+        self.assertEqual(respuestas[0][1].get("cache-control"), "no-cache")
         self.assertIn(b"Ajustes de DisparaTimer", gzip.decompress(respuestas[0][2]))
         self.assertEqual(respuestas[1][0], 404)
         self.assertEqual(respuestas[1][2], b"")
@@ -137,7 +138,8 @@ class Navegador(unittest.TestCase):
         self.assertEqual(respuestas[3][0], 302)
         estado = json.loads(respuestas[4][2].decode("utf-8"))
         self.assertEqual(estado["nombre_red"], "DT-0000")
-        self.assertEqual(estado["clave_red"], "DISPARAFILM")
+        self.assertNotIn("clave_red", estado)
+        self.assertNotIn("wifi_casa_clave", estado)
 
     def test_una_peticion_rota_no_tumba_las_demas(self):
         def despachar(metodo, ruta, cabeceras, cuerpo):

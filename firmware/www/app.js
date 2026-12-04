@@ -1,7 +1,7 @@
 var T = {
   es: {
     titulo: "Ajustes de DisparaTimer",
-    ayuda: "¿Necesitas ayuda? Visita la <a href=\\"https://soportetimer.disparafilm.com\\" target=\\"_blank\\" rel=\\"noopener\\">página de soporte</a>.",
+    ayuda: "¿Necesitas ayuda? Visita la <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">página de soporte</a>.",
     version: "Versión",
     nombre_tit: "Nombre de tu DisparaTimer",
     nombre_txt: "Este es el nombre de la red Wi-Fi. Tiene que empezar por DT- para que la app lo reconozca. El de fábrica es DT- y los 4 últimos caracteres de la placa. La clave sigue siendo DISPARAFILM.",
@@ -64,7 +64,7 @@ var T = {
   },
   en: {
     titulo: "DisparaTimer settings",
-    ayuda: "Need help? Visit the <a href=\\"https://soportetimer.disparafilm.com\\" target=\\"_blank\\" rel=\\"noopener\\">support page</a>.",
+    ayuda: "Need help? Visit the <a href=\"https://soportetimer.disparafilm.com\" target=\"_blank\" rel=\"noopener\">support page</a>.",
     version: "Version",
     nombre_tit: "Your DisparaTimer name",
     nombre_txt: "This is the Wi-Fi network name. It has to start with DT- so the app can recognise it. The factory name is DT- plus the last 4 characters of the board. The password stays DISPARAFILM.",
@@ -234,12 +234,8 @@ function pintarEstado(d) {
   if (document.activeElement !== cajaNombre) {
     cajaNombre.value = conPrefijo(d.nombre_red || d.nombre || "");
   }
-  if (document.activeElement !== document.getElementById("clave")) {
-    document.getElementById("clave").value = d.clave_red || "";
-  }
-  if (document.activeElement !== document.getElementById("casa_clave")) {
-    document.getElementById("casa_clave").value = d.wifi_casa_clave || "";
-  }
+  // El estado no trae las claves. El campo se queda vacío. Si se
+  // guarda vacío, la placa conserva la clave que ya tenía.
   var prueba = document.getElementById("versiones_prueba");
   if (document.activeElement !== prueba) prueba.checked = !!d.versiones_prueba;
   llenarRedes([], d.wifi_casa_nombre || "");
