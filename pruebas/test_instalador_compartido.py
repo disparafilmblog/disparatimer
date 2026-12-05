@@ -272,6 +272,28 @@ class Flujo(Base):
         placa = self.hw.placas_serie["COM5"]
         self.assertEqual(placa.archivos["main.py"], self.hw.publicacion[1]["main.py"])
         self.assertEqual(placa.archivos["main.py.copia"], b"# viejo\n")
+        self.assertNotIn("config.json", placa.archivos)
+
+    def test_conserva_la_config_y_anuncia_1_0_8(self):
+        config = (
+            b'{"nombre_red":"DT-5A03","clave_red":"DISPARAFILM",'
+            b'"wifi_casa_nombre":"Casa","wifi_casa_clave":"secreta",'
+            b'"versiones_prueba":true}'
+        )
+        self.hw.publicacion = ("1.0.8", self.hw.publicacion[1])
+        self.hw.placas_serie["COM5"] = PlacaFalsa(archivos={
+            "main.py": b"# disparatimer\n",
+            "config.json": config,
+        })
+        ok = self.motor().ejecutar()
+        self.assertTrue(ok, self.pantallas())
+        self.assertEqual(self.eventos[-1]["datos"]["version"], "1.0.8")
+        copiando = [e for e in self.eventos if e.get("clave") == "programa_copiando"]
+        self.assertTrue(copiando)
+        self.assertEqual(copiando[0]["datos"]["version"], "1.0.8")
+        placa = self.hw.placas_serie["COM5"]
+        self.assertEqual(placa.archivos["config.json"], config)
+        self.assertEqual(placa.archivos["main.py"], self.hw.publicacion[1]["main.py"])
 
     def test_micropython_anterior_a_la_ultima_pide_bootsel(self):
         self.hw.placas_serie["COM5"] = PlacaFalsa(mp="1.29.0")

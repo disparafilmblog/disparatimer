@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="1.0.4"', pagina)
+        self.assertIn(b'data-version="1.0.8"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "1.0.4"', texto_version)
+        self.assertIn('VERSION = "1.0.8"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -2400,6 +2400,55 @@ class DescargaConManifiesto(unittest.TestCase):
         dt_rutas.ejecutar_descarga_si_toca(ctx)
         self.assertEqual(pedidos, ["dt_version.mpy", "dt_version.mpy", "dt_version.mpy"])
         self.assertTrue(ctx.disco.existe("main.py.nuevo"))
+
+    def test_reintenta_un_corte_y_no_un_404_ni_un_hash(self):
+        ctx = soporte.Contexto()
+        for motivo in ("dns", "tiempo", "red", "tls"):
+            trabajo = {"indice": 0, "archivos": [], "intentos": 0, "hecho": 0}
+            self.assertTrue(dt_rutas._puede_reintentar(ctx, trabajo, motivo))
+            self.assertEqual(trabajo["intentos"], 1)
+        trabajo = {"indice": 0, "archivos": [], "intentos": 2, "hecho": 0}
+        self.assertFalse(dt_rutas._puede_reintentar(ctx, trabajo, "dns"))
+        self.assertFalse(dt_rutas._puede_reintentar(ctx, {"intentos": 0}, "http"))
+        self.assertFalse(dt_rutas._puede_reintentar(ctx, {"intentos": 0}, "hash"))
+
+        def vacio():
+            return b""
+
+        try:
+            dt_bajar._leer_cabeza(vacio, None)
+        except dt_actualizacion.FalloHttps as error:
+            self.assertEqual(error.error, "red")
+            self.assertEqual(error.detalle, "cabecera")
+        else:
+            self.fail("un corte de cabecera tiene que fallar")
+        self.assertTrue(
+            dt_rutas._puede_reintentar(
+                ctx, {"indice": 0, "archivos": [], "intentos": 0}, "red"
+            )
+        )
+
+        ctx.disco = soporte.Memoria()
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.4"
+        ctx.ajustes = dt_config.fabrica()
+        ctx.ultima_publicacion = {
+            "hay_nueva": True,
+            "archivos": [{
+                "nombre": "main.py",
+                "tamano": 4,
+                "sha256": "cc" * 32,
+                "url": "https://example/main.py",
+            }],
+        }
+        ctx.bajar_archivo = lambda *_a: (False, "http")
+        dt_rutas.atender(
+            ctx, "POST", "/api/actualizacion/instalar", {}, b'{"etiqueta":"1.0.8"}'
+        )
+        dt_rutas.ejecutar_descarga_si_toca(ctx)
+        self.assertEqual(ctx.instalacion["fase"], "error")
+        self.assertEqual(ctx.instalacion["error"], "http")
+        self.assertEqual(int(ctx.instalacion.get("intentos") or 0), 0)
 
     def ifconfig(self):
         return ("192.168.4.1", "", "", "")

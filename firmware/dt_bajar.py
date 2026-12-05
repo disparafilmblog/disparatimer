@@ -70,7 +70,8 @@ def _leer_cabeza(leer, alimentar):
     marca = b"\r\n\r\n"
     pos = datos.find(marca)
     if pos < 0:
-        raise base.FalloHttps("http", "cabecera")
+        # Se cortó antes de las cabeceras. No es un 404: se puede reintentar.
+        raise base.FalloHttps("red", "cabecera")
     codigo, cabeceras = _cabeza_http(bytes(datos[:pos]))
     return codigo, cabeceras, bytes(datos[pos + len(marca) :])
 
