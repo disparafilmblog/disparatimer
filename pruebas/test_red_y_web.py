@@ -1836,6 +1836,119 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertTrue(any("SHA256SUMS.txt" in url for url in vistos))
         self.assertTrue(any(url.endswith("/main.py") for url in vistos))
 
+    def test_el_salto_viejo_baja_el_bytecode_y_borra_el_py(self):
+        """1.0.5 baja una lista fija, sin dt_programa. El puente lo completa."""
+        import re
+
+        viejos = (
+            "main.py",
+            "dt_version.py",
+            "dt_protocolo.py",
+            "dt_exposicion.py",
+            "dt_reles.py",
+            "dt_config.py",
+            "dt_archivos.py",
+            "dt_actualizacion.py",
+            "dt_bajar.py",
+            "dt_encargo.py",
+            "dt_red.py",
+            "dt_mdns.py",
+            "dt_ble.py",
+            "dt_http.py",
+            "dt_ordenes.py",
+            "dt_rutas.py",
+            "dt_pagina.py",
+            "dt_index.html.gz",
+            "dt_estilos.css.gz",
+            "dt_app.js.gz",
+            "SHA256SUMS.txt",
+        )
+        self.assertNotIn("dt_programa.py", viejos)
+        self.assertNotIn("dt_programa.mpy", viejos)
+        main_txt = open(os.path.join(soporte.FIRMWARE, "main.py"), encoding="utf-8").read()
+        importes = re.findall(r"^import (\w+)", main_txt, re.M)
+        self.assertIn("dt_programa", importes)
+        self.assertLess(importes.index("dt_encargo"), importes.index("dt_programa"))
+        for nombre in importes:
+            if nombre == "dt_programa":
+                break
+            self.assertIn(nombre + ".py", viejos, nombre)
+        for nombre in viejos:
+            if nombre.endswith(".py") and nombre != "main.py":
+                self.assertTrue(os.path.isfile(os.path.join(soporte.FIRMWARE, nombre)), nombre)
+
+        disco = soporte.Memoria()
+        for nombre in viejos:
+            if nombre == "SHA256SUMS.txt":
+                continue
+            disco.escribir(nombre, b"puente-" + nombre.encode("ascii"))
+        self.assertEqual(dt_encargo.preparar_bytecode(disco, "1.0.6"), "pendiente")
+        encargo = disco.leer(dt_encargo.ARCHIVO_ENCARGO).decode("utf-8")
+        self.assertIn("dt_programa.mpy", encargo)
+        self.assertIn("dt_config.mpy", encargo)
+        self.assertNotIn("dt_config.py", encargo)
+        self.assertNotIn("dt_programa.py", encargo)
+        cuerpos = {}
+        lineas = []
+        for linea in encargo.splitlines()[2:]:
+            cuerpo = b"M" + linea.encode("ascii")
+            cuerpos[linea] = cuerpo
+            lineas.append(dt_actualizacion._sha256(cuerpo) + "  " + linea)
+
+        def texto(_url):
+            return ("\n".join(lineas) + "\n").encode("ascii")
+
+        def bajar(nombre, _url, _sha):
+            digest = dt_actualizacion._sha256(cuerpos[nombre])
+            disco.escribir(nombre + ".nuevo", cuerpos[nombre])
+            disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+            return (True, digest)
+
+        accion = dt_encargo.cumplir_encargo(disco, lambda: True, texto, bajar, lambda: None)
+        self.assertEqual(accion, "reinicio")
+        self.assertEqual(disco.leer("dt_programa.mpy")[:1], b"M")
+        self.assertEqual(disco.leer("dt_config.mpy")[:1], b"M")
+        self.assertFalse(disco.existe("dt_config.py"))
+        self.assertFalse(disco.existe("dt_programa.py"))
+        self.assertFalse(disco.existe("dt_encargo.py"))
+        self.assertEqual(dt_encargo.preparar_bytecode(disco, "1.0.6"), "nada")
+
+    def test_una_placa_nueva_no_instala_py_y_mpy(self):
+        cuerpo = json.dumps({
+            "tag_name": "v1.0.6",
+            "assets": [
+                {"name": "main.py", "browser_download_url": "https://example/main.py"},
+                {"name": "dt_config.py", "browser_download_url": "https://example/dt_config.py"},
+                {"name": "dt_config.mpy", "browser_download_url": "https://example/dt_config.mpy"},
+                {"name": "dt_programa.py", "browser_download_url": "https://example/dt_programa.py"},
+                {"name": "dt_programa.mpy", "browser_download_url": "https://example/dt_programa.mpy"},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "https://example/SHA256SUMS.txt"},
+            ],
+        })
+        resumen = dt_actualizacion.resumir_publicacion("1.0.4", cuerpo)
+        nombres = [item["nombre"] for item in resumen["archivos"]]
+        self.assertIn("main.py", nombres)
+        self.assertIn("dt_config.mpy", nombres)
+        self.assertIn("dt_programa.mpy", nombres)
+        self.assertNotIn("dt_config.py", nombres)
+        self.assertNotIn("dt_programa.py", nombres)
+        self.ctx = soporte.Contexto()
+        self.ctx.disco = soporte.Memoria()
+        self.ctx.instalar_diferido = True
+        codigo, _t, cuerpo_r, reiniciar = dt_rutas.atender(
+            self.ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            json.dumps({"etiqueta": "1.0.6", "nombres": nombres + ["dt_config.py", "dt_programa.py"]}).encode(),
+        )
+        self.assertEqual(codigo, 200, cuerpo_r)
+        self.assertTrue(reiniciar)
+        guardado = self.ctx.disco.leer(dt_encargo.ARCHIVO_ENCARGO).decode("utf-8")
+        self.assertNotIn("dt_config.py", guardado)
+        self.assertNotIn("dt_programa.py", guardado)
+        self.assertIn("dt_config.mpy", guardado)
+
 
 if __name__ == "__main__":
     unittest.main()

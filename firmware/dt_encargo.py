@@ -13,6 +13,32 @@ ARCHIVO_ENCARGO = "instalacion.encargo"
 ARCHIVO_FALLO = "instalacion.error"
 
 
+def preparar_bytecode(disco, version):
+    """Si faltan los .mpy, encarga bajarlos de la versión que acaba de entrar.
+
+    Una placa 1.0.2, 1.0.4 o 1.0.5 solo baja los .py que ya conocía.
+    Este encargo, al arrancar el puente, trae el bytecode y borra esos .py.
+    """
+    import dt_actualizacion
+
+    if disco is None or disco.existe(ARCHIVO_ENCARGO):
+        return "nada"
+    faltan = []
+    for nombre in dt_actualizacion.ARCHIVOS_DE_ETIQUETA:
+        if not (nombre.endswith(".mpy") or nombre in dt_actualizacion.ESTATICOS):
+            continue
+        if not disco.existe(nombre):
+            faltan.append(nombre)
+    if not faltan:
+        return "nada"
+    etiqueta = str(version or "").strip()
+    if not etiqueta or len(etiqueta) > 40 or "/" in etiqueta or " " in etiqueta:
+        return "nada"
+    _escribir(disco, 0, etiqueta, faltan)
+    print("Encargo: falta bytecode", len(faltan))
+    return "pendiente"
+
+
 def hay():
     try:
         import os

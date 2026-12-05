@@ -566,6 +566,7 @@ def _programar_instalacion(ctx, cuerpo):
             continue
         if dt_actualizacion.nombre_permitido(nombre) and nombre not in a_bajar:
             a_bajar.append(nombre)
+    a_bajar = dt_actualizacion.sin_el_py_si_hay_mpy(a_bajar)
     if not etiqueta or not a_bajar or len(etiqueta) > 40 or "/" in etiqueta:
         return _json(400, {"ok": False, "error": "vacio"})
     lineas = ["0", etiqueta]
@@ -593,6 +594,7 @@ def _instalar_publicacion(ctx, cuerpo):
         archivos = previa.get("archivos")
     if not archivos:
         return _json(400, {"ok": False, "error": "vacio"})
+    archivos = dt_actualizacion.sin_el_py_si_hay_mpy(archivos)
     if getattr(ctx, "bajar_archivo", None) and getattr(ctx, "bajar_texto", None):
         return _instalar_en_flash(ctx, archivos)
     leer = getattr(ctx, "leer_url", None)

@@ -191,6 +191,13 @@ class Configuracion(unittest.TestCase):
         disco = soporte.Memoria()
         disco.escribir("config.json", b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}')
         self.assertEqual(dt_config.cargar(disco)["nombre"], "")
+        # La clave vieja de fábrica no se cambia sola.
+        disco_clave = soporte.Memoria()
+        disco_clave.escribir(
+            "config.json",
+            b'{"nombre_red":"DT-Cuarto","clave_red":"DISPARATIMER","nombre":"Cuarto","ajuste_ms":0}',
+        )
+        self.assertEqual(dt_config.cargar(disco_clave)["clave_red"], "DISPARATIMER")
 
     def test_versiones_de_prueba_no_reinician_la_red(self):
         base = dt_config.fabrica()

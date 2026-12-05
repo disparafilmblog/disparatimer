@@ -298,6 +298,28 @@ def partir_notas(cuerpo):
     return {"es": mismo, "en": mismo}
 
 
+def sin_el_py_si_hay_mpy(nombres):
+    """Si el mismo módulo viene en .py y en .mpy, se queda el .mpy.
+
+    La Pico carga el .py si los dos están. main.py no tiene .mpy.
+    """
+    con_mpy = []
+    for item in nombres:
+        nombre = item.get("nombre") if isinstance(item, dict) else item
+        if nombre and str(nombre).endswith(".mpy"):
+            con_mpy.append(str(nombre)[:-4])
+    if not con_mpy:
+        return list(nombres)
+    salida = []
+    for item in nombres:
+        nombre = item.get("nombre") if isinstance(item, dict) else item
+        texto = str(nombre or "")
+        if texto.endswith(".py") and texto[:-3] in con_mpy:
+            continue
+        salida.append(item)
+    return salida
+
+
 def _archivos_de(datos):
     archivos = []
     for asset in datos.get("assets") or []:
@@ -310,7 +332,7 @@ def _archivos_de(datos):
             or (nombre.endswith(".mpy") and nombre.startswith("dt_"))
         ):
             archivos.append({"nombre": nombre, "url": url, "sha256": ""})
-    return archivos
+    return sin_el_py_si_hay_mpy(archivos)
 
 
 def elegir_publicacion(lista, incluir_pruebas):
