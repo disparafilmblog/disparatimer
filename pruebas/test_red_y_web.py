@@ -839,12 +839,13 @@ class PaginaNueva(unittest.TestCase):
             del dt_actualizacion.bytearray
         self.assertLess(len(datos), dt_actualizacion.TOPE_RESPUESTA)
         self.assertNotIn(b"archivo-0799.py", datos)
+        self.assertTrue(trozos)
         codigo, _cab, recibido = dt_actualizacion.partir_respuesta_http(datos)
         self.assertEqual(codigo, 200)
         resumen = dt_actualizacion.resumir_publicacion("1.0.4", recibido)
         self.assertEqual(resumen["version_remota"], "9.9.9")
-        self.assertEqual(resumen["notas_es"], "- Una")
-        self.assertEqual(resumen["notas_en"], "- One")
+        self.assertEqual(resumen["notas_es"], "")
+        self.assertEqual(resumen["notas_en"], "")
         self.assertTrue(resumen["hay_nueva"])
         self.assertIn(
             "https://github.com/disparafilmblog/disparatimer/releases/download/v9.9.9/main.py",
@@ -869,6 +870,36 @@ class PaginaNueva(unittest.TestCase):
             self.ctx, "GET", "/api/diagnostico", {}, b""
         )
         self.assertEqual(json.loads(diagnostico.decode())["error"], "")
+
+    def test_las_notas_si_ya_venian_y_no_se_lee_el_resto(self):
+        relleno = ",".join(
+            '{"name":"archivo-%04d.py","browser_download_url":"https://example/%04d"}' % (i, i)
+            for i in range(400)
+        )
+        cuerpo = (
+            '{"body": "## Espa\\u00f1ol\\n- Hola\\n\\n## English\\n- Hi", '
+            '"tag_name": "v1.2.0", "prerelease": true, "assets":['
+            + relleno
+            + "]}"
+        )
+        bruto = cuerpo.encode("utf-8")
+        http = b"HTTP/1.0 200 OK\r\n\r\n" + bruto
+        trozos = [http[i : i + 512] for i in range(0, len(http), 512)]
+
+        def leer():
+            if not trozos:
+                return b""
+            return trozos.pop(0)
+
+        datos = dt_actualizacion._acumular_respuesta(leer)
+        self.assertTrue(trozos)
+        self.assertNotIn(b"archivo-0399.py", datos)
+        _codigo, _cab, recibido = dt_actualizacion.partir_respuesta_http(datos)
+        resumen = dt_actualizacion.resumir_publicacion("1.0.4", recibido, True)
+        self.assertEqual(resumen["version_remota"], "1.2.0")
+        self.assertEqual(resumen["notas_es"], "- Hola")
+        self.assertEqual(resumen["notas_en"], "- Hi")
+        self.assertEqual(resumen["error"] if "error" in resumen else "", "")
 
     def test_el_firmware_no_borra_trozos_de_bytearray(self):
         """MicroPython: del datos[i:] sobre bytearray es TypeError."""

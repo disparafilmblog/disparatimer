@@ -392,77 +392,23 @@ def _version_ya_leida(datos):
     return campos_de_version(datos[pos + len(separador) :]) is not None
 
 
-def _notas_ya_leidas(datos):
-    separador = b"\r\n\r\n"
-    pos = datos.find(separador)
-    if pos < 0:
-        return False
-    texto = bytes(datos[pos + len(separador) :]).decode("utf-8", "replace")
-    return isinstance(_valor_json(texto, "body"), str)
-
-
 def _acumular_respuesta(leer):
-    """Lee la ficha y no guarda la lista de archivos.
+    """Lee solo hasta la versión. La lista de archivos no cabe en la Pico.
 
-    Las notas van detrás de esa lista. Si se guardara entera, no cabe.
+    Las notas, si vienen detrás de esa lista, se quedan vacías. Seguir
+    leyendo llena la memoria y la búsqueda falla.
     """
     datos = bytearray()
-    saltar = False
-    ya = False
-    prof = 0
-    en_texto = False
-    escape = False
-    while True:
+    while len(datos) < TOPE_RESPUESTA:
         parte = leer()
         if not parte:
             break
-        if not saltar:
-            datos.extend(parte)
-            if not ya:
-                pos = datos.find(b'"assets"')
-                if pos >= 0:
-                    corchete = datos.find(b"[", pos)
-                    if corchete >= 0:
-                        parte = bytes(datos[corchete + 1 :])
-                        # MicroPython no deja borrar un trozo: del datos[i:]
-                        # lanza TypeError. Un corte nuevo sí vale.
-                        datos = datos[: corchete + 1]
-                        saltar = True
-                        ya = True
-                        prof = 1
-                        en_texto = False
-                        escape = False
-            if not saltar:
-                if _notas_ya_leidas(datos):
-                    break
-                if len(datos) >= TOPE_RESPUESTA and _version_ya_leida(datos):
-                    break
-                continue
-        i = 0
-        n = len(parte)
-        while i < n and prof > 0:
-            c = parte[i]
-            if en_texto:
-                if escape:
-                    escape = False
-                elif c == 92:
-                    escape = True
-                elif c == 34:
-                    en_texto = False
-            elif c == 34:
-                en_texto = True
-            elif c == 91:
-                prof += 1
-            elif c == 93:
-                prof -= 1
-            i += 1
-        if prof <= 0:
-            datos.extend(parte[i:])
-            saltar = False
-            if _notas_ya_leidas(datos) or len(datos) >= TOPE_RESPUESTA:
-                break
-    if len(datos) >= TOPE_RESPUESTA and not _version_ya_leida(datos):
-        raise FalloHttps("memoria", "respuesta")
+        datos.extend(parte)
+        if _version_ya_leida(datos):
+            break
+    else:
+        if not _version_ya_leida(datos):
+            raise FalloHttps("memoria", "respuesta")
     return bytes(datos)
 
 
