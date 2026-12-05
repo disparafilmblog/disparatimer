@@ -10,7 +10,14 @@
 import json
 
 import dt_config
+import dt_encargo
 import dt_protocolo
+
+ARCHIVO_ENCARGO = dt_encargo.ARCHIVO_ENCARGO
+ARCHIVO_FALLO = dt_encargo.ARCHIVO_FALLO
+leer_fallo_instalacion = dt_encargo.leer_fallo_instalacion
+_sincronizar = dt_encargo.sincronizar
+cumplir_encargo = dt_encargo.cumplir_encargo
 
 
 def _json(codigo, obj, reiniciar=False):
@@ -535,10 +542,6 @@ def _estado_instalacion(ctx):
     }
 
 
-ARCHIVO_ENCARGO = "instalacion.encargo"
-ARCHIVO_FALLO = "instalacion.error"
-
-
 def _programar_instalacion(ctx, cuerpo):
     """Guarda el encargo y pide reinicio. La bajada va al arranque siguiente."""
     import dt_actualizacion
@@ -563,200 +566,6 @@ def _programar_instalacion(ctx, cuerpo):
     print("Encargo: guardado", etiqueta, len(a_bajar))
     return _json(200, {"ok": True, "pendiente": True, "reinicio": True}, True)
 
-
-def _sincronizar(disco):
-    """Deja la escritura en la flash antes de reiniciar o de seguir."""
-    if disco is None:
-        return
-    for nombre in ("sincronizar", "sync"):
-        hacer = getattr(disco, nombre, None)
-        if hacer:
-            try:
-                hacer()
-            except Exception as error:
-                print("Encargo: no sincronice", error)
-    try:
-        import os
-
-        os.sync()
-    except Exception:
-        pass
-
-
-def _leer_encargo(disco):
-    import dt_actualizacion
-
-    if not disco.existe(ARCHIVO_ENCARGO):
-        return None
-    try:
-        texto = disco.leer(ARCHIVO_ENCARGO).decode("utf-8")
-    except Exception:
-        return "corrupto"
-    lineas = []
-    for linea in texto.splitlines():
-        linea = linea.strip()
-        if linea:
-            lineas.append(linea)
-    if len(lineas) < 3 or lineas[0] not in ("0", "1"):
-        return "corrupto"
-    etiqueta = lineas[1]
-    if not etiqueta or len(etiqueta) > 40 or "/" in etiqueta or " " in etiqueta:
-        return "corrupto"
-    nombres = []
-    for nombre in lineas[2:]:
-        if nombre in ("boot.py", "SHA256SUMS.txt"):
-            continue
-        if not dt_actualizacion.nombre_permitido(nombre):
-            return "corrupto"
-        if nombre not in nombres:
-            nombres.append(nombre)
-    if not nombres:
-        return "corrupto"
-    return {"intento": int(lineas[0]), "etiqueta": etiqueta, "nombres": nombres}
-
-
-def _escribir_encargo(disco, intento, etiqueta, nombres):
-    lineas = [str(intento), etiqueta]
-    lineas.extend(nombres)
-    disco.escribir(ARCHIVO_ENCARGO, ("\n".join(lineas) + "\n").encode("utf-8"))
-    _sincronizar(disco)
-
-
-def _guardar_fallo(disco, motivo, archivo, detalle):
-    disco.escribir(
-        ARCHIVO_FALLO,
-        ((motivo or "red") + "\n" + (archivo or "") + "\n" + (detalle or "") + "\n").encode("utf-8"),
-    )
-    _sincronizar(disco)
-    print("Encargo: fallo", motivo or "red", archivo or "-", detalle or "-")
-
-
-def leer_fallo_instalacion(disco):
-    """Lee el error del arranque. Se queda en la flash hasta el siguiente encargo."""
-    if disco is None or not disco.existe(ARCHIVO_FALLO):
-        return None
-    try:
-        lineas = disco.leer(ARCHIVO_FALLO).decode("utf-8", "replace").splitlines()
-    except Exception:
-        return None
-    while len(lineas) < 3:
-        lineas.append("")
-    return {
-        "error": lineas[0].strip(),
-        "archivo": lineas[1].strip(),
-        "detalle": lineas[2].strip(),
-    }
-
-
-def _abortar_encargo(disco, archivo, motivo, detalle):
-    import dt_actualizacion
-
-    dt_actualizacion.descartar_nuevos(disco)
-    disco.borrar(ARCHIVO_ENCARGO)
-    _guardar_fallo(disco, motivo, archivo, detalle)
-
-
-def cumplir_encargo(disco, conectar, bajar_texto, bajar_archivo, alimentar=None):
-    """Baja el encargo una sola vez. Devuelve reinicio, seguir o nada.
-
-    Se llama al arrancar, antes del Bluetooth y del servidor web.
-    El intento se marca en la flash antes de bajar: un reinicio a medias
-    no vuelve a empezar.
-    """
-    import dt_actualizacion
-
-    def comer():
-        if alimentar:
-            alimentar()
-
-    encargo = _leer_encargo(disco)
-    if encargo is None:
-        print("Encargo: no hay")
-        return "nada"
-    if encargo == "corrupto":
-        print("Encargo: corrupto")
-        disco.borrar(ARCHIVO_ENCARGO)
-        _guardar_fallo(disco, "encargo", "", "")
-        return "seguir"
-    etiqueta = encargo["etiqueta"]
-    nombres = encargo["nombres"]
-    print("Encargo: leido", etiqueta, "intento", encargo["intento"], "archivos", len(nombres))
-    if encargo["intento"] != 0:
-        _abortar_encargo(disco, "", "intento", "")
-        return "seguir"
-    _escribir_encargo(disco, 1, etiqueta, nombres)
-    print("Encargo: conectando")
-    comer()
-    try:
-        conectado = bool(conectar())
-    except Exception as error:
-        conectado = False
-        print("Encargo: wifi", error)
-    comer()
-    if not conectado:
-        print("Encargo: wifi no")
-        _abortar_encargo(disco, "", "red", "")
-        return "seguir"
-    print("Encargo: wifi si")
-    actual = "SHA256SUMS.txt"
-    try:
-        comer()
-        print("Encargo: bajo", actual)
-        texto = bajar_texto(dt_actualizacion.url_de_archivo(etiqueta, actual))
-        if not texto:
-            _abortar_encargo(disco, actual, "red", "")
-            return "seguir"
-        sumas = dt_actualizacion.parsear_sumas(texto)
-        del texto
-        listos = []
-        hashes = {}
-        for nombre in nombres:
-            actual = nombre
-            comer()
-            print("Encargo: bajo", nombre)
-            sha = (sumas.get(nombre) or "").strip()
-            if not sha:
-                _abortar_encargo(disco, nombre, "hash", "")
-                return "seguir"
-            resultado = bajar_archivo(
-                nombre, dt_actualizacion.url_de_archivo(etiqueta, nombre), sha
-            )
-            if not resultado[0]:
-                detalle = resultado[2] if len(resultado) > 2 else ""
-                if resultado[1] == "memoria" and not detalle:
-                    detalle = _texto_memoria()
-                _abortar_encargo(disco, nombre, resultado[1], detalle)
-                return "seguir"
-            listos.append(nombre)
-            hashes[nombre] = resultado[1]
-        disco.borrar(ARCHIVO_ENCARGO)
-        _sincronizar(disco)
-        ok, motivo = dt_actualizacion.aplicar(disco, listos, hashes)
-        _sincronizar(disco)
-        if not ok:
-            print("Encargo: aplicar", motivo)
-            _abortar_encargo(disco, "", motivo, "")
-            return "seguir"
-        print("Encargo: aplicado")
-        return "reinicio"
-    except MemoryError:
-        _abortar_encargo(disco, actual, "memoria", _texto_memoria())
-        return "seguir"
-    except Exception as error:
-        codigo, detalle = dt_actualizacion.clasificar_error(error)
-        if codigo == "memoria":
-            detalle = _texto_memoria()
-        elif codigo != "interno":
-            detalle = ""
-        _abortar_encargo(disco, actual, codigo, detalle)
-        return "seguir"
-
-
-def _texto_memoria():
-    libre = _mem_libre()
-    if libre is None:
-        return ""
-    return str(libre)
 
 
 def _instalar_publicacion(ctx, cuerpo):

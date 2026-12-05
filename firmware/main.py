@@ -135,9 +135,33 @@ def _atender_web(servidor, ctx, alimentar):
     )
 
 
+def _encargo_antes_del_resto(alimentar, modulo_time, gc):
+    """Baja la actualización antes de cargar la página y el Bluetooth."""
+    try:
+        import os
+
+        os.stat("instalacion.encargo")
+    except OSError:
+        print("Encargo: no hay")
+        return "nada"
+    import dt_encargo
+
+    accion = dt_encargo.cumplir_al_arranque(alimentar, modulo_time, gc)
+    if accion == "reinicio":
+        import machine
+
+        machine.reset()
+    return accion
+
+
 def _programa():
     import gc
     import time
+
+    _apagar_ya()
+    perro = _Perro()
+    perro.alimentar()
+    _encargo_antes_del_resto(perro.alimentar, time, gc)
 
     import dt_archivos
     import dt_config
@@ -148,9 +172,6 @@ def _programa():
     import dt_reles
     import dt_version
 
-    _apagar_ya()
-    perro = _Perro()
-    perro.alimentar()
     print("DisparaTimer", dt_version.VERSION)
     print("© 2026 Disparafilm")
     print("Basado en el trabajo original de visogonzalez (GPL-3.0)")
@@ -166,57 +187,6 @@ def _programa():
         time.sleep_ms(ms)
 
     red = dt_red.arrancar(ajustes, reloj_espera, dormir, perro.alimentar)
-    import dt_rutas
-
-    def _casa_lista():
-        dt_red.completar(red, reloj_espera, dormir, perro.alimentar)
-        try:
-            return bool(red["sta"].isconnected())
-        except Exception:
-            return False
-
-    def _bajar_texto_arranque(url):
-        import dt_bajar
-
-        gc.collect()
-        perro.alimentar()
-        datos = dt_red.datos_salida(red["sta"]) or {}
-        return dt_bajar.bajar_texto(
-            url,
-            perro.alimentar,
-            origen=datos.get("ip"),
-            dns=datos.get("dns"),
-        )
-
-    def _bajar_archivo_arranque(nombre, url, sha):
-        import dt_bajar
-
-        gc.collect()
-        perro.alimentar()
-        datos = dt_red.datos_salida(red["sta"]) or {}
-        return dt_bajar.guardar_desde_url(
-            disco,
-            nombre,
-            url,
-            sha,
-            perro.alimentar,
-            origen=datos.get("ip"),
-            dns=datos.get("dns"),
-        )
-
-    # Antes del Bluetooth y de la web: ahí la memoria aún está entera.
-    if dt_rutas.cumplir_encargo(
-        disco,
-        _casa_lista,
-        _bajar_texto_arranque,
-        _bajar_archivo_arranque,
-        perro.alimentar,
-    ) == "reinicio":
-        reles.apagar_ampliadora()
-        dt_rutas._sincronizar(disco)
-        import machine
-
-        machine.reset()
     dt_config.fijar_sufijo(dt_config.sufijo_de_mac(dt_red.mac_de(red["ap"])))
     if ajustes.get("nombre_red") != red_antes:
         try:
@@ -411,7 +381,8 @@ def _programa():
             elif _mismo_socket(entrada, web):
                 if _atender_web(web, ctx, perro.alimentar):
                     reles.apagar_ampliadora()
-                    dt_rutas._sincronizar(ctx.disco)
+                    import dt_encargo
+                    dt_encargo.sincronizar(ctx.disco)
                     # La respuesta HTTP ya salió. El móvil pinta el aviso
                     # y luego cambia el punto de acceso o se reinicia.
                     espera = 0

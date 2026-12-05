@@ -98,6 +98,34 @@ def _volcar_cuerpo(leer, cabeceras, resto, escribir, alimentar):
         raise base.FalloHttps("red", "corto")
 
 
+def _anunciar_memoria():
+    """Justo antes del TLS: libre, y el bloque seguido si el puerto lo dice."""
+    import gc
+
+    try:
+        gc.collect()
+    except Exception:
+        pass
+    libre = "-"
+    bloque = "-"
+    pedir = getattr(gc, "mem_free", None)
+    if pedir:
+        try:
+            libre = pedir()
+        except Exception:
+            libre = "-"
+    for nombre in ("max_free", "largest_free"):
+        pedir = getattr(gc, nombre, None)
+        if not pedir:
+            continue
+        try:
+            bloque = pedir()
+            break
+        except Exception:
+            bloque = "-"
+    print("Encargo: memoria", libre, "bloque", bloque)
+
+
 def _bajar_cuerpo(url, escribir, alimentar, origen, dns, _conectar, _udp, saltos):
     if saltos > 2 or not url or not url.startswith("https://"):
         raise base.FalloHttps("direccion", "url")
@@ -106,6 +134,7 @@ def _bajar_cuerpo(url, escribir, alimentar, origen, dns, _conectar, _udp, saltos
         seguro = _conectar(host, ruta)
         crudo = None
     else:
+        _anunciar_memoria()
         seguro, crudo = base._abrir_seguro(host, alimentar, origen, dns, _udp)
     salto = None
     try:

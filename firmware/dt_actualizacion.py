@@ -48,6 +48,7 @@ ARCHIVOS_DE_ETIQUETA = (
     "dt_archivos.py",
     "dt_actualizacion.py",
     "dt_bajar.py",
+    "dt_encargo.py",
     "dt_red.py",
     "dt_mdns.py",
     "dt_ble.py",

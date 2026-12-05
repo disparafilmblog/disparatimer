@@ -1695,6 +1695,101 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
         self.assertGreaterEqual(len(comidas), 4)
 
+    def test_el_arranque_temprano_va_antes_de_la_web(self):
+        import main as programa
+
+        texto = open(programa.__file__, encoding="utf-8").read()
+        cuerpo = texto.split("def _programa(", 1)[1].split("\ndef ", 1)[0]
+        llamada = cuerpo.find("_encargo_antes_del_resto")
+        self.assertGreater(llamada, 0)
+        for nombre in (
+            "dt_rutas",
+            "dt_ble",
+            "dt_pagina",
+            "dt_http",
+            "dt_exposicion",
+            "dt_ordenes",
+            "dt_mdns",
+            "dt_reles",
+        ):
+            pos = cuerpo.find("import " + nombre)
+            if pos >= 0:
+                self.assertLess(llamada, pos, nombre)
+        modulo = open(
+            os.path.join(os.path.dirname(programa.__file__), "dt_encargo.py"),
+            encoding="utf-8",
+        ).read()
+        for nombre in ("dt_rutas", "dt_ble", "dt_pagina", "dt_http"):
+            self.assertNotIn(nombre, modulo)
+        self.assertIn("dt_encargo.py", dt_actualizacion.ARCHIVOS_DE_ETIQUETA)
+
+    def test_el_arranque_temprano_baja_y_alimenta(self):
+        import dt_encargo
+
+        class Reloj(object):
+            def ticks_ms(self):
+                return 0
+
+            def ticks_diff(self, ahora, inicio):
+                return 0
+
+            def sleep_ms(self, _ms):
+                return None
+
+        class Gc(object):
+            def collect(self):
+                return None
+
+            def mem_free(self):
+                return 180000
+
+            def max_free(self):
+                return 90000
+
+        class Sta(object):
+            def isconnected(self):
+                return True
+
+        disco = soporte.Memoria({"main.py": b"viejo\n"})
+        disco.escribir(dt_encargo.ARCHIVO_ENCARGO, b"0\n1.0.5-beta\nmain.py\n")
+        contenido = b"nuevo\n"
+        digest = dt_actualizacion._sha256(contenido)
+        comidas = []
+        vistos = []
+
+        def texto(url):
+            vistos.append(url)
+            return (digest + "  main.py\n").encode()
+
+        def bajar(nombre, url, _sha):
+            vistos.append(url)
+            disco.escribir(nombre + ".nuevo", contenido)
+            disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+            return (True, digest)
+
+        def arrancar():
+            comidas.append("wifi")
+            return {"sta": Sta()}
+
+        accion = dt_encargo.cumplir_al_arranque(
+            lambda: comidas.append("perro"),
+            Reloj(),
+            Gc(),
+            disco=disco,
+            arrancar=arrancar,
+            completar=lambda red: comidas.append("casa"),
+            bajar_texto=texto,
+            bajar_archivo=bajar,
+        )
+        self.assertEqual(accion, "reinicio")
+        self.assertEqual(disco.leer("main.py"), contenido)
+        self.assertFalse(disco.existe(dt_encargo.ARCHIVO_ENCARGO))
+        self.assertIn("perro", comidas)
+        self.assertIn("wifi", comidas)
+        self.assertIn("casa", comidas)
+        self.assertTrue(any("SHA256SUMS.txt" in url for url in vistos))
+        self.assertTrue(any(url.endswith("/main.py") for url in vistos))
+
 
 if __name__ == "__main__":
     unittest.main()
