@@ -456,6 +456,78 @@ def _acumular_respuesta(leer):
     return bytes(datos)
 
 
+def parsear_manifiesto(texto, base_url=""):
+    """MANIFIESTO.txt: versión, 0|1, y una línea «nombre tamaño sha256»."""
+    if isinstance(texto, (bytes, bytearray)):
+        texto = bytes(texto).decode("utf-8", "replace")
+    if not isinstance(texto, str):
+        return None
+    lineas = []
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if linea:
+            lineas.append(linea)
+    if len(lineas) < 2:
+        return None
+    version = lineas[0]
+    if version[:1] in ("v", "V"):
+        version = version[1:]
+    if not version or " " in version or "/" in version:
+        return None
+    if lineas[1] not in ("0", "1"):
+        return None
+    carpeta = base_url or ""
+    if carpeta.endswith("MANIFIESTO.txt"):
+        carpeta = carpeta[: -len("MANIFIESTO.txt")]
+    archivos = []
+    total = 0
+    for linea in lineas[2:]:
+        partes = linea.split()
+        if len(partes) != 3:
+            return None
+        nombre, tam, sha = partes
+        if not tam.isdigit() or not sha:
+            return None
+        if nombre in ("boot.py", "MANIFIESTO.txt"):
+            continue
+        url = carpeta + nombre if carpeta else url_de_archivo(version, nombre)
+        archivos.append({
+            "nombre": nombre,
+            "tamano": int(tam),
+            "sha256": sha,
+            "url": url,
+        })
+        total += int(tam)
+    return {
+        "version": version,
+        "prueba": lineas[1] == "1",
+        "archivos": archivos,
+        "tamano": total,
+    }
+
+
+def resumen_de_manifiesto(version_local, texto, base_url, incluir_pruebas):
+    """La ficha pequeña, o None si el texto no es un manifiesto."""
+    ficha = parsear_manifiesto(texto, base_url)
+    if not ficha:
+        return None
+    local = version_a_numeros(version_local)
+    remota = version_a_numeros(ficha["version"])
+    hay_nueva = bool(local and remota and remota > local)
+    if ficha["prueba"] and not incluir_pruebas:
+        hay_nueva = False
+    return {
+        "version_local": version_local,
+        "version_remota": ficha["version"],
+        "hay_nueva": hay_nueva,
+        "archivos": ficha["archivos"],
+        "tamano": ficha["tamano"],
+        "notas_es": "",
+        "notas_en": "",
+        "prueba": ficha["prueba"],
+    }
+
+
 def url_de_archivo(etiqueta, nombre):
     """Una sola dirección. No hace falta guardar la lista entera."""
     marca = str(etiqueta or "").strip()
@@ -637,6 +709,13 @@ URL_ULTIMA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases
 # Solo la más nueva. La lista entera (varias publicaciones con todos
 # sus archivos) no cabe en la memoria de la Pico.
 URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases?per_page=1"
+# Ficha pequeña publicada junto a la versión: versión, tamaño y sha256.
+# La placa no lee el JSON de la API de GitHub.
+URL_MANIFIESTO = (
+    "https://github.com/disparafilmblog/disparatimer/releases/latest/download/MANIFIESTO.txt"
+)
+ARCHIVO_NOTA = "actualizado.nota"
+ARCHIVO_URL_MANIFIESTO = "manifiesto.url"
 
 
 def es_ipv4(texto):
@@ -840,8 +919,22 @@ def _alimentar_durante(alimentar, hacer):
 
 
 def consultar_url(url, alimentar=None, _abrir=None, saltos=0, origen=None, dns=None, _udp=None):
-    """Lee una https y dice cómo fue. Sigue un salto."""
+    """Lee una https y dice cómo fue. Sigue un salto.
+
+    http:// solo se usa si manifiesto.url apunta a una prueba en casa.
+    """
     antes = mem_libre()
+    if url and url.startswith("http://"):
+        import dt_bajar
+
+        try:
+            cuerpo = dt_bajar.bajar_texto(url, alimentar)
+        except Exception as error:
+            codigo, detalle = clasificar_error(error)
+            return _resultado(codigo, 0, b"", detalle, antes)
+        if isinstance(cuerpo, str):
+            cuerpo = cuerpo.encode("utf-8")
+        return _resultado("", 200, cuerpo or b"", "", antes)
     if saltos > 2 or not url or not url.startswith("https://"):
         return _resultado("direccion", 0, b"", "url", antes)
     resto = url[len("https://") :]

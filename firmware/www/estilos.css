@@ -147,7 +147,6 @@ button.pulsado, button.pulsado:hover {
 .aviso, .ok { color: var(--rosa); }
 .pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); text-align: center; }
 .pie a { color: var(--rosa); }
-.oculto { display: none; }
 .cortina {
   position: fixed;
   top: 0;
@@ -192,4 +191,13 @@ button.pulsado, button.pulsado:hover {
 main[aria-busy="true"] input,
 main[aria-busy="true"] select {
   color: var(--gris);
+}
+.oculto,
+.cortina.oculto,
+.notas.oculto,
+button.oculto,
+input.oculto,
+label.oculto,
+.barra.oculto {
+  display: none !important;
 }

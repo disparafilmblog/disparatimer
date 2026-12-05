@@ -19,6 +19,18 @@ import dt_actualizacion as base
 # El cuerpo del archivo no se guarda aquí: va directo a la flash.
 TOPE_CABECERA = 8192
 TROZO_DESCARGA = 512
+_al_pasar = None
+
+
+def fijar_avance(funcion):
+    """La página suma estos bytes. None apaga el aviso."""
+    global _al_pasar
+    _al_pasar = funcion
+
+
+def _avisar(n):
+    if _al_pasar and n:
+        _al_pasar(n)
 
 
 def _partir_https(url):
@@ -79,6 +91,7 @@ def _volcar_cuerpo(leer, cabeceras, resto, escribir, alimentar):
             if len(trozo) > queda:
                 trozo = trozo[:queda]
         escribir(trozo)
+        _avisar(len(trozo))
         llevo[0] += len(trozo)
         if esperado is not None and llevo[0] >= esperado:
             return False
@@ -126,13 +139,50 @@ def _anunciar_memoria():
     print("Encargo: memoria", libre, "bloque", bloque)
 
 
+def _partir_http(url):
+    resto = url[len("http://") :]
+    host, _barra, ruta = resto.partition("/")
+    return host, "/" + ruta
+
+
+def _abrir_plano(host, alimentar):
+    """HTTP sin cifrar, solo para una prueba en la red de casa."""
+    import socket
+
+    puerto = 80
+    if ":" in host:
+        host, texto = host.rsplit(":", 1)
+        if texto.isdigit():
+            puerto = int(texto)
+    crudo = socket.socket()
+    crudo.settimeout(base.TIEMPO_HTTPS_S)
+    if alimentar:
+        alimentar()
+    try:
+        crudo.connect((host, puerto))
+    except Exception:
+        try:
+            crudo.close()
+        except Exception:
+            pass
+        raise
+    return crudo, None
+
+
 def _bajar_cuerpo(url, escribir, alimentar, origen, dns, _conectar, _udp, saltos):
-    if saltos > 2 or not url or not url.startswith("https://"):
+    plano = bool(url and url.startswith("http://"))
+    if saltos > 2 or not url or (not plano and not url.startswith("https://")):
         raise base.FalloHttps("direccion", "url")
-    host, ruta = _partir_https(url)
+    if plano:
+        host, ruta = _partir_http(url)
+    else:
+        host, ruta = _partir_https(url)
     if _conectar is not None:
         seguro = _conectar(host, ruta)
         crudo = None
+    elif plano:
+        _anunciar_memoria()
+        seguro, crudo = _abrir_plano(host, alimentar)
     else:
         _anunciar_memoria()
         seguro, crudo = base._abrir_seguro(host, alimentar, origen, dns, _udp)

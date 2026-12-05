@@ -40,7 +40,9 @@ var T = {
     mirando: "Mirando…",
     ultima: "Tienes la última versión (",
     nueva: "Hay una versión nueva: ",
+    nueva_kb: "Hay una versión nueva: {v} ({kb} KB)",
     nueva_prueba: "Hay una versión de prueba nueva: ",
+    nueva_prueba_kb: "Hay una versión de prueba nueva: {v} ({kb} KB)",
     sin_red_act: "Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.",
     no_pude: "No he podido comprobar si hay actualizaciones.",
     err_red: "Error de red.",
@@ -57,18 +59,19 @@ var T = {
     instalando: "Instalando…",
     bajando: "Bajando {n} de {total}…",
     reiniciando: "Reiniciando. Espera a que vuelva…",
-    confirmar_act: "¿Instalar la versión {v}? El DisparaTimer se reiniciará, no lo apagues ni recargues la página.",
+    confirmar_act: "¿Instalar la versión {v} ({kb} KB)? No apagues el DisparaTimer mientras se descarga.",
     instalar_si: "Instalar",
     cancelar: "Cancelar",
     act_titulo: "Actualizando",
-    act_enviando: "Enviando la orden de instalación…",
-    act_bajando: "Bajando archivos {n} de {total}. No lo apagues ni recargues la página.",
-    act_reinicio: "El DisparaTimer se está reiniciando y bajando la versión {v}. No lo apagues ni recargues la página.",
-    act_ok: "Actualizado a la versión {v}",
-    act_fallo: "La actualización no se completó.",
-    act_tiempo: "Ha pasado demasiado tiempo y no he visto al DisparaTimer. Si la red cambió, vuelve a conectarte. Si sigue en la versión anterior, prueba otra vez.",
-    act_sigue: "Sigue en la versión",
-    cerrar: "Cerrar",
+    act_enviando: "Empezando la descarga…",
+    no_descargo: "No se pudo descargar la actualización. Tu DisparaTimer sigue igual.",
+    descargada_ap: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Cuando vuelva a estar disponible, conéctate a él y pulsa Recargar.",
+    descargada_casa: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Se volverá a conectar solo. Espera.",
+    act_ok: "¡Actualizado a la versión {v}!",
+    no_quedo: "La actualización no se instaló. Tu DisparaTimer sigue en la versión {v}.",
+    sigue_fuera: "Tu DisparaTimer sigue desconectado. Revisa si ya está disponible y conéctate.",
+    aceptar: "Aceptar",
+    recargar: "Recargar",
     err_intento: "El intento anterior no terminó. No lo repito.",
     err_encargo: "El encargo de instalación no se entendió.",
     no_instalo: "No se instaló: ",
@@ -128,7 +131,9 @@ var T = {
     mirando: "Checking…",
     ultima: "You have the latest version (",
     nueva: "A new version is available: ",
+    nueva_kb: "A new version is available: {v} ({kb} KB)",
     nueva_prueba: "A new test version is available: ",
+    nueva_prueba_kb: "A new test version is available: {v} ({kb} KB)",
     sin_red_act: "Connect DisparaTimer to your Wi-Fi to check for updates.",
     no_pude: "I could not check for updates.",
     err_red: "Network error.",
@@ -145,18 +150,19 @@ var T = {
     instalando: "Installing…",
     bajando: "Downloading {n} of {total}…",
     reiniciando: "Restarting. Wait until it comes back…",
-    confirmar_act: "Install version {v}? DisparaTimer will restart. Do not turn it off or reload the page.",
+    confirmar_act: "Install version {v} ({kb} KB)? Do not turn DisparaTimer off while it downloads.",
     instalar_si: "Install",
     cancelar: "Cancel",
     act_titulo: "Updating",
-    act_enviando: "Sending the install request…",
-    act_bajando: "Downloading files {n} of {total}. Do not turn it off or reload the page.",
-    act_reinicio: "DisparaTimer is restarting and downloading version {v}. Do not turn it off or reload the page.",
-    act_ok: "Updated to version {v}",
-    act_fallo: "The update did not finish.",
-    act_tiempo: "Too much time passed and I cannot see DisparaTimer. If the network name changed, connect again. If it is still on the old version, try once more.",
-    act_sigue: "Still on version",
-    cerrar: "Close",
+    act_enviando: "Starting the download…",
+    no_descargo: "The update could not be downloaded. Your DisparaTimer is unchanged.",
+    descargada_ap: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. When it is back, connect to it and press Reload.",
+    descargada_casa: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. It will reconnect by itself. Please wait.",
+    act_ok: "Updated to version {v}!",
+    no_quedo: "The update was not installed. Your DisparaTimer is still on version {v}.",
+    sigue_fuera: "Your DisparaTimer is still disconnected. Check whether it is back and connect to it.",
+    aceptar: "OK",
+    recargar: "Reload",
     err_intento: "The previous attempt did not finish. It will not be repeated.",
     err_encargo: "The install request could not be read.",
     no_instalo: "It was not installed: ",
@@ -340,6 +346,10 @@ function pintarEstado(d) {
   var pagina = document.getElementById("pagina");
   if (pagina) pagina.setAttribute("aria-busy", "false");
   if (!nombreEditado && cajaNombre && cajaNombre.placeholder === tr("cargando")) cajaNombre.placeholder = "";
+  if (d.actualizado && cortina.fase === "") {
+    cortina.objetivo = d.actualizado;
+    exitoInstalacion(d.actualizado, true);
+  }
   actualizarCuenta(d);
 }
 function marcarClave(id, puesta, pistaId) {
@@ -409,7 +419,11 @@ function pintarActualizacion(d) {
   if (d && d.hay_nueva && d.version_remota) {
     plan = d;
     plan.modo = "pico";
-    texto("nota_version", (d.prueba ? tr("nueva_prueba") : tr("nueva")) + d.version_remota, "aviso");
+    var kb = kiloDe(d.tamano);
+    var avisoNueva = kb
+      ? (d.prueba ? tr("nueva_prueba_kb") : tr("nueva_kb")).replace("{v}", d.version_remota).replace("{kb}", kb)
+      : (d.prueba ? tr("nueva_prueba") : tr("nueva")) + d.version_remota;
+    texto("nota_version", avisoNueva, "aviso");
     mostrarNotas(d);
     instalar.className = "";
     return;
@@ -690,6 +704,20 @@ function versionIgual(local, objetivo) {
   var b = String(objetivo || "").replace(/^v/i, "");
   return a !== "" && a === b;
 }
+function kiloDe(bytes) {
+  var n = parseInt(bytes, 10);
+  if (!(n > 0)) return "";
+  var kb = Math.round(n / 1024);
+  if (kb < 1) kb = 1;
+  return String(kb);
+}
+function abiertoEnCasa() {
+  var h = (location.hostname || "");
+  if (h === "192.168.4.1") return false;
+  var propia = (ultimoEstado && ultimoEstado.ip_propia) || "";
+  if (propia && h === propia) return false;
+  return true;
+}
 function abrirCortina() {
   var capa = document.getElementById("cortina");
   if (capa) capa.className = "cortina";
@@ -706,145 +734,178 @@ function mostrarCortina(titulo, mensaje, paso) {
   texto("cortina_texto", mensaje, "");
   texto("cortina_paso", paso || "", "");
 }
-function botonesCortina(si, no, cerrar) {
-  var a = document.getElementById("cortina_si");
-  var b = document.getElementById("cortina_no");
-  var c = document.getElementById("cortina_cerrar");
-  if (a) a.className = si ? "" : "oculto";
-  if (b) b.className = no ? "secundario" : "oculto";
-  if (c) c.className = cerrar ? "secundario" : "oculto";
+function botonesCortina(cuales) {
+  var ids = ["cortina_si", "cortina_no", "cortina_reintento", "cortina_recargar", "cortina_aceptar"];
+  var i, n;
+  for (i = 0; i < ids.length; i++) {
+    n = document.getElementById(ids[i]);
+    if (!n) continue;
+    n.className = cuales[ids[i]] ? (ids[i] === "cortina_no" || ids[i] === "cortina_recargar" ? "secundario" : "") : "oculto";
+  }
 }
-function barraCortina(hecho, total) {
+function barraCortina(hecho, total, ver) {
   var barra = document.getElementById("cortina_barra");
   var avance = document.getElementById("cortina_avance");
   if (!barra || !avance) return;
-  if (total > 0) {
-    barra.className = "barra";
-    var ancho = Math.round((hecho / total) * 100);
-    if (ancho < 0) ancho = 0;
-    if (ancho > 100) ancho = 100;
-    avance.style.width = ancho + "%";
-  } else {
-    barra.className = "barra indeterminada";
-    avance.style.width = "";
+  if (!ver) {
+    barra.className = "barra oculto";
+    return;
   }
+  barra.className = "barra";
+  var ancho = 0;
+  if (total > 0) ancho = Math.round((hecho / total) * 100);
+  if (ancho < 0) ancho = 0;
+  if (ancho > 100) ancho = 100;
+  avance.style.width = ancho + "%";
 }
-function falloInstalacion(mensaje) {
+function falloDescarga() {
   clearTimeout(cortina.reloj);
   cortina.fase = "fallo";
-  mostrarCortina(tr("act_titulo"), mensaje || tr("act_fallo"), "");
-  botonesCortina(false, false, true);
-  barraCortina(0, 0);
+  mostrarCortina(tr("act_titulo"), tr("no_descargo"), "");
+  botonesCortina({cortina_reintento: true});
+  barraCortina(0, 0, false);
 }
-function exitoInstalacion(version) {
+function mensajeDescargada() {
+  cortina.fase = "espera";
+  mostrarCortina(tr("act_titulo"), abiertoEnCasa() ? tr("descargada_casa") : tr("descargada_ap"), "");
+  botonesCortina({cortina_recargar: true});
+  barraCortina(cortina.total || 1, cortina.total || 1, true);
+  cortina.reloj = setTimeout(mirarSiVolvio, 3000);
+}
+function exitoInstalacion(version, desdeNota) {
   clearTimeout(cortina.reloj);
   cortina.fase = "ok";
   var textoOk = tr("act_ok").replace("{v}", version || cortina.objetivo);
   mostrarCortina(tr("act_titulo"), textoOk, "");
-  botonesCortina(false, false, false);
-  barraCortina(1, 1);
+  botonesCortina({cortina_aceptar: true});
+  barraCortina(1, 1, false);
   texto("nota_version", textoOk, "ok");
-  setTimeout(function () { window.location.reload(); }, 1500);
+  if (!desdeNota) document.getElementById("instalar").className = "oculto";
 }
-function seguirInstalacion() {
+function noQuedoInstalada(version) {
+  clearTimeout(cortina.reloj);
+  cortina.fase = "fallo";
+  mostrarCortina(tr("act_titulo"), tr("no_quedo").replace("{v}", version || cortina.anterior || ""), "");
+  botonesCortina({cortina_reintento: true, cortina_recargar: true});
+  barraCortina(0, 0, false);
+}
+function pedirJson(url) {
+  return fetch(url).then(function (r) { return r.json(); });
+}
+function mirarProgreso() {
   if (cortina.fase !== "baja") return;
-  cortina.n += 1;
-  if (cortina.n > 90) {
-    falloInstalacion(tr("act_tiempo"));
-    return;
-  }
-  fetch("/api/actualizacion/instalar").then(function (r) { return r.json(); }).then(function (d) {
-    if (cortina.fase !== "baja") return;
-    if (d && d.total > 0 && d.bajando) {
-      barraCortina(d.hecho || 0, d.total);
-      mostrarCortina(
-        tr("act_titulo"),
-        tr("act_bajando").replace("{n}", d.hecho || 0).replace("{total}", d.total),
-        d.archivo || ""
-      );
-      botonesCortina(false, false, false);
-    }
-  }).catch(function () {});
-  fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
-    if (cortina.fase !== "baja") return;
-    if (!cortina.vioCaida) {
-      cortina.reloj = setTimeout(seguirInstalacion, 2000);
+  pedirJson("/api/actualizacion/instalar").then(function (d) {
+    if (cortina.fase !== "baja" && cortina.fase !== "espera") return;
+    if (d && d.total) cortina.total = d.total;
+    if (d && (d.estado === "error" || d.error)) {
+      falloDescarga();
       return;
     }
-    if (d && d.instalacion_error) {
-      falloInstalacion(motivoInstalacion({
-        error: d.instalacion_error,
-        archivo: d.instalacion_archivo,
-        detalle: d.instalacion_detalle
-      }));
+    if (d && (d.estado === "descargada" || d.reinicio)) {
+      barraCortina(d.total || 1, d.total || 1, true);
+      mensajeDescargada();
       return;
     }
-    if (d && (versionIgual(d.version, cortina.objetivo) || (d.version && !versionIgual(d.version, cortina.anterior)))) {
-      exitoInstalacion(d.version);
-      return;
-    }
-    falloInstalacion(tr("act_sigue") + " " + ((d && d.version) || ""));
+    barraCortina(d.hecho || 0, d.total || 0, true);
+    mostrarCortina(tr("act_titulo"), tr("act_enviando"), d.archivo || "");
+    botonesCortina({cortina_recargar: true});
+    cortina.reloj = setTimeout(mirarProgreso, 2000);
   }).catch(function () {
     if (cortina.fase !== "baja") return;
-    cortina.vioCaida = true;
-    mostrarCortina(
-      tr("act_titulo"),
-      tr("act_reinicio").replace("{v}", cortina.objetivo),
-      ""
-    );
-    botonesCortina(false, false, false);
-    barraCortina(0, 0);
-    cortina.reloj = setTimeout(seguirInstalacion, 2000);
+    cortina.reloj = setTimeout(mirarProgreso, 2000);
   });
 }
-function empezarInstalacion() {
-  if (!plan || !plan.archivos || !plan.version_remota) return;
-  var nombres = [];
-  var i;
-  for (i = 0; i < plan.archivos.length; i++) {
-    if (plan.archivos[i] && plan.archivos[i].nombre) nombres.push(plan.archivos[i].nombre);
+function destinosVuelta() {
+  var lista = [];
+  var origen = location.origin || "";
+  if (origen) lista.push(origen);
+  if (abiertoEnCasa()) {
+    var mdns = (ultimoEstado && ultimoEstado.mdns) || "disparatimer.local";
+    lista.push("http://" + mdns);
+    var ip = ultimoEstado && ultimoEstado.ip_casa;
+    if (ip) lista.push("http://" + ip);
   }
+  return lista;
+}
+function mirarSiVolvio() {
+  if (cortina.fase !== "espera" && cortina.fase !== "recarga") return;
+  var sitios = destinosVuelta();
+  var i = 0;
+  function siguiente() {
+    if (i >= sitios.length) {
+      if (cortina.fase === "recarga") {
+        mostrarCortina(tr("act_titulo"), tr("sigue_fuera"), "");
+        botonesCortina({cortina_recargar: true});
+        cortina.fase = "espera";
+      }
+      cortina.reloj = setTimeout(mirarSiVolvio, 3000);
+      return;
+    }
+    var base = sitios[i];
+    i += 1;
+    pedirJson(base + "/api/estado").then(function (d) {
+      if (!d) {
+        siguiente();
+        return;
+      }
+      ultimoEstado = d;
+      if (versionIgual(d.version, cortina.objetivo) || versionIgual(d.actualizado, cortina.objetivo)) {
+        exitoInstalacion(d.version || cortina.objetivo, false);
+        return;
+      }
+      if (d.version && cortina.anterior && versionIgual(d.version, cortina.anterior)) {
+        noQuedoInstalada(d.version);
+        return;
+      }
+      siguiente();
+    }).catch(function () {
+      siguiente();
+    });
+  }
+  siguiente();
+}
+function empezarInstalacion() {
+  if (!plan || !plan.version_remota) return;
   cortina.objetivo = plan.version_remota;
   cortina.anterior = (ultimoEstado && ultimoEstado.version) || "";
-  cortina.vioCaida = false;
-  cortina.n = 0;
+  cortina.total = plan.tamano || 0;
   cortina.fase = "baja";
   mostrarCortina(tr("act_titulo"), tr("act_enviando"), "");
-  botonesCortina(false, false, false);
-  barraCortina(0, 0);
+  botonesCortina({cortina_recargar: true});
+  barraCortina(0, cortina.total, true);
   fetch("/api/actualizacion/instalar", {
     method: "POST",
-    body: JSON.stringify({etiqueta: plan.version_remota, nombres: nombres})
+    body: JSON.stringify({etiqueta: plan.version_remota})
   }).then(function (r) {
     return r.json();
   }).then(function (d) {
     if (cortina.fase !== "baja") return;
     if (!d || d.ok === false) {
-      falloInstalacion(motivoInstalacion(d || {}));
+      falloDescarga();
       return;
     }
-    mostrarCortina(
-      tr("act_titulo"),
-      tr("act_reinicio").replace("{v}", cortina.objetivo),
-      ""
-    );
-    seguirInstalacion();
+    if (d.total) cortina.total = d.total;
+    mirarProgreso();
   }).catch(function () {
-    falloInstalacion(tr("no_pude_hablar"));
+    falloDescarga();
   });
 }
 document.getElementById("instalar").onclick = function () {
   if (!plan || !plan.version_remota) return;
   cortina.objetivo = plan.version_remota;
-  mostrarCortina(tr("act_titulo"), tr("confirmar_act").replace("{v}", plan.version_remota), "");
-  botonesCortina(true, true, false);
-  barraCortina(0, 0);
-  var barra = document.getElementById("cortina_barra");
-  if (barra) barra.className = "barra oculto";
+  var kb = kiloDe(plan.tamano);
+  mostrarCortina(tr("act_titulo"), tr("confirmar_act").replace("{v}", plan.version_remota).replace("{kb}", kb || "0"), "");
+  botonesCortina({cortina_si: true, cortina_no: true});
+  barraCortina(0, 0, false);
 };
 document.getElementById("cortina_si").onclick = function () { empezarInstalacion(); };
 document.getElementById("cortina_no").onclick = function () { cerrarCortina(); };
-document.getElementById("cortina_cerrar").onclick = function () { cerrarCortina(); };
+document.getElementById("cortina_aceptar").onclick = function () { cerrarCortina(); };
+document.getElementById("cortina_reintento").onclick = function () { empezarInstalacion(); };
+document.getElementById("cortina_recargar").onclick = function () {
+  cortina.fase = "recarga";
+  mirarSiVolvio();
+};
 document.getElementById("idioma_es").onclick = function () { aplicarIdioma("es"); };
 document.getElementById("idioma_en").onclick = function () { aplicarIdioma("en"); };
 idioma = idiomaInicial();

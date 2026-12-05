@@ -56,6 +56,33 @@ def fuentes_puente():
     return [nombre for nombre in compilar_mpy.modulos()]
 
 
+def _version_publicada():
+    ruta = os.path.join(FIRMWARE, "dt_version.py")
+    texto = open(ruta, encoding="utf-8").read()
+    marca = 'VERSION = "'
+    inicio = texto.find(marca)
+    if inicio < 0:
+        return "0"
+    inicio += len(marca)
+    fin = texto.find('"', inicio)
+    return texto[inicio:fin] or "0"
+
+
+def _escribir_manifiesto(destino, sumas):
+    """Ficha corta para la placa: versión, si es prueba, tamaño y sha256."""
+    version = _version_publicada()
+    prueba = "1" if ("beta" in version or "-" in version) else "0"
+    lineas = [version, prueba]
+    for digest, nombre in sumas:
+        if nombre in ("boot.py", "MANIFIESTO.txt"):
+            continue
+        tam = os.path.getsize(os.path.join(destino, nombre))
+        lineas.append("{} {} {}".format(nombre, tam, digest))
+    ruta = os.path.join(destino, "MANIFIESTO.txt")
+    with open(ruta, "w", encoding="utf-8") as archivo:
+        archivo.write("\n".join(lineas) + "\n")
+
+
 def empaquetar(destino):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import compilar_mpy
@@ -98,6 +125,7 @@ def empaquetar(destino):
     lineas = ["{}  {}".format(digest, nombre) for digest, nombre in sumas]
     with open(os.path.join(destino, "SHA256SUMS.txt"), "w", encoding="utf-8") as archivo:
         archivo.write("\n".join(lineas) + "\n")
+    _escribir_manifiesto(destino, sumas)
     notas = os.path.join(destino, "NOTAS.md")
     with open(notas, "w", encoding="utf-8") as archivo:
         archivo.write(

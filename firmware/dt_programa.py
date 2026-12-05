@@ -423,15 +423,28 @@ def _programa():
                 except Exception:
                     ip_sta = ""
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
-        if (
-            not listos
-            and not getattr(ctx, "instalando", False)
-            and getattr(ctx, "consulta_pedida", False)
-            and not exposicion.activa
-        ):
+        if not listos and not exposicion.activa:
             import dt_rutas
 
-            dt_rutas.ejecutar_consulta_si_toca(ctx)
+            if getattr(ctx, "descarga_pedida", False):
+                dt_rutas.ejecutar_descarga_si_toca(ctx)
+            elif (
+                getattr(ctx, "instalacion", None)
+                and ctx.instalacion.get("fase") == "descargada"
+            ):
+                # Nadie está mirando: igual se reinicia para cargar lo bajado.
+                espera = 0
+                while espera < 2000:
+                    perro.alimentar()
+                    time.sleep_ms(200)
+                    espera += 200
+                import machine
+                machine.reset()
+            elif (
+                not getattr(ctx, "instalando", False)
+                and getattr(ctx, "consulta_pedida", False)
+            ):
+                dt_rutas.ejecutar_consulta_si_toca(ctx)
         vueltas += 1
         if vueltas >= 200:
             vueltas = 0

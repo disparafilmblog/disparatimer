@@ -71,6 +71,10 @@ def estado(ctx):
     datos.update(publica)
     # Las claves no salen. El campo queda vacío y, si se guarda vacío,
     # se conserva la que ya había.
+    datos["mdns"] = "disparatimer.local"
+    nota = _nota_actualizacion(getattr(ctx, "disco", None))
+    if nota:
+        datos["actualizado"] = nota
     datos["clave_red_puesta"] = bool((ctx.ajustes or {}).get("clave_red"))
     datos["wifi_casa_clave_puesta"] = bool((ctx.ajustes or {}).get("wifi_casa_clave"))
     datos["sufijo"] = dt_config.SUFIJO_MAC
@@ -107,7 +111,7 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         metodo = "GET"
     if getattr(ctx, "instalando", False):
         if metodo == "GET" and ruta == "/api/actualizacion/instalar":
-            return _json(200, _estado_instalacion(ctx))
+            return _respuesta_instalacion(ctx)
         return _json(409, {"ok": False, "error": "ocupado"})
     if metodo == "OPTIONS":
         return 204, "text/plain; charset=utf-8", b"", False
@@ -137,7 +141,7 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
     if metodo == "GET" and ruta == "/api/diagnostico":
         return _json(200, _diagnostico(ctx))
     if metodo == "GET" and ruta == "/api/actualizacion/instalar":
-        return _json(200, _estado_instalacion(ctx))
+        return _respuesta_instalacion(ctx)
     if metodo == "POST" and ruta == "/api/actualizacion/instalar":
         return _instalar_publicacion(ctx, cuerpo)
     if metodo == "POST" and ruta == "/api/fabrica":
@@ -167,6 +171,43 @@ def _redes(ctx):
     except Exception:
         return []
     return list(redes)
+
+
+def _nota_actualizacion(disco):
+    """La lee una vez y la borra. La página la enseña aunque se cerrara."""
+    import dt_actualizacion
+
+    nombre = dt_actualizacion.ARCHIVO_NOTA
+    if disco is None or not disco.existe(nombre):
+        return ""
+    try:
+        texto = disco.leer(nombre).decode("utf-8", "replace").strip()
+    except Exception:
+        texto = ""
+    try:
+        disco.borrar(nombre)
+    except Exception:
+        pass
+    partes = texto.split()
+    if len(partes) >= 2:
+        return partes[1]
+    return texto
+
+
+def _url_del_manifiesto(ctx):
+    """GitHub Latest, o la línea de manifiesto.url si se está probando en casa."""
+    import dt_actualizacion
+
+    disco = getattr(ctx, "disco", None)
+    nombre = dt_actualizacion.ARCHIVO_URL_MANIFIESTO
+    if disco is not None and disco.existe(nombre):
+        try:
+            texto = disco.leer(nombre).decode("utf-8", "replace").strip()
+        except Exception:
+            texto = ""
+        if texto.startswith("http://") or texto.startswith("https://"):
+            return texto.split()[0]
+    return dt_actualizacion.URL_MANIFIESTO
 
 
 def _consulta_actualizacion(ctx, base):
@@ -290,9 +331,8 @@ def _mirar_actualizacion(ctx):
     if not tiene or not tiene():
         return _consulta_actualizacion(ctx, base)
     base["internet"] = True
-    # Siempre la más nueva, una sola. Si no se quieren pruebas y esa
-    # es una beta, se pregunta después por la última estable.
-    url = dt_actualizacion.URL_LISTA
+    # La ficha pequeña (tamaño y sha256). No el JSON grande de GitHub.
+    url = _url_del_manifiesto(ctx)
     consultar = getattr(ctx, "consultar_url", None)
     leer = getattr(ctx, "leer_url", None)
     resultado = None
@@ -339,9 +379,13 @@ def _mirar_actualizacion(ctx):
         isinstance(cuerpo, str) and cuerpo[:1] == "["
     )
     try:
-        resumen = dt_actualizacion.resumir_publicacion(
-            local, resultado["cuerpo"], incluir
+        resumen = dt_actualizacion.resumen_de_manifiesto(
+            local, resultado["cuerpo"], url, incluir
         )
+        if resumen is None:
+            resumen = dt_actualizacion.resumir_publicacion(
+                local, resultado["cuerpo"], incluir
+            )
     except MemoryError:
         base["error"] = "memoria"
         base["codigo"] = resultado.get("codigo") or 200
@@ -518,6 +562,12 @@ def _plan_corto(cuerpo):
     return etiqueta, nombres
 
 
+def _respuesta_instalacion(ctx):
+    datos = _estado_instalacion(ctx)
+    reiniciar = bool(datos.pop("_reiniciar", False))
+    return _json(200, datos, reiniciar)
+
+
 def _estado_instalacion(ctx):
     trabajo = getattr(ctx, "instalacion", None)
     if not trabajo:
@@ -541,6 +591,9 @@ def _estado_instalacion(ctx):
             base["archivo"] = fallo["archivo"]
             base["detalle"] = fallo["detalle"]
         return base
+    reiniciar = bool(trabajo.get("reinicio")) and not trabajo.get("aviso_dado")
+    if reiniciar:
+        trabajo["aviso_dado"] = True
     return {
         "ok": not trabajo.get("error"),
         "pendiente": bool(trabajo.get("pendiente")),
@@ -552,7 +605,179 @@ def _estado_instalacion(ctx):
         "error": trabajo.get("error") or "",
         "detalle": trabajo.get("detalle") or "",
         "reinicio": bool(trabajo.get("reinicio")),
+        "_reiniciar": reiniciar,
     }
+
+
+def _anotar_memoria_descarga(trabajo):
+    import dt_actualizacion
+
+    libre = dt_actualizacion.mem_libre()
+    if libre is None:
+        return
+    previo = trabajo.get("mem_min")
+    if previo is None or libre < previo:
+        trabajo["mem_min"] = libre
+    print("Descarga: memoria", libre)
+
+
+def _fallar_descarga(ctx, trabajo, archivo, motivo, detalle):
+    import dt_actualizacion
+
+    dt_actualizacion.descartar_nuevos(ctx.disco)
+    ctx.descarga_pedida = False
+    ctx.instalando = False
+    trabajo["fase"] = "error"
+    trabajo["bajando"] = False
+    trabajo["pendiente"] = False
+    trabajo["error"] = motivo or "red"
+    trabajo["archivo"] = archivo or ""
+    trabajo["detalle"] = detalle or ""
+    _anotar_memoria_descarga(trabajo)
+    print("Descarga: memoria minima", trabajo.get("mem_min"))
+
+
+def _cerrar_descarga(ctx, trabajo):
+    import dt_actualizacion
+
+    ctx.descarga_pedida = False
+    nombres = [item["nombre"] for item in trabajo.get("archivos") or []]
+    hashes = {}
+    for item in trabajo.get("archivos") or []:
+        hashes[item["nombre"]] = item["sha256"]
+    ok, motivo = dt_actualizacion.aplicar(ctx.disco, nombres, hashes)
+    if not ok:
+        _fallar_descarga(ctx, trabajo, "", motivo, "")
+        return
+    anterior = ctx.version or ""
+    nuevo = trabajo.get("etiqueta") or ""
+    try:
+        ctx.disco.escribir(
+            dt_actualizacion.ARCHIVO_NOTA,
+            (anterior + " " + nuevo + "\n").encode("utf-8"),
+        )
+    except Exception:
+        pass
+    trabajo["fase"] = "descargada"
+    trabajo["bajando"] = False
+    trabajo["pendiente"] = False
+    trabajo["hecho"] = trabajo.get("total") or 0
+    trabajo["reinicio"] = True
+    trabajo["error"] = ""
+    _anotar_memoria_descarga(trabajo)
+    print("Descarga: memoria minima", trabajo.get("mem_min"))
+
+
+def ejecutar_descarga_si_toca(ctx):
+    """Baja un archivo y vuelve al bucle, para que la página vea el avance."""
+    if not getattr(ctx, "descarga_pedida", False):
+        return
+    trabajo = getattr(ctx, "instalacion", None)
+    if not trabajo or trabajo.get("fase") != "bajando":
+        ctx.descarga_pedida = False
+        return
+    if getattr(ctx, "exposicion", None) is not None and ctx.exposicion.activa:
+        return
+    archivos = trabajo.get("archivos") or []
+    indice = int(trabajo.get("indice") or 0)
+    if indice >= len(archivos):
+        _cerrar_descarga(ctx, trabajo)
+        return
+    item = archivos[indice]
+    trabajo["archivo"] = item.get("nombre") or ""
+    _anotar_memoria_descarga(trabajo)
+    bajar = getattr(ctx, "bajar_archivo", None)
+    if not bajar:
+        _fallar_descarga(ctx, trabajo, trabajo["archivo"], "red", "")
+        return
+    try:
+        import dt_bajar
+
+        def avanzar(n):
+            trabajo["hecho"] = int(trabajo.get("hecho") or 0) + int(n or 0)
+            tope = int(trabajo.get("total") or 0)
+            if tope and trabajo["hecho"] > tope:
+                trabajo["hecho"] = tope
+
+        dt_bajar.fijar_avance(avanzar)
+        resultado = bajar(item["nombre"], item["url"], item["sha256"])
+    except MemoryError:
+        _fallar_descarga(ctx, trabajo, trabajo["archivo"], "memoria", "")
+        return
+    except Exception as error:
+        import dt_actualizacion
+
+        codigo, detalle = dt_actualizacion.clasificar_error(error)
+        _fallar_descarga(ctx, trabajo, trabajo["archivo"], codigo, detalle)
+        return
+    finally:
+        try:
+            import dt_bajar
+
+            dt_bajar.fijar_avance(None)
+        except Exception:
+            pass
+    if not resultado or not resultado[0]:
+        motivo = resultado[1] if resultado and len(resultado) > 1 else "red"
+        detalle = resultado[2] if resultado and len(resultado) > 2 else ""
+        _fallar_descarga(ctx, trabajo, trabajo["archivo"], motivo, detalle)
+        return
+    trabajo["indice"] = indice + 1
+    hecho = 0
+    for previo in archivos[: trabajo["indice"]]:
+        hecho += int(previo.get("tamano") or 0)
+    trabajo["hecho"] = hecho
+    _anotar_memoria_descarga(trabajo)
+    if trabajo["indice"] >= len(archivos):
+        _cerrar_descarga(ctx, trabajo)
+
+
+def _empezar_descarga(ctx, etiqueta):
+    """Usa la ficha ya leída. No rearranca hasta que todo está comprobado."""
+    import dt_actualizacion
+
+    previa = getattr(ctx, "ultima_publicacion", None) or {}
+    crudos = dt_actualizacion.sin_el_py_si_hay_mpy(previa.get("archivos") or [])
+    archivos = []
+    total = 0
+    for item in crudos:
+        if not isinstance(item, dict):
+            continue
+        nombre = item.get("nombre") or ""
+        if nombre in ("boot.py", "SHA256SUMS.txt", "MANIFIESTO.txt"):
+            continue
+        if not dt_actualizacion.nombre_permitido(nombre):
+            continue
+        try:
+            tam = int(item.get("tamano") or 0)
+        except (TypeError, ValueError):
+            tam = 0
+        sha = (item.get("sha256") or "").strip()
+        url = item.get("url") or ""
+        if tam <= 0 or not sha or not url:
+            continue
+        archivos.append({"nombre": nombre, "tamano": tam, "sha256": sha, "url": url})
+        total += tam
+    if not etiqueta or not archivos:
+        return None
+    ctx.instalacion = {
+        "fase": "bajando",
+        "pendiente": True,
+        "bajando": True,
+        "hecho": 0,
+        "total": total,
+        "archivo": "",
+        "error": "",
+        "detalle": "",
+        "reinicio": False,
+        "indice": 0,
+        "archivos": archivos,
+        "etiqueta": etiqueta,
+        "mem_min": None,
+    }
+    ctx.descarga_pedida = True
+    ctx.instalando = True
+    return _json(200, {"ok": True, "pendiente": True, "hecho": 0, "total": total, "estado": "bajando"})
 
 
 def _programar_instalacion(ctx, cuerpo):
@@ -562,6 +787,9 @@ def _programar_instalacion(ctx, cuerpo):
     etiqueta, nombres = _plan_corto(cuerpo)
     if etiqueta[:1] in ("v", "V"):
         etiqueta = etiqueta[1:]
+    directa = _empezar_descarga(ctx, etiqueta)
+    if directa is not None:
+        return directa
     a_bajar = []
     for nombre in nombres:
         if nombre == "SHA256SUMS.txt":

@@ -425,7 +425,10 @@ class Web(unittest.TestCase):
         self.assertNotIn(b"conPrefijo", pagina)
         self.assertNotIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
         self.assertIn("La red Wi-Fi pasará a llamarse DT-xxx.".encode("utf-8"), pagina)
-        self.assertIn("¿Instalar la versión {v}?".encode("utf-8"), pagina)
+        self.assertIn("¿Instalar la versión {v} ({kb} KB)?".encode("utf-8"), pagina)
+        self.assertIn("No se pudo descargar la actualización.".encode("utf-8"), pagina)
+        self.assertIn(b"display: none !important", pagina)
+        self.assertIn(b".cortina.oculto", pagina)
         self.assertIn(b'id="cortina"', pagina)
         self.assertIn("Déjala vacía para no cambiarla.".encode("utf-8"), pagina)
         self.assertNotIn(b"window.confirm", pagina)
@@ -743,7 +746,8 @@ class PaginaNueva(unittest.TestCase):
         self.ctx.consultar_url = consultar
         _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
         cuerpo = json.loads(datos.decode())
-        self.assertEqual(vistas, [dt_actualizacion.URL_LISTA])
+        self.assertEqual(vistas, [dt_actualizacion.URL_MANIFIESTO])
+        self.assertNotIn("api.github.com", dt_actualizacion.URL_MANIFIESTO)
         self.assertIn("per_page=1", dt_actualizacion.URL_LISTA)
         self.assertTrue(cuerpo["hay_nueva"])
         self.assertEqual(cuerpo["version_remota"], "1.2.0")
@@ -1963,6 +1967,165 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertNotIn("dt_config.py", guardado)
         self.assertNotIn("dt_programa.py", guardado)
         self.assertIn("dt_config.mpy", guardado)
+
+
+class DescargaConManifiesto(unittest.TestCase):
+    def test_el_manifiesto_trae_tamano_y_sha(self):
+        sha = "ab" * 32
+        texto = "1.0.6-beta\n1\nmain.py 11 %s\nboot.py 4 %s\n" % (sha, sha)
+        ficha = dt_actualizacion.parsear_manifiesto(
+            texto, "http://192.168.1.20:8000/MANIFIESTO.txt"
+        )
+        self.assertEqual(ficha["version"], "1.0.6-beta")
+        self.assertTrue(ficha["prueba"])
+        self.assertEqual(ficha["tamano"], 11)
+        self.assertEqual(ficha["archivos"][0]["sha256"], sha)
+        self.assertEqual(ficha["archivos"][0]["url"], "http://192.168.1.20:8000/main.py")
+        self.assertEqual(len(ficha["archivos"]), 1)
+        resumen = dt_actualizacion.resumen_de_manifiesto("1.0.4", texto, "", True)
+        self.assertTrue(resumen["hay_nueva"])
+        self.assertEqual(resumen["tamano"], 11)
+        self.assertFalse(
+            dt_actualizacion.resumen_de_manifiesto("1.0.4", texto, "", False)["hay_nueva"]
+        )
+
+    def test_un_fallo_a_medias_no_toca_la_version_que_anda(self):
+        import gc
+
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria({"main.py": b"viejo\n"})
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.4"
+        ctx.ajustes = dt_config.fabrica()
+        bueno = b"nuevo-main\n"
+        sha = dt_actualizacion._sha256(bueno)
+        ctx.ultima_publicacion = {
+            "archivos": [
+                {
+                    "nombre": "main.py",
+                    "tamano": len(bueno),
+                    "sha256": sha,
+                    "url": "https://example/main.py",
+                },
+                {
+                    "nombre": "dt_version.mpy",
+                    "tamano": 4,
+                    "sha256": "aa",
+                    "url": "https://example/dt_version.mpy",
+                },
+            ]
+        }
+        muestras = []
+
+        def libre():
+            muestras.append(50000 - len(muestras) * 1000)
+            return muestras[-1]
+
+        anterior = getattr(gc, "mem_free", None)
+        gc.mem_free = libre
+
+        def bajar(nombre, _url, _sha):
+            if nombre != "main.py":
+                ctx.disco.escribir(nombre + ".nuevo", b"xxxx")
+                return (False, "red")
+            ctx.disco.escribir(nombre + ".nuevo", bueno)
+            ctx.disco.escribir(nombre + ".sha256", sha.encode("ascii"))
+            dt_bajar.fijar_avance(lambda n: None)
+            return (True, sha)
+
+        ctx.bajar_archivo = bajar
+        try:
+            codigo, _t, cuerpo, reiniciar = dt_rutas.atender(
+                ctx,
+                "POST",
+                "/api/actualizacion/instalar",
+                {},
+                b'{"etiqueta":"1.0.5"}',
+            )
+            self.assertEqual(codigo, 200)
+            self.assertFalse(reiniciar)
+            self.assertEqual(json.loads(cuerpo.decode())["total"], len(bueno) + 4)
+            dt_rutas.ejecutar_descarga_si_toca(ctx)
+            self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+            self.assertTrue(ctx.disco.existe("main.py.nuevo"))
+            _c, _t, cuerpo, _r = dt_rutas.atender(
+                ctx, "GET", "/api/actualizacion/instalar", {}, b""
+            )
+            medio = json.loads(cuerpo.decode())
+            self.assertEqual(medio["estado"], "bajando")
+            self.assertEqual(medio["hecho"], len(bueno))
+            self.assertEqual(medio["total"], len(bueno) + 4)
+            dt_rutas.ejecutar_descarga_si_toca(ctx)
+            self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
+            self.assertFalse(ctx.disco.existe("main.py.nuevo"))
+            self.assertFalse(ctx.disco.existe("dt_version.mpy.nuevo"))
+            _c, _t, cuerpo, _r = dt_rutas.atender(
+                ctx, "GET", "/api/actualizacion/instalar", {}, b""
+            )
+            fallo = json.loads(cuerpo.decode())
+            self.assertEqual(fallo["estado"], "error")
+            self.assertTrue(muestras)
+            self.assertEqual(ctx.instalacion["mem_min"], min(muestras))
+        finally:
+            if anterior is None:
+                del gc.mem_free
+            else:
+                gc.mem_free = anterior
+
+    def test_al_terminar_deja_la_nota_y_la_pagina_la_ve_una_vez(self):
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria({"main.py": b"viejo\n"})
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.4"
+        ctx.ajustes = dt_config.fabrica()
+        ctx.ap = self
+        ctx.sta = self
+        bueno = b"nuevo-main\n"
+        sha = dt_actualizacion._sha256(bueno)
+        ctx.ultima_publicacion = {
+            "archivos": [
+                {
+                    "nombre": "main.py",
+                    "tamano": len(bueno),
+                    "sha256": sha,
+                    "url": "https://example/main.py",
+                }
+            ]
+        }
+
+        def bajar(nombre, _url, _sha):
+            ctx.disco.escribir(nombre + ".nuevo", bueno)
+            ctx.disco.escribir(nombre + ".sha256", sha.encode("ascii"))
+            return (True, sha)
+
+        ctx.bajar_archivo = bajar
+        dt_rutas.atender(
+            ctx, "POST", "/api/actualizacion/instalar", {}, b'{"etiqueta":"1.0.5"}'
+        )
+        dt_rutas.ejecutar_descarga_si_toca(ctx)
+        self.assertEqual(ctx.disco.leer("main.py"), bueno)
+        self.assertEqual(ctx.disco.leer("actualizado.nota"), b"1.0.4 1.0.5\n")
+        _c, _t, cuerpo, reiniciar = dt_rutas.atender(
+            ctx, "GET", "/api/actualizacion/instalar", {}, b""
+        )
+        visto = json.loads(cuerpo.decode())
+        self.assertEqual(visto["estado"], "descargada")
+        self.assertEqual(visto["hecho"], visto["total"])
+        self.assertTrue(reiniciar)
+        self.assertTrue(visto["reinicio"])
+        ctx.instalando = False
+        ctx.version = "1.0.5"
+        _c, _t, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["actualizado"], "1.0.5")
+        self.assertEqual(json.loads(cuerpo.decode()).get("mdns"), "disparatimer.local")
+        _c, _t, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertNotIn("actualizado", json.loads(cuerpo.decode()))
+
+    def ifconfig(self):
+        return ("192.168.4.1", "", "", "")
+
+    def isconnected(self):
+        return False
 
 
 if __name__ == "__main__":

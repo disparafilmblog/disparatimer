@@ -349,6 +349,14 @@ class Empaquetado(unittest.TestCase):
             self.assertIn("dt_version.mpy", texto)
             self.assertIn("dt_version.py", texto)
             self.assertNotIn("config.json", texto)
+            manifiesto = open(os.path.join(carpeta, "MANIFIESTO.txt"), encoding="utf-8").read().splitlines()
+            self.assertEqual(manifiesto[0], "1.0.4")
+            self.assertEqual(manifiesto[1], "0")
+            linea_main = [linea for linea in manifiesto if linea.startswith("main.py ")][0]
+            partes = linea_main.split()
+            self.assertEqual(int(partes[1]), os.path.getsize(os.path.join(carpeta, "main.py")))
+            self.assertEqual(len(partes[2]), 64)
+            self.assertNotIn("MANIFIESTO.txt", paquete.namelist())
             with zipfile.ZipFile(os.path.join(carpeta, "Instalar-DisparaTimer-mac.zip")) as paquete:
                 dentro = paquete.namelist()
                 self.assertIn("firmware/dt_version.mpy", dentro)
