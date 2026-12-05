@@ -105,10 +105,43 @@ def es_pregunta_nuestra(datos):
     return False, False
 
 
+def _nombre_nuestro(datos):
+    for nombre, _tipo, _unicast in preguntas(datos):
+        if nombre == NOMBRE_COMPLETO:
+            return True
+    return False
+
+
+def _trozo_preguntas(consulta):
+    """Bytes de las preguntas, sin las secciones de después (EDNS)."""
+    if not consulta or len(consulta) < 12:
+        return None
+    cuantas = (consulta[4] << 8) | consulta[5]
+    if cuantas < 1:
+        return None
+    pos = 12
+    i = 0
+    while i < cuantas:
+        _nombre, pos = _leer_nombre(consulta, pos)
+        if pos is None or pos + 4 > len(consulta):
+            return None
+        pos += 4
+        i += 1
+    return consulta[12:pos], cuantas
+
+
+def _flags_dns(consulta, rcode):
+    """QR y AA, el RD de la pregunta, RA encendido."""
+    pedidas = (consulta[2] << 8) | consulta[3]
+    return 0x8000 | (pedidas & 0x7800) | 0x0400 | (pedidas & 0x0100) | 0x0080 | (rcode & 15)
+
+
 def construir_respuesta(consulta, ip, mdns=True):
     """Paquete de respuesta A con la IP indicada.
 
-    En mDNS la clase lleva el bit de vaciar caché. En DNS normal, no.
+    mDNS no repite la pregunta y marca la clase para vaciar caché.
+    El DNS del punto de acceso sí la repite: Android y glibc tiran
+    una respuesta con QDCOUNT 0.
     """
     if not consulta or len(consulta) < 2:
         return None
@@ -116,22 +149,44 @@ def construir_respuesta(consulta, ip, mdns=True):
     if len(partes) != 4:
         return None
     try:
-        rdata = bytes([int(p) for p in partes])
+        rdata = bytes([int(parte) for parte in partes])
     except ValueError:
         return None
-    nombre = codificar_nombre(NOMBRE_COMPLETO)
-    if not nombre:
+    if mdns:
+        nombre = codificar_nombre(NOMBRE_COMPLETO)
+        if not nombre:
+            return None
+        return (
+            consulta[:2]
+            + _u16(0x8400)
+            + _u16(0)
+            + _u16(1)
+            + _u16(0)
+            + _u16(0)
+            + nombre
+            + _u16(TIPO_A)
+            + _u16(0x8001)
+            + _u16(0)
+            + _u16(TTL_S)
+            + _u16(4)
+            + rdata
+        )
+    trozo = _trozo_preguntas(consulta)
+    if not trozo:
         return None
+    preguntas_bytes, cuantas = trozo
+    # El nombre de la respuesta apunta a la pregunta (desplazamiento 12).
     return (
         consulta[:2]
-        + _u16(0x8400)
-        + _u16(0)
+        + _u16(_flags_dns(consulta, 0))
+        + _u16(cuantas)
         + _u16(1)
         + _u16(0)
         + _u16(0)
-        + nombre
+        + preguntas_bytes
+        + b"\xc0\x0c"
         + _u16(TIPO_A)
-        + _u16(0x8001 if mdns else 1)
+        + _u16(1)
         + _u16(0)
         + _u16(TTL_S)
         + _u16(4)
@@ -192,18 +247,22 @@ def abrir(ip_ap=None, ip_sta=None):
 PUERTO_DNS = 53
 
 
-def _sin_ese_nombre(consulta):
-    """Respuesta corta: ese nombre no existe. Así el móvil no espera."""
+def _respuesta_vacia(consulta, rcode):
+    """Sin respuestas y sin EDNS. rcode 0 si el nombre existe; 3 si no."""
     if not consulta or len(consulta) < 12:
         return None
+    trozo = _trozo_preguntas(consulta)
+    if not trozo:
+        return None
+    preguntas_bytes, cuantas = trozo
     return (
         consulta[:2]
-        + _u16(0x8403)
-        + consulta[4:6]
+        + _u16(_flags_dns(consulta, rcode))
+        + _u16(cuantas)
         + _u16(0)
         + _u16(0)
         + _u16(0)
-        + consulta[12:]
+        + preguntas_bytes
     )
 
 
@@ -228,31 +287,47 @@ def abrir_dns():
     return conexion
 
 
-def atender_dns(conexion, ip_ap="192.168.4.1"):
-    """Solo en la red propia. disparatimer.local -> 192.168.4.1."""
-    if conexion is None:
-        return False
-    try:
-        datos, origen = conexion.recvfrom(256)
-    except OSError:
-        return False
+def _contestar_dns(datos, origen, ip):
     if not datos or not origen:
-        return False
-    ip = ip_ap or "192.168.4.1"
+        return None
     if not dt_red.misma_subred(origen[0], ip, "255.255.255.0"):
-        return False
+        return None
     va, _unicast = es_pregunta_nuestra(datos)
     if va:
-        paquete = construir_respuesta(datos, ip, False)
-    else:
-        paquete = _sin_ese_nombre(datos)
-    if not paquete:
+        return construir_respuesta(datos, ip, False)
+    # AAAA (y el resto) de nuestro nombre: el nombre existe, no hay dato.
+    if _nombre_nuestro(datos):
+        return _respuesta_vacia(datos, 0)
+    return _respuesta_vacia(datos, 3)
+
+
+def atender_dns(conexion, ip_ap="192.168.4.1"):
+    """Solo en la red propia. disparatimer.local -> 192.168.4.1.
+
+    Lee hasta cuatro datagramas: el bucle principal hace una sola cosa
+    a la vez y el búfer UDP es corto. Lo que llegue mientras atiende
+    la página o el Bluetooth se puede perder igual.
+    """
+    if conexion is None:
         return False
-    try:
-        conexion.sendto(paquete, origen)
-        return True
-    except OSError:
-        return False
+    ip = ip_ap or "192.168.4.1"
+    respondio = False
+    vueltas = 0
+    while vueltas < 4:
+        vueltas += 1
+        try:
+            datos, origen = conexion.recvfrom(512)
+        except OSError:
+            return respondio
+        paquete = _contestar_dns(datos, origen, ip)
+        if not paquete:
+            continue
+        try:
+            conexion.sendto(paquete, origen)
+            respondio = True
+        except OSError:
+            return respondio
+    return respondio
 
 
 def atender(conexion, ip_ap, ip_sta, mascara_ap=None, mascara_sta=None):
