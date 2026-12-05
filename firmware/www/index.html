@@ -13,10 +13,16 @@
   } catch (e) {}
 })();
 </script>
+<script>
+window.__dtEstado = null;
+try {
+  window.__dtEstado = fetch("/api/estado").then(function (r) { return r.json(); });
+} catch (e) {}
+</script>
 <link rel="stylesheet" href="/estilos.css">
 </head>
 <body>
-<main>
+<main id="pagina" aria-busy="true">
   <header class="cabecera">
     <div class="cabecera-fila">
       <div class="identidad">
@@ -48,7 +54,7 @@
   <section class="tarjeta">
     <h2 data-i18n="nombre_tit">Nombre de tu DisparaTimer</h2>
     <p data-i18n="nombre_txt">El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.</p>
-    <div class="nombre-fila"><span id="prefijo_red" class="prefijo-red">DT-</span><input id="nombre" type="text" maxlength="20" autocomplete="off" spellcheck="false"></div>
+    <div class="nombre-fila"><span id="prefijo_red" class="prefijo-red">DT-</span><input id="nombre" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Cargando…"></div>
     <div class="fila">
       <button id="guardar_nombre" type="button" data-i18n="guardar">Guardar</button>
     </div>
@@ -72,7 +78,8 @@
     <label for="casa_nombre" id="etiqueta_casa" class="oculto" data-i18n="nombre_red">Nombre de la red</label>
     <input id="casa_nombre" class="oculto" type="text" maxlength="32" autocomplete="off">
     <label for="casa_clave" data-i18n="contrasena">Contraseña</label>
-    <input id="casa_clave" type="text" maxlength="63" autocomplete="off" spellcheck="false">
+    <input id="casa_clave" type="text" maxlength="63" autocomplete="off" spellcheck="false" placeholder="Cargando…">
+    <p id="pista_casa_clave"></p>
     <div class="fila">
       <button id="guardar_casa" type="button" data-i18n="guardar">Guardar</button>
     </div>
@@ -83,7 +90,8 @@
     <h2 data-i18n="propia_tit">Wi-Fi propio</h2>
     <p data-i18n="propia_txt">Cambia la contraseña para acceder al Wi-Fi generado por tu DisparaTimer.</p>
     <label for="clave" data-i18n="contrasena">Contraseña</label>
-    <input id="clave" type="text" maxlength="63" autocomplete="off" spellcheck="false">
+    <input id="clave" type="text" maxlength="63" autocomplete="off" spellcheck="false" placeholder="Cargando…">
+    <p id="pista_clave"></p>
     <div class="fila">
       <button id="guardar_propia" type="button" data-i18n="guardar">Guardar</button>
     </div>
@@ -116,6 +124,19 @@
 
   <p class="pie"><span data-i18n="pie_credito">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de</span> <a href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener">visogonzalez</a> <span id="pie_licencia">(GPL-3.0).</span><br><a href="https://apps.apple.com/es/app/disparatimer/id6744536272" id="enlace_ios" target="_blank" rel="noopener">App iOS</a> · <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer" id="enlace_android" target="_blank" rel="noopener">App Android</a><br><a href="https://soportetimer.disparafilm.com" target="_blank" rel="noopener" data-i18n="soporte">Soporte</a> · <a href="https://disparatimer.disparafilm.com" target="_blank" rel="noopener">DisparaTimer</a> · <a href="https://disparafilm.com" target="_blank" rel="noopener">disparafilm.com</a> · <a href="https://instagram.disparafilm.com" target="_blank" rel="noopener">Instagram</a></p>
 </main>
+<div id="cortina" class="cortina oculto" role="alertdialog" aria-modal="true" aria-labelledby="cortina_titulo">
+  <div class="cortina-caja">
+    <h2 id="cortina_titulo">Actualizando</h2>
+    <p id="cortina_texto"></p>
+    <div class="barra indeterminada" id="cortina_barra"><div class="barra-avance" id="cortina_avance"></div></div>
+    <p id="cortina_paso"></p>
+    <div class="fila">
+      <button type="button" id="cortina_si" class="oculto">Instalar</button>
+      <button type="button" id="cortina_no" class="secundario oculto">Cancelar</button>
+      <button type="button" id="cortina_cerrar" class="secundario oculto">Cerrar</button>
+    </div>
+  </div>
+</div>
 <script src="/app.js" defer></script>
 </body>
 </html>

@@ -148,3 +148,48 @@ button.pulsado, button.pulsado:hover {
 .pie { margin-top: 2rem; font-size: 0.9rem; color: var(--rosa); text-align: center; }
 .pie a { color: var(--rosa); }
 .oculto { display: none; }
+.cortina {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  background: var(--fondo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+}
+.cortina-caja {
+  width: 100%;
+  max-width: var(--ancho);
+  background: var(--tarjeta);
+  border: 0.0625rem solid var(--linea);
+  border-radius: var(--radio);
+  padding: 1.1rem 1rem;
+}
+.barra {
+  margin-top: 1rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--linea);
+  overflow: hidden;
+}
+.barra-avance {
+  height: 100%;
+  width: 0;
+  background: var(--acento);
+}
+.barra.indeterminada .barra-avance {
+  width: 40%;
+  animation: dt-va 1.2s ease-in-out infinite;
+}
+@keyframes dt-va {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
+}
+main[aria-busy="true"] input,
+main[aria-busy="true"] select {
+  color: var(--gris);
+}

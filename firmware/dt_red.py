@@ -414,7 +414,7 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
         pass
     sta = fabrica_wlan(modo_sta)
     # La red propia primero, para que la página conteste sin esperar a casa.
-    # El nombre es DT- más el nombre, o DT-DISPARATIMER si no hay uno elegido.
+    # Si el archivo ya tiene nombre, se usa ese. No se cambia al actualizar.
     import dt_config
 
     mac = mac_de(ap)
@@ -425,8 +425,7 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
             pass
         mac = mac_de(ap)
     sufijo = dt_config.sufijo_de_mac(mac)
-    ssid = dt_config.ssid_de(dt_config.semilla(ajustes), sufijo or None)
-    ajustes["nombre_red"] = ssid
+    ssid = dt_config.preparar_arranque(ajustes, sufijo or None)
     _configurar_ap(ap, ssid, ajustes["clave_red"], None)
     if not ap.active():
         ap.active(True)

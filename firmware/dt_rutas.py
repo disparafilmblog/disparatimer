@@ -71,6 +71,8 @@ def estado(ctx):
     datos.update(publica)
     # Las claves no salen. El campo queda vacío y, si se guarda vacío,
     # se conserva la que ya había.
+    datos["clave_red_puesta"] = bool((ctx.ajustes or {}).get("clave_red"))
+    datos["wifi_casa_clave_puesta"] = bool((ctx.ajustes or {}).get("wifi_casa_clave"))
     datos["sufijo"] = dt_config.SUFIJO_MAC
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
@@ -673,7 +675,16 @@ def _guardar_ajustes(ctx, cuerpo):
             ble.fijar_nombre(nombre_ble)
         except Exception:
             pass
-    return _json(200, {"ok": True, "reinicio": reiniciar}, reiniciar)
+    return _json(
+        200,
+        {
+            "ok": True,
+            "reinicio": reiniciar,
+            "nombre": resultado.get("nombre") or "",
+            "nombre_red": resultado.get("nombre_red") or "",
+        },
+        reiniciar,
+    )
 
 
 def _ocupado(ctx):

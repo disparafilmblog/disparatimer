@@ -9,11 +9,11 @@
 
 """Ajustes de red y de calibración.
 
-La red Wi-Fi propia es DT- más el nombre. Si no hay nombre elegido,
-es DT-DISPARATIMER. La clave de fábrica sigue siendo DISPARAFILM.
-Un nombre automático viejo (DT- y 4 cifras de la placa, o
-DISPARATIMER) pasa a DT-DISPARATIMER al arrancar. Un nombre escrito
-en la página se queda. disparatimer.local y 192.168.4.1 no cambian.
+La red Wi-Fi propia es DT- más el nombre. Una placa nueva, sin
+config.json, usa DT-DISPARATIMER. La clave de fábrica sigue siendo
+DISPARAFILM. Un nombre que ya está en el archivo (el automático
+DT- y 4 cifras, o uno escrito en la página) no se toca al actualizar
+ni al reiniciar. disparatimer.local y 192.168.4.1 no cambian.
 """
 
 import json
@@ -95,8 +95,6 @@ PREFIJO_RED = "DT-"
 NOMBRE_FABRICA = "DISPARATIMER"
 SSID_FABRICA = PREFIJO_RED + NOMBRE_FABRICA
 SUFIJO_MAC = "0000"
-# Nombres viejos de fábrica. No son un nombre elegido por la persona.
-_RED_DE_FABRICA = ("", "DISPARATIMER", "DISPARA", "DT-0000", "DT-DISPARATIMER")
 
 
 def fijar_sufijo(valor):
@@ -122,18 +120,6 @@ def _es_hex4(texto):
     return True
 
 
-def _parece_automatica(nombre_red):
-    """True si el nombre es el de fábrica o el automático viejo DT- y 4 hex."""
-    previa = (nombre_red or "").strip()
-    if previa.upper() in _RED_DE_FABRICA:
-        return True
-    if previa.upper().startswith(PREFIJO_RED):
-        previa = previa[len(PREFIJO_RED):]
-    if previa.lower().startswith("disparatimer"):
-        previa = previa[len("disparatimer"):].lstrip("-")
-    return (not previa) or _es_hex4(previa)
-
-
 def ssid_de(nombre, sufijo=None):
     """DT- más el nombre. Vacío: DT-DISPARATIMER. El sufijo ya no entra en el nombre."""
     texto = filtrar_nombre(nombre or "", 32)
@@ -149,17 +135,65 @@ def ssid_de(nombre, sufijo=None):
 
 
 def semilla(ajustes):
-    """De dónde sale el nombre de la red si la persona no acaba de escribir uno."""
-    propio = bool((ajustes or {}).get("nombre_propio"))
-    nombre = filtrar_nombre((ajustes or {}).get("nombre") or "", 32)
-    if propio and nombre:
-        return nombre
-    if nombre and not _es_hex4(nombre) and not _parece_automatica(nombre):
-        return nombre
+    """El nombre ya guardado. No lo cambia por el de fábrica."""
     previa = ((ajustes or {}).get("nombre_red") or "").strip()
-    if _parece_automatica(previa):
-        return ""
-    return previa
+    if previa.upper().startswith(PREFIJO_RED):
+        previa = previa[len(PREFIJO_RED):]
+    if previa:
+        return previa
+    return filtrar_nombre((ajustes or {}).get("nombre") or "", 32)
+
+
+def preparar_arranque(ajustes, sufijo=None):
+    """Nombre de la red al encender. No sustituye uno que ya existía.
+
+    Sin archivo, el de fábrica es DT-DISPARATIMER. Si el archivo de una
+    placa vieja no trae nombre, se usa DT- y las 4 cifras de la MAC y
+    hay que guardarlo una vez.
+    """
+    previa = (ajustes.get("nombre_red") or "").strip()
+    if previa:
+        ajustes["nombre_red"] = previa
+        return previa
+    nombre = filtrar_nombre(ajustes.get("nombre") or "")
+    if nombre:
+        ssid = ssid_de(nombre)
+        ajustes["nombre"] = ssid[len(PREFIJO_RED):] if ssid.startswith(PREFIJO_RED) else nombre
+        ajustes["nombre_propio"] = True
+    elif ajustes.get("_nombre_por_mac") and sufijo and _es_hex4(str(sufijo)):
+        ssid = PREFIJO_RED + str(sufijo).upper()
+        ajustes["nombre"] = ssid[len(PREFIJO_RED):]
+        ajustes["nombre_propio"] = False
+    else:
+        ssid = SSID_FABRICA
+        ajustes["nombre"] = ""
+        ajustes["nombre_propio"] = False
+    ajustes["nombre_red"] = ssid
+    return ssid
+
+
+def hay_que_guardar_nombre(antes, ajustes):
+    """True solo si el arranque tuvo que rellenar un nombre que no estaba."""
+    return (antes or "") != (ajustes.get("nombre_red") or "")
+
+
+def para_disco(ajustes):
+    """Lo que se escribe en config.json. Sin marcas internas."""
+    limpio = {}
+    for clave in (
+        "nombre_red",
+        "clave_red",
+        "wifi_casa_activo",
+        "wifi_casa_nombre",
+        "wifi_casa_clave",
+        "ajuste_ms",
+        "nombre",
+        "nombre_propio",
+        "versiones_prueba",
+    ):
+        if clave in ajustes:
+            limpio[clave] = ajustes[clave]
+    return limpio
 
 
 def validar(datos, anterior):
@@ -183,15 +217,11 @@ def validar(datos, anterior):
         if not filtrar_nombre(crudo, 32) and crudo.strip():
             return False, "nombre"
         texto = filtrar_nombre(crudo, 32)
-        # El firmware viejo guardaba en "nombre" las 4 cifras automáticas
-        # (5A03) sin nombre_propio. Eso no es un nombre escrito a mano.
-        # La página, al guardar, manda solo "nombre": un nombre de verdad se queda.
-        red_auto = False
-        if "nombre_red" in datos and isinstance(datos.get("nombre_red"), str):
-            red_auto = _parece_automatica(datos.get("nombre_red"))
-        if texto and not _parece_automatica(texto) and not red_auto:
+        # Vacío: la persona pide el nombre de fábrica. Cualquier otro
+        # texto, también las 4 cifras viejas, se queda tal cual.
+        if texto:
             red = ssid_de(texto)
-            aparato = red[len(PREFIJO_RED):]
+            aparato = red[len(PREFIJO_RED):] if red.startswith(PREFIJO_RED) else texto
             propio = True
         else:
             red = SSID_FABRICA
@@ -204,22 +234,18 @@ def validar(datos, anterior):
         limpio = crudo_red.strip()
         if limpio and _texto_red(limpio, 32) is None:
             return False, "nombre_red"
-        red = ssid_de(limpio)
-        aparato = filtrar_nombre(anterior.get("nombre") or "")
-        propio = bool(anterior.get("nombre_propio"))
-        if not _parece_automatica(red):
-            aparato = red[len(PREFIJO_RED):]
-            propio = True
-        elif not propio:
-            aparato = ""
+        if not limpio:
             red = SSID_FABRICA
+            aparato = ""
+            propio = False
+        else:
+            red = ssid_de(limpio)
+            aparato = red[len(PREFIJO_RED):] if red.startswith(PREFIJO_RED) else limpio
+            propio = True
     else:
         propio = bool(anterior.get("nombre_propio"))
         aparato = filtrar_nombre(anterior.get("nombre") or "")
-        red = ssid_de(semilla(anterior))
-        if not propio and _parece_automatica(red):
-            aparato = ""
-            red = SSID_FABRICA
+        red = (anterior.get("nombre_red") or "").strip() or SSID_FABRICA
     if "ajuste_ms" not in datos:
         try:
             ajuste = int(anterior.get("ajuste_ms", 0))
@@ -278,6 +304,43 @@ def validar(datos, anterior):
     }
 
 
+def _conservar(datos):
+    """Un config ya escrito: nombre, claves y Wi-Fi se quedan."""
+    base = fabrica()
+    red = datos.get("nombre_red")
+    if isinstance(red, str) and red.strip():
+        base["nombre_red"] = red.strip()
+    else:
+        base["nombre_red"] = ""
+    clave = datos.get("clave_red")
+    if isinstance(clave, str) and clave != "":
+        base["clave_red"] = clave
+    if "wifi_casa_activo" in datos:
+        base["wifi_casa_activo"] = bool(datos.get("wifi_casa_activo"))
+    casa_nombre = datos.get("wifi_casa_nombre")
+    if isinstance(casa_nombre, str):
+        base["wifi_casa_nombre"] = casa_nombre.strip()
+    casa_clave = datos.get("wifi_casa_clave")
+    if isinstance(casa_clave, str):
+        base["wifi_casa_clave"] = casa_clave
+    try:
+        ajuste = int(datos.get("ajuste_ms", 0))
+    except (TypeError, ValueError):
+        ajuste = 0
+    if ajuste < AJUSTE_MIN or ajuste > AJUSTE_MAX:
+        ajuste = 0
+    base["ajuste_ms"] = ajuste
+    base["nombre"] = filtrar_nombre(datos.get("nombre") or "")
+    if "nombre_propio" in datos:
+        base["nombre_propio"] = bool(datos.get("nombre_propio"))
+    if "versiones_prueba" in datos:
+        base["versiones_prueba"] = bool(datos.get("versiones_prueba"))
+    if not base["nombre_red"] and not base["nombre"]:
+        # Placa vieja sin nombre en el archivo: al arrancar se toma DT- y la MAC.
+        base["_nombre_por_mac"] = True
+    return base
+
+
 def cargar(disco):
     if not disco.existe(ARCHIVO):
         return fabrica()
@@ -285,10 +348,9 @@ def cargar(disco):
         datos = json.loads(disco.leer(ARCHIVO).decode("utf-8"))
     except (OSError, ValueError, UnicodeError):
         return fabrica()
-    ok, resultado = validar(datos, datos if isinstance(datos, dict) else fabrica())
-    if not ok:
+    if not isinstance(datos, dict):
         return fabrica()
-    return resultado
+    return _conservar(datos)
 
 
 def guardar(disco, ajustes):

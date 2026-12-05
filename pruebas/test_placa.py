@@ -156,13 +156,12 @@ class Configuracion(unittest.TestCase):
         self.assertEqual(dt_config.ssid_de("Cuarto-2", "5A04"), "DT-Cuarto-2")
         self.assertEqual(dt_config.ssid_de("5A03"), "DT-5A03")
         disco_auto = soporte.Memoria()
-        disco_auto.escribir(
-            "config.json",
-            b'{"nombre_red":"DT-5A03","clave_red":"DISPARAFILM","nombre":"","ajuste_ms":0}',
-        )
+        crudo_auto = b'{"nombre_red":"DT-5A03","clave_red":"DISPARAFILM","nombre":"","ajuste_ms":0}'
+        disco_auto.escribir("config.json", crudo_auto)
         cargado_auto = dt_config.cargar(disco_auto)
-        self.assertEqual(cargado_auto["nombre_red"], "DT-DISPARATIMER")
+        self.assertEqual(cargado_auto["nombre_red"], "DT-5A03")
         self.assertEqual(cargado_auto["nombre"], "")
+        self.assertEqual(disco_auto.leer("config.json"), crudo_auto)
         disco_propio = soporte.Memoria()
         disco_propio.escribir(
             "config.json",
@@ -176,9 +175,8 @@ class Configuracion(unittest.TestCase):
             b'{"nombre_red": "DT-5A03", "clave_red": "DISPARAFILM", "wifi_casa_activo": true, "wifi_casa_nombre": "Casa", "wifi_casa_clave": "clave-casa", "ajuste_ms": 0, "nombre": "5A03", "versiones_prueba": true}',
         )
         cargado_placa = dt_config.cargar(disco_placa)
-        self.assertEqual(cargado_placa["nombre_red"], "DT-DISPARATIMER")
-        self.assertFalse(cargado_placa["nombre_propio"])
-        self.assertEqual(cargado_placa["nombre"], "")
+        self.assertEqual(cargado_placa["nombre_red"], "DT-5A03")
+        self.assertEqual(cargado_placa["nombre"], "5A03")
         self.assertEqual(cargado_placa["clave_red"], "DISPARAFILM")
         self.assertTrue(cargado_placa["wifi_casa_activo"])
         self.assertEqual(cargado_placa["wifi_casa_nombre"], "Casa")
@@ -190,7 +188,9 @@ class Configuracion(unittest.TestCase):
         # Un config antiguo, sin el campo nombre, sigue cargando.
         disco = soporte.Memoria()
         disco.escribir("config.json", b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}')
-        self.assertEqual(dt_config.cargar(disco)["nombre"], "")
+        antiguo = dt_config.cargar(disco)
+        self.assertEqual(antiguo["nombre"], "")
+        self.assertEqual(antiguo["nombre_red"], "DISPARATIMER")
         # La clave vieja de fábrica no se cambia sola.
         disco_clave = soporte.Memoria()
         disco_clave.escribir(
@@ -198,6 +198,111 @@ class Configuracion(unittest.TestCase):
             b'{"nombre_red":"DT-Cuarto","clave_red":"DISPARATIMER","nombre":"Cuarto","ajuste_ms":0}',
         )
         self.assertEqual(dt_config.cargar(disco_clave)["clave_red"], "DISPARATIMER")
+
+    def test_la_actualizacion_no_cambia_el_nombre(self):
+        import dt_red
+
+        crudo = (
+            b'{"nombre_red": "DT-5A03", "clave_red": "DISPARATIMER", '
+            b'"wifi_casa_activo": true, "wifi_casa_nombre": "Casa", '
+            b'"wifi_casa_clave": "clave-casa", "ajuste_ms": 12, '
+            b'"nombre": "5A03", "versiones_prueba": true}'
+        )
+        disco = soporte.Memoria()
+        disco.escribir("config.json", crudo)
+        ajustes = dt_config.cargar(disco)
+        self.assertEqual(ajustes["nombre_red"], "DT-5A03")
+        self.assertEqual(ajustes["clave_red"], "DISPARATIMER")
+        self.assertEqual(ajustes["wifi_casa_clave"], "clave-casa")
+        self.assertEqual(disco.leer("config.json"), crudo)
+        ok, solo_clave = dt_config.validar({"clave_red": ""}, ajustes)
+        self.assertTrue(ok)
+        self.assertEqual(solo_clave["nombre_red"], "DT-5A03")
+        self.assertEqual(solo_clave["clave_red"], "DISPARATIMER")
+        self.assertFalse(dt_config.cambia_la_red(ajustes, solo_clave))
+        ok, mismo = dt_config.validar({"nombre": "5A03"}, ajustes)
+        self.assertTrue(ok)
+        self.assertEqual(mismo["nombre_red"], "DT-5A03")
+        ok, fabrica = dt_config.validar({"nombre": ""}, ajustes)
+        self.assertTrue(ok)
+        self.assertEqual(fabrica["nombre_red"], "DT-DISPARATIMER")
+
+        class Wlan(object):
+            def __init__(self, modo):
+                self.modo = modo
+                self.activo = False
+                self.kwargs = None
+
+            def active(self, valor=None):
+                if valor is None:
+                    return self.activo
+                self.activo = bool(valor)
+
+            def config(self, *args, **kwargs):
+                if args and not kwargs and args[0] == "mac":
+                    return b"\x28\xcd\xc1\x00\x5a\x03"
+                self.kwargs = dict(self.kwargs or {})
+                self.kwargs.update(kwargs)
+
+            def connect(self, *_args):
+                return None
+
+            def disconnect(self):
+                return None
+
+            def isconnected(self):
+                return False
+
+        class Fabrica(object):
+            AP_IF = 1
+            STA_IF = 0
+
+            def __init__(self):
+                self.creados = []
+
+            def __call__(self, modo):
+                wlan = Wlan(modo)
+                self.creados.append(wlan)
+                return wlan
+
+        class Reloj(object):
+            def ahora(self):
+                return 0
+
+            def transcurrido(self, inicio):
+                return 0
+
+        antes = ajustes["nombre_red"]
+        fabrica_wlan = Fabrica()
+        dt_red.arrancar(ajustes, Reloj(), lambda _ms: None, lambda: None, fabrica_wlan)
+        ap = [item for item in fabrica_wlan.creados if item.modo == 1][-1]
+        self.assertEqual(ap.kwargs["essid"], "DT-5A03")
+        self.assertEqual(ajustes["nombre_red"], "DT-5A03")
+        self.assertEqual(ajustes["clave_red"], "DISPARATIMER")
+        self.assertEqual(ajustes["wifi_casa_clave"], "clave-casa")
+        self.assertFalse(dt_config.hay_que_guardar_nombre(antes, ajustes))
+        self.assertEqual(disco.leer("config.json"), crudo)
+
+        fresco = dt_config.cargar(soporte.Memoria())
+        self.assertEqual(fresco["nombre_red"], "DT-DISPARATIMER")
+        self.assertFalse(dt_config.hay_que_guardar_nombre(fresco["nombre_red"], fresco))
+
+        disco_viejo = soporte.Memoria()
+        disco_viejo.escribir(
+            "config.json",
+            b'{"clave_red":"DISPARAFILM","wifi_casa_nombre":"Casa","wifi_casa_clave":"clave-casa","ajuste_ms":0}',
+        )
+        sin_nombre = dt_config.cargar(disco_viejo)
+        self.assertTrue(sin_nombre.get("_nombre_por_mac"))
+        antes_vacio = sin_nombre["nombre_red"]
+        dt_red.arrancar(sin_nombre, Reloj(), lambda _ms: None, lambda: None, Fabrica())
+        self.assertEqual(sin_nombre["nombre_red"], "DT-5A03")
+        self.assertTrue(dt_config.hay_que_guardar_nombre(antes_vacio, sin_nombre))
+        guardado = dt_config.para_disco(sin_nombre)
+        self.assertNotIn("_nombre_por_mac", guardado)
+        self.assertEqual(guardado["nombre_red"], "DT-5A03")
+        self.assertEqual(guardado["clave_red"], "DISPARAFILM")
+        self.assertEqual(guardado["wifi_casa_clave"], "clave-casa")
 
     def test_versiones_de_prueba_no_reinician_la_red(self):
         base = dt_config.fabrica()

@@ -297,6 +297,8 @@ class Web(unittest.TestCase):
         self.assertEqual(datos["nombre_red"], "DT-DISPARATIMER")
         self.assertNotIn("clave_red", datos)
         self.assertNotIn("wifi_casa_clave", datos)
+        self.assertTrue(datos["clave_red_puesta"])
+        self.assertFalse(datos["wifi_casa_clave_puesta"])
         self.assertEqual(datos["nombre"], "")
         self.assertEqual(datos["ip_propia"], "192.168.4.1")
         self.assertFalse(datos["bluetooth"])
@@ -423,6 +425,10 @@ class Web(unittest.TestCase):
         self.assertNotIn(b"conPrefijo", pagina)
         self.assertNotIn("Tiene que empezar por DT-".encode("utf-8"), pagina)
         self.assertIn("La red Wi-Fi pasará a llamarse DT-xxx.".encode("utf-8"), pagina)
+        self.assertIn("¿Instalar la versión {v}?".encode("utf-8"), pagina)
+        self.assertIn(b'id="cortina"', pagina)
+        self.assertIn("Déjala vacía para no cambiarla.".encode("utf-8"), pagina)
+        self.assertNotIn(b"window.confirm", pagina)
         self.assertIn("The Wi-Fi network will be called DT-xxx.".encode("utf-8"), pagina)
         self.assertIn(b'href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener"', pagina)
         self.assertIn(b'id="enlace_ios" target="_blank" rel="noopener"', pagina)
@@ -612,8 +618,13 @@ class Web(unittest.TestCase):
         self.assertIn('VERSION = "1.0.4"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
+        crudo_config = self.ctx.disco.leer("config.json")
+        self.assertEqual(
+            crudo_config,
+            b'{"nombre_red":"DISPARATIMER","clave_red":"DISPARAFILM","wifi_casa_activo":false,"wifi_casa_nombre":"","wifi_casa_clave":"","ajuste_ms":0}',
+        )
         cargado = dt_config.cargar(self.ctx.disco)
-        self.assertEqual(cargado["nombre_red"], "DT-DISPARATIMER")
+        self.assertEqual(cargado["nombre_red"], "DISPARATIMER")
         self.assertEqual(cargado["nombre"], "")
         self.assertEqual(cargado["clave_red"], "DISPARAFILM")
 

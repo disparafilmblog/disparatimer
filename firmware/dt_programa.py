@@ -188,9 +188,9 @@ def _programa():
 
     red = dt_red.arrancar(ajustes, reloj_espera, dormir, perro.alimentar)
     dt_config.fijar_sufijo(dt_config.sufijo_de_mac(dt_red.mac_de(red["ap"])))
-    if ajustes.get("nombre_red") != red_antes:
+    if dt_config.hay_que_guardar_nombre(red_antes, ajustes):
         try:
-            dt_config.guardar(disco, ajustes)
+            dt_config.guardar(disco, dt_config.para_disco(ajustes))
         except Exception as error:
             print("No guardé el nombre de la red:", error)
     red["anunciado"] = False
