@@ -213,6 +213,7 @@ def _programa():
         perro.alimentar,
     ) == "reinicio":
         reles.apagar_ampliadora()
+        dt_rutas._sincronizar(disco)
         import machine
 
         machine.reset()
@@ -410,6 +411,7 @@ def _programa():
             elif _mismo_socket(entrada, web):
                 if _atender_web(web, ctx, perro.alimentar):
                     reles.apagar_ampliadora()
+                    dt_rutas._sincronizar(ctx.disco)
                     # La respuesta HTTP ya salió. El móvil pinta el aviso
                     # y luego cambia el punto de acceso o se reinicia.
                     espera = 0

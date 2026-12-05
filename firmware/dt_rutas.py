@@ -67,7 +67,7 @@ def estado(ctx):
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
     disco = getattr(ctx, "disco", None)
     if disco is not None:
-        fallo = consumir_fallo_instalacion(disco)
+        fallo = leer_fallo_instalacion(disco)
         if fallo:
             datos["instalacion_error"] = fallo["error"]
             datos["instalacion_archivo"] = fallo["archivo"]
@@ -501,7 +501,7 @@ def _plan_corto(cuerpo):
 def _estado_instalacion(ctx):
     trabajo = getattr(ctx, "instalacion", None)
     if not trabajo:
-        return {
+        base = {
             "ok": True,
             "pendiente": False,
             "bajando": False,
@@ -513,6 +513,14 @@ def _estado_instalacion(ctx):
             "detalle": "",
             "reinicio": False,
         }
+        fallo = leer_fallo_instalacion(getattr(ctx, "disco", None))
+        if fallo and fallo.get("error"):
+            base["ok"] = False
+            base["estado"] = "error"
+            base["error"] = fallo["error"]
+            base["archivo"] = fallo["archivo"]
+            base["detalle"] = fallo["detalle"]
+        return base
     return {
         "ok": not trabajo.get("error"),
         "pendiente": bool(trabajo.get("pendiente")),
@@ -551,7 +559,28 @@ def _programar_instalacion(ctx, cuerpo):
     ctx.disco.escribir(ARCHIVO_ENCARGO, ("\n".join(lineas) + "\n").encode("utf-8"))
     if ctx.disco.existe(ARCHIVO_FALLO):
         ctx.disco.borrar(ARCHIVO_FALLO)
+    _sincronizar(ctx.disco)
+    print("Encargo: guardado", etiqueta, len(a_bajar))
     return _json(200, {"ok": True, "pendiente": True, "reinicio": True}, True)
+
+
+def _sincronizar(disco):
+    """Deja la escritura en la flash antes de reiniciar o de seguir."""
+    if disco is None:
+        return
+    for nombre in ("sincronizar", "sync"):
+        hacer = getattr(disco, nombre, None)
+        if hacer:
+            try:
+                hacer()
+            except Exception as error:
+                print("Encargo: no sincronice", error)
+    try:
+        import os
+
+        os.sync()
+    except Exception:
+        pass
 
 
 def _leer_encargo(disco):
@@ -590,6 +619,7 @@ def _escribir_encargo(disco, intento, etiqueta, nombres):
     lineas = [str(intento), etiqueta]
     lineas.extend(nombres)
     disco.escribir(ARCHIVO_ENCARGO, ("\n".join(lineas) + "\n").encode("utf-8"))
+    _sincronizar(disco)
 
 
 def _guardar_fallo(disco, motivo, archivo, detalle):
@@ -597,18 +627,18 @@ def _guardar_fallo(disco, motivo, archivo, detalle):
         ARCHIVO_FALLO,
         ((motivo or "red") + "\n" + (archivo or "") + "\n" + (detalle or "") + "\n").encode("utf-8"),
     )
+    _sincronizar(disco)
+    print("Encargo: fallo", motivo or "red", archivo or "-", detalle or "-")
 
 
-def consumir_fallo_instalacion(disco):
-    """Lee el error del arranque y lo borra, para enseñarlo una vez."""
-    if not disco.existe(ARCHIVO_FALLO):
+def leer_fallo_instalacion(disco):
+    """Lee el error del arranque. Se queda en la flash hasta el siguiente encargo."""
+    if disco is None or not disco.existe(ARCHIVO_FALLO):
         return None
     try:
         lineas = disco.leer(ARCHIVO_FALLO).decode("utf-8", "replace").splitlines()
     except Exception:
-        disco.borrar(ARCHIVO_FALLO)
         return None
-    disco.borrar(ARCHIVO_FALLO)
     while len(lineas) < 3:
         lineas.append("")
     return {
@@ -635,32 +665,43 @@ def cumplir_encargo(disco, conectar, bajar_texto, bajar_archivo, alimentar=None)
     """
     import dt_actualizacion
 
+    def comer():
+        if alimentar:
+            alimentar()
+
     encargo = _leer_encargo(disco)
     if encargo is None:
+        print("Encargo: no hay")
         return "nada"
     if encargo == "corrupto":
+        print("Encargo: corrupto")
         disco.borrar(ARCHIVO_ENCARGO)
         _guardar_fallo(disco, "encargo", "", "")
         return "seguir"
+    etiqueta = encargo["etiqueta"]
+    nombres = encargo["nombres"]
+    print("Encargo: leido", etiqueta, "intento", encargo["intento"], "archivos", len(nombres))
     if encargo["intento"] != 0:
         _abortar_encargo(disco, "", "intento", "")
         return "seguir"
-    etiqueta = encargo["etiqueta"]
-    nombres = encargo["nombres"]
     _escribir_encargo(disco, 1, etiqueta, nombres)
-    if alimentar:
-        alimentar()
+    print("Encargo: conectando")
+    comer()
     try:
         conectado = bool(conectar())
-    except Exception:
+    except Exception as error:
         conectado = False
+        print("Encargo: wifi", error)
+    comer()
     if not conectado:
+        print("Encargo: wifi no")
         _abortar_encargo(disco, "", "red", "")
         return "seguir"
+    print("Encargo: wifi si")
     actual = "SHA256SUMS.txt"
     try:
-        if alimentar:
-            alimentar()
+        comer()
+        print("Encargo: bajo", actual)
         texto = bajar_texto(dt_actualizacion.url_de_archivo(etiqueta, actual))
         if not texto:
             _abortar_encargo(disco, actual, "red", "")
@@ -671,8 +712,8 @@ def cumplir_encargo(disco, conectar, bajar_texto, bajar_archivo, alimentar=None)
         hashes = {}
         for nombre in nombres:
             actual = nombre
-            if alimentar:
-                alimentar()
+            comer()
+            print("Encargo: bajo", nombre)
             sha = (sumas.get(nombre) or "").strip()
             if not sha:
                 _abortar_encargo(disco, nombre, "hash", "")
@@ -689,10 +730,14 @@ def cumplir_encargo(disco, conectar, bajar_texto, bajar_archivo, alimentar=None)
             listos.append(nombre)
             hashes[nombre] = resultado[1]
         disco.borrar(ARCHIVO_ENCARGO)
+        _sincronizar(disco)
         ok, motivo = dt_actualizacion.aplicar(disco, listos, hashes)
+        _sincronizar(disco)
         if not ok:
+            print("Encargo: aplicar", motivo)
             _abortar_encargo(disco, "", motivo, "")
             return "seguir"
+        print("Encargo: aplicado")
         return "reinicio"
     except MemoryError:
         _abortar_encargo(disco, actual, "memoria", _texto_memoria())

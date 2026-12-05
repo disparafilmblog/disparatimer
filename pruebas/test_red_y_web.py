@@ -809,7 +809,7 @@ class PaginaNueva(unittest.TestCase):
         cuerpo = (
             '{"tag_name": "v9.9.9", "prerelease": false, "draft": false, "assets":['
             + relleno
-            + "]}"
+            + '], "body": "## Espa\\u00f1ol\\n- Una\\n\\n## English\\n- One"}'
         )
         bruto = cuerpo.encode("utf-8")
         self.assertGreater(len(bruto), dt_actualizacion.TOPE_RESPUESTA)
@@ -833,6 +833,8 @@ class PaginaNueva(unittest.TestCase):
         self.assertEqual(codigo, 200)
         resumen = dt_actualizacion.resumir_publicacion("1.0.4", recibido)
         self.assertEqual(resumen["version_remota"], "9.9.9")
+        self.assertEqual(resumen["notas_es"], "- Una")
+        self.assertEqual(resumen["notas_en"], "- One")
         self.assertTrue(resumen["hay_nueva"])
         self.assertIn(
             "https://github.com/disparafilmblog/disparatimer/releases/download/v9.9.9/main.py",
@@ -1569,7 +1571,15 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertEqual(aviso["instalacion_error"], "hash")
         self.assertEqual(aviso["instalacion_archivo"], "dt_version.py")
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
-        self.assertNotIn("instalacion_error", json.loads(cuerpo.decode()))
+        self.assertEqual(json.loads(cuerpo.decode())["instalacion_error"], "hash")
+        codigo, _tipo, cuerpo, _r = dt_rutas.atender(
+            ctx, "GET", "/api/actualizacion/instalar", {}, b""
+        )
+        visto = json.loads(cuerpo.decode())
+        self.assertEqual(visto["estado"], "error")
+        self.assertEqual(visto["error"], "hash")
+        self.assertEqual(visto["archivo"], "dt_version.py")
+        self.assertTrue(ctx.disco.existe(dt_rutas.ARCHIVO_FALLO))
         self.assertEqual(
             dt_rutas.cumplir_encargo(ctx.disco, lambda: True, texto, bajar),
             "nada",
@@ -1613,6 +1623,51 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
         codigo, _tipo, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
         self.assertEqual(json.loads(cuerpo.decode())["instalacion_error"], "intento")
+
+    def test_el_ciclo_completo_sobrevive_al_reinicio(self):
+        class DiscoQueOlvida(soporte.Memoria):
+            def __init__(self, iniciales=None):
+                soporte.Memoria.__init__(self, iniciales)
+                self.firme = dict(self.datos)
+
+            def sync(self):
+                self.firme = dict(self.datos)
+
+            def reiniciar(self):
+                self.datos = dict(self.firme)
+
+        ctx = self._ctx()
+        ctx.disco = DiscoQueOlvida({"main.py": b"viejo\n", "dt_version.py": b"vieja\n"})
+        contenido = b"nuevo\n"
+        digest = dt_actualizacion._sha256(contenido)
+        comidas = []
+
+        def texto(url):
+            self.assertIn("/v1.0.5-beta/", url)
+            return (digest + "  main.py\n" + digest + "  dt_version.py\n").encode()
+
+        def bajar(nombre, url, _sha):
+            self.assertIn("/v1.0.5-beta/", url)
+            ctx.disco.escribir(nombre + ".nuevo", contenido)
+            ctx.disco.escribir(nombre + ".sha256", digest.encode("ascii"))
+            return (True, digest)
+
+        def conectar():
+            self.assertGreater(len(comidas), 0)
+            return True
+
+        codigo, _tipo, _respuesta, reiniciar = self._pedido(ctx)
+        self.assertEqual(codigo, 200)
+        self.assertTrue(reiniciar)
+        ctx.disco.reiniciar()
+        self.assertTrue(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        accion = dt_rutas.cumplir_encargo(
+            ctx.disco, conectar, texto, bajar, lambda: comidas.append(1)
+        )
+        self.assertEqual(accion, "reinicio")
+        self.assertEqual(ctx.disco.leer("main.py"), contenido)
+        self.assertFalse(ctx.disco.existe(dt_rutas.ARCHIVO_ENCARGO))
+        self.assertGreaterEqual(len(comidas), 4)
 
 
 if __name__ == "__main__":

@@ -352,6 +352,37 @@ def campos_de_version(texto):
     return {"tag_name": etiqueta, "prerelease": prueba}
 
 
+def _desescapar(texto):
+    """\\n y \\u00xx de un texto JSON, sin guardar la ficha entera."""
+    salida = []
+    i = 0
+    n = len(texto)
+    while i < n:
+        if texto[i] != "\\" or i + 1 >= n:
+            salida.append(texto[i])
+            i += 1
+            continue
+        c = texto[i + 1]
+        if c == "n":
+            salida.append("\n")
+        elif c == "r":
+            salida.append("\r")
+        elif c == "t":
+            salida.append("\t")
+        elif c == "u" and i + 5 < n:
+            try:
+                salida.append(chr(int(texto[i + 2 : i + 6], 16)))
+            except ValueError:
+                salida.append(c)
+            else:
+                i += 6
+                continue
+        else:
+            salida.append(c)
+        i += 2
+    return "".join(salida)
+
+
 def _version_ya_leida(datos):
     separador = b"\r\n\r\n"
     pos = datos.find(separador)
@@ -360,19 +391,75 @@ def _version_ya_leida(datos):
     return campos_de_version(datos[pos + len(separador) :]) is not None
 
 
+def _notas_ya_leidas(datos):
+    separador = b"\r\n\r\n"
+    pos = datos.find(separador)
+    if pos < 0:
+        return False
+    texto = bytes(datos[pos + len(separador) :]).decode("utf-8", "replace")
+    return isinstance(_valor_json(texto, "body"), str)
+
+
 def _acumular_respuesta(leer):
-    """Lee hasta tener la versión. No hace falta el JSON entero."""
+    """Lee la ficha y no guarda la lista de archivos.
+
+    Las notas van detrás de esa lista. Si se guardara entera, no cabe.
+    """
     datos = bytearray()
-    while len(datos) < TOPE_RESPUESTA:
+    saltar = False
+    ya = False
+    prof = 0
+    en_texto = False
+    escape = False
+    while True:
         parte = leer()
         if not parte:
             break
-        datos.extend(parte)
-        if _version_ya_leida(datos):
-            break
-    else:
-        if not _version_ya_leida(datos):
-            raise FalloHttps("memoria", "respuesta")
+        if not saltar:
+            datos.extend(parte)
+            if not ya:
+                pos = datos.find(b'"assets"')
+                if pos >= 0:
+                    corchete = datos.find(b"[", pos)
+                    if corchete >= 0:
+                        parte = bytes(datos[corchete + 1 :])
+                        del datos[corchete + 1 :]
+                        saltar = True
+                        ya = True
+                        prof = 1
+                        en_texto = False
+                        escape = False
+            if not saltar:
+                if _notas_ya_leidas(datos):
+                    break
+                if len(datos) >= TOPE_RESPUESTA and _version_ya_leida(datos):
+                    break
+                continue
+        i = 0
+        n = len(parte)
+        while i < n and prof > 0:
+            c = parte[i]
+            if en_texto:
+                if escape:
+                    escape = False
+                elif c == 92:
+                    escape = True
+                elif c == 34:
+                    en_texto = False
+            elif c == 34:
+                en_texto = True
+            elif c == 91:
+                prof += 1
+            elif c == 93:
+                prof -= 1
+            i += 1
+        if prof <= 0:
+            datos.extend(parte[i:])
+            saltar = False
+            if _notas_ya_leidas(datos) or len(datos) >= TOPE_RESPUESTA:
+                break
+    if len(datos) >= TOPE_RESPUESTA and not _version_ya_leida(datos):
+        raise FalloHttps("memoria", "respuesta")
     return bytes(datos)
 
 
@@ -421,11 +508,12 @@ def resumir_publicacion(version_local, cuerpo_json, incluir_pruebas=False):
         campos = campos_de_version(texto)
         if not campos:
             raise ValueError("json")
+        notas = _valor_json(texto, "body")
         datos = {
             "tag_name": campos["tag_name"],
             "prerelease": campos["prerelease"],
             "draft": False,
-            "body": "",
+            "body": _desescapar(notas) if isinstance(notas, str) else "",
         }
         parcial = True
     if isinstance(datos, list):

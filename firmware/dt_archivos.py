@@ -33,6 +33,14 @@ class Disco(object):
         if self.existe(nombre):
             os.remove(nombre)
         os.rename(temporal, nombre)
+        self.sincronizar()
+
+    def sincronizar(self):
+        """El reinicio no espera: sin esto la flash se queda con lo viejo."""
+        try:
+            os.sync()
+        except Exception:
+            pass
 
     def abrir_escritura(self, nombre):
         return open(nombre, "wb")
