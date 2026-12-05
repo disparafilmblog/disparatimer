@@ -379,6 +379,20 @@ def intentar_casa(sta, nombre, clave, reloj, dormir, alimentar, limite_ms=None):
     return bool(estado["casa"]), estado.get("canal"), estado["motivo"]
 
 
+def _dns_en_la_red_propia(ap):
+    """El móvil usa la placa como DNS y puede pedir disparatimer.local."""
+    try:
+        ip, mascara, puerta, _dns = ap.ifconfig()
+    except Exception:
+        return
+    if not ip:
+        return
+    try:
+        ap.ifconfig((ip, mascara or "255.255.255.0", puerta or ip, ip))
+    except Exception:
+        pass
+
+
 def mac_de(ap):
     """Los bytes de la MAC del punto de acceso, o vacío si aún no se puede."""
     try:
@@ -439,6 +453,7 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     )
     if not encendido:
         raise RuntimeError("red")
+    _dns_en_la_red_propia(ap)
     estado = {
         "ap": ap,
         "sta": sta,

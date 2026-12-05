@@ -295,8 +295,8 @@ class Web(unittest.TestCase):
         self.assertFalse(reiniciar)
         datos = json.loads(cuerpo.decode())
         self.assertEqual(datos["nombre_red"], "DT-DISPARATIMER")
-        self.assertNotIn("clave_red", datos)
-        self.assertNotIn("wifi_casa_clave", datos)
+        self.assertEqual(datos["clave_red"], "DISPARAFILM")
+        self.assertEqual(datos["wifi_casa_clave"], "")
         self.assertTrue(datos["clave_red_puesta"])
         self.assertFalse(datos["wifi_casa_clave_puesta"])
         self.assertEqual(datos["nombre"], "")
@@ -434,7 +434,11 @@ class Web(unittest.TestCase):
         self.assertIn(b"display: none !important", pagina)
         self.assertIn(b".cortina.oculto", pagina)
         self.assertIn(b'id="cortina"', pagina)
-        self.assertIn("Déjala vacía para no cambiarla.".encode("utf-8"), pagina)
+        self.assertNotIn("Déjala vacía para no cambiarla.".encode("utf-8"), pagina)
+        self.assertNotIn(b'id="pista_clave"', pagina)
+        self.assertIn("No hay actualizaciones disponibles. Tienes la versión {v}.".encode("utf-8"), pagina)
+        self.assertIn("Revisa que tu DisparaTimer esté conectado a tu Wi-Fi.".encode("utf-8"), pagina)
+        self.assertIn("Buscar de nuevo".encode("utf-8"), pagina)
         self.assertNotIn(b"window.confirm", pagina)
         self.assertIn("The Wi-Fi network will be called DT-xxx.".encode("utf-8"), pagina)
         self.assertIn(b'href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener"', pagina)
@@ -1118,6 +1122,71 @@ class Mdns(unittest.TestCase):
             dt_mdns.ip_para("192.168.1.10", "192.168.4.1", "192.168.1.40"),
             "192.168.1.40",
         )
+
+    def test_el_dns_de_la_red_propia_resuelve_el_nombre(self):
+        consulta = (
+            dt_mdns._u16(0x2222)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("disparatimer.local")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+
+        class Sock(object):
+            def __init__(self, datos, origen):
+                self._datos = datos
+                self.origen = origen
+                self.enviado = None
+
+            def recvfrom(self, _n):
+                if self._datos is None:
+                    raise OSError("vacio")
+                datos = self._datos
+                self._datos = None
+                return datos, self.origen
+
+            def sendto(self, datos, destino):
+                self.enviado = (datos, destino)
+
+        propio = Sock(consulta, ("192.168.4.8", 53000))
+        self.assertTrue(dt_mdns.atender_dns(propio, "192.168.4.1"))
+        self.assertIn(bytes([192, 168, 4, 1]), propio.enviado[0])
+        self.assertIn(b"\x00\x01\x00\x01", propio.enviado[0])
+        self.assertLess(len(propio.enviado[0]), 80)
+        casa = Sock(consulta, ("192.168.1.20", 53000))
+        self.assertFalse(dt_mdns.atender_dns(casa, "192.168.4.1"))
+        self.assertIsNone(casa.enviado)
+        otra = (
+            dt_mdns._u16(0x3333)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("example.com")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+        ajena = Sock(otra, ("192.168.4.8", 53000))
+        self.assertTrue(dt_mdns.atender_dns(ajena, "192.168.4.1"))
+        self.assertEqual(ajena.enviado[0][2:4], dt_mdns._u16(0x8403))
+
+        class Ap(object):
+            def __init__(self):
+                self.cfg = ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
+
+            def ifconfig(self, valor=None):
+                if valor is None:
+                    return self.cfg
+                self.cfg = valor
+
+        ap = Ap()
+        dt_red._dns_en_la_red_propia(ap)
+        self.assertEqual(ap.cfg[3], "192.168.4.1")
 
     def test_atender_no_bloquea_si_no_hay_datos(self):
         class Sock(object):

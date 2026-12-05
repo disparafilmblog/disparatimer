@@ -9,7 +9,6 @@ var T = {
     guardar: "Guardar",
     guardar_si: "Sí, guardar y reiniciar",
     guardando: "Guardando…",
-    clave_guardada: "•••••• (guardada). Déjala vacía para no cambiarla.",
     cargando: "Cargando…",
     no_cargue: "No pude cargar los ajustes. Recarga la página.",
     ble_txt: "Puedes conectar tu dispositivo por Bluetooth para controlarlo. Si tienes problemas, la conexión más estable es por la Wi-Fi propia.",
@@ -45,6 +44,9 @@ var T = {
     nueva_prueba_kb: "Hay una versión de prueba nueva: {v} ({kb} KB)",
     sin_red_act: "Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.",
     no_pude: "No he podido comprobar si hay actualizaciones.",
+    no_pude_wifi: "No he podido comprobar si hay actualizaciones. Revisa que tu DisparaTimer esté conectado a tu Wi-Fi.",
+    sin_publicacion: "No hay actualizaciones disponibles. Tienes la versión {v}.",
+    buscar_de_nuevo: "Buscar de nuevo",
     err_red: "Error de red.",
     err_tls: "No pude abrir una conexión segura.",
     err_tiempo: "El servidor tardó demasiado.",
@@ -103,7 +105,6 @@ var T = {
     guardar: "Save",
     guardar_si: "Yes, save and restart",
     guardando: "Saving…",
-    clave_guardada: "•••••• (saved). Leave it empty to keep it.",
     cargando: "Loading…",
     no_cargue: "I could not load the settings. Reload the page.",
     ble_txt: "You can connect your device over Bluetooth to control it. If you have problems, the most stable connection is the timer's own Wi-Fi.",
@@ -139,6 +140,9 @@ var T = {
     nueva_prueba_kb: "A new test version is available: {v} ({kb} KB)",
     sin_red_act: "Connect DisparaTimer to your Wi-Fi to check for updates.",
     no_pude: "I could not check for updates.",
+    no_pude_wifi: "I could not check for updates. Check that your DisparaTimer is connected to your Wi-Fi.",
+    sin_publicacion: "No updates available. You have version {v}.",
+    buscar_de_nuevo: "Check again",
     err_red: "Network error.",
     err_tls: "I could not open a secure connection.",
     err_tiempo: "The server took too long.",
@@ -347,8 +351,8 @@ function pintarEstado(d) {
   texto("nota_reles", fraseAmpliadora(d), "");
   ponerPunto("punto_ampliadora", ampliadoraEncendida(d) ? "verde" : "gris");
   ampliadoraOn = ampliadoraEncendida(d);
-  marcarClave("clave", !!d.clave_red_puesta, "pista_clave");
-  marcarClave("casa_clave", !!d.wifi_casa_clave_puesta, "pista_casa_clave");
+  ponerClave("clave", d.clave_red, claveEditada);
+  ponerClave("casa_clave", d.wifi_casa_clave, casaClaveEditada);
   var pagina = document.getElementById("pagina");
   if (pagina) pagina.setAttribute("aria-busy", "false");
   if (!nombreEditado && cajaNombre && cajaNombre.placeholder === tr("cargando")) cajaNombre.placeholder = "";
@@ -360,10 +364,13 @@ function pintarEstado(d) {
   }
   actualizarCuenta(d);
 }
-function marcarClave(id, puesta, pistaId) {
+var claveEditada = false;
+var casaClaveEditada = false;
+function ponerClave(id, valor, editando) {
   var caja = document.getElementById(id);
-  if (caja && !caja.value) caja.placeholder = puesta ? tr("clave_guardada") : "";
-  texto(pistaId, puesta ? tr("clave_guardada") : "", "");
+  if (!caja || editando || document.activeElement === caja) return;
+  caja.value = valor || "";
+  caja.placeholder = "";
 }
 function actualizarCuenta(d) {
   var queda = segundosRestantes(d);
@@ -437,20 +444,21 @@ function pintarActualizacion(d) {
     return;
   }
   plan = null;
-  if (!d || !d.internet || d.error === "sin_internet") {
-    texto("nota_version", tr("sin_red_act"), "aviso");
-    return;
-  }
-  if (d.error) {
-    var motivo = tr("err_" + d.error) || d.error;
-    var extra = (d.error === "http" && d.codigo) ? " (HTTP " + d.codigo + ")" : "";
-    texto("nota_version", tr("no_pude") + " " + motivo + extra, "aviso");
-    mostrarNotas({});
+  var verLocal = (d && d.version_local) || (ultimoEstado && ultimoEstado.version) || "";
+  if (d && d.error === "no_publicacion") {
+    texto("nota_version", tr("sin_publicacion").replace("{v}", verLocal), "");
+    reintentar.textContent = tr("buscar_de_nuevo");
     reintentar.className = "secundario";
     return;
   }
-  var ver = (d && d.version_local) || "";
-  texto("nota_version", tr("ultima") + ver + ")", "ok");
+  if (!d || !d.internet || d.error) {
+    texto("nota_version", tr("no_pude_wifi"), "aviso");
+    reintentar.textContent = tr("reintentar");
+    reintentar.className = "secundario";
+    return;
+  }
+  reintentar.textContent = tr("reintentar");
+  texto("nota_version", tr("ultima") + verLocal + ")", "ok");
 }
 function terminarMirada(d) {
   if (miradaAcabada) {
@@ -524,6 +532,8 @@ function guardar(cuerpo, notaId, alAcabar) {
     }
     texto(notaId, tr("guardado"), "ok");
     if (alAcabar) alAcabar(true);
+    if (cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "clave_red")) claveEditada = false;
+    if (cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "wifi_casa_clave")) casaClaveEditada = false;
     leerEstado(false);
   }).catch(function () {
     texto(notaId, tr("no_pude_guardar"), "aviso");
@@ -561,6 +571,8 @@ document.getElementById("guardar_nombre").onclick = function () {
     }
   });
 };
+document.getElementById("clave").addEventListener("input", function () { claveEditada = true; });
+document.getElementById("casa_clave").addEventListener("input", function () { casaClaveEditada = true; });
 document.getElementById("guardar_casa").onclick = function () {
   guardar({
     wifi_casa_nombre: nombreDeCasa(),

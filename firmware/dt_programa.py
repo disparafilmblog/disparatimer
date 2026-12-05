@@ -213,6 +213,7 @@ def _programa():
     except Exception:
         pass
     mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
+    dns_ap = dt_mdns.abrir_dns()
     import dt_ble
 
     radio_ble = dt_ble.crear(ajustes.get("nombre_red") or None)
@@ -350,6 +351,12 @@ def _programa():
             sonda.register(mdns, select.POLLIN)
         except Exception:
             mdns = None
+    if dns_ap is not None:
+        try:
+            sonda.register(dns_ap, select.POLLIN)
+        except Exception:
+            dns_ap = None
+    ctx.mdns_sta_unida = bool(ip_sta)
     vueltas = 0
     ultimo_led = time.ticks_ms()
     while True:
@@ -423,6 +430,12 @@ def _programa():
                 except Exception:
                     ip_sta = ""
                 dt_mdns.atender(mdns, ip_ap, ip_sta)
+            elif dns_ap is not None and _mismo_socket(entrada, dns_ap):
+                try:
+                    ip_ap = red["ap"].ifconfig()[0]
+                except Exception:
+                    ip_ap = "192.168.4.1"
+                dt_mdns.atender_dns(dns_ap, ip_ap or "192.168.4.1")
         if not listos and not exposicion.activa:
             import dt_rutas
 
@@ -449,6 +462,15 @@ def _programa():
         if vueltas >= 200:
             vueltas = 0
             gc.collect()
+            if mdns is not None and not ctx.mdns_sta_unida:
+                try:
+                    if red["sta"].isconnected():
+                        ip_nueva = red["sta"].ifconfig()[0]
+                        if ip_nueva and ip_nueva != "0.0.0.0":
+                            dt_mdns._unir_grupo(mdns, ip_nueva)
+                            ctx.mdns_sta_unida = True
+                except Exception:
+                    ctx.mdns_sta_unida = True
 
 
 ARCHIVO_INSTALADOR = "instalador.aqui"

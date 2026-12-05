@@ -69,8 +69,11 @@ def estado(ctx):
         datos["bluetooth_conectado"] = False
         datos["bluetooth_pausa"] = False
     datos.update(publica)
-    # Las claves no salen. El campo queda vacío y, si se guarda vacío,
-    # se conserva la que ya había.
+    # La página de esta placa enseña las claves en claro. Una app que
+    # guarda sin mandarlas no las borra: el campo vacío conserva la anterior.
+    ajustes = ctx.ajustes or {}
+    datos["clave_red"] = ajustes.get("clave_red") or ""
+    datos["wifi_casa_clave"] = ajustes.get("wifi_casa_clave") or ""
     datos["mdns"] = "disparatimer.local"
     nota = _nota_actualizacion(getattr(ctx, "disco", None))
     if nota:

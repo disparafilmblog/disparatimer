@@ -105,8 +105,11 @@ def es_pregunta_nuestra(datos):
     return False, False
 
 
-def construir_respuesta(consulta, ip):
-    """Paquete de respuesta A con la IP indicada."""
+def construir_respuesta(consulta, ip, mdns=True):
+    """Paquete de respuesta A con la IP indicada.
+
+    En mDNS la clase lleva el bit de vaciar caché. En DNS normal, no.
+    """
     if not consulta or len(consulta) < 2:
         return None
     partes = (ip or "").split(".")
@@ -128,7 +131,7 @@ def construir_respuesta(consulta, ip):
         + _u16(0)
         + nombre
         + _u16(TIPO_A)
-        + _u16(0x8001)
+        + _u16(0x8001 if mdns else 1)
         + _u16(0)
         + _u16(TTL_S)
         + _u16(4)
@@ -184,6 +187,72 @@ def abrir(ip_ap=None, ip_sta=None):
         if ip:
             _unir_grupo(conexion, ip)
     return conexion
+
+
+PUERTO_DNS = 53
+
+
+def _sin_ese_nombre(consulta):
+    """Respuesta corta: ese nombre no existe. Así el móvil no espera."""
+    if not consulta or len(consulta) < 12:
+        return None
+    return (
+        consulta[:2]
+        + _u16(0x8403)
+        + consulta[4:6]
+        + _u16(0)
+        + _u16(0)
+        + _u16(0)
+        + consulta[12:]
+    )
+
+
+def abrir_dns():
+    """UDP 53, sin bloquear. El DHCP de la red propia apunta aquí."""
+    import socket
+
+    conexion = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        conexion.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    except OSError:
+        pass
+    try:
+        conexion.bind(("0.0.0.0", PUERTO_DNS))
+    except OSError:
+        try:
+            conexion.close()
+        except OSError:
+            pass
+        return None
+    conexion.setblocking(False)
+    return conexion
+
+
+def atender_dns(conexion, ip_ap="192.168.4.1"):
+    """Solo en la red propia. disparatimer.local -> 192.168.4.1."""
+    if conexion is None:
+        return False
+    try:
+        datos, origen = conexion.recvfrom(256)
+    except OSError:
+        return False
+    if not datos or not origen:
+        return False
+    ip = ip_ap or "192.168.4.1"
+    if not dt_red.misma_subred(origen[0], ip, "255.255.255.0"):
+        return False
+    va, _unicast = es_pregunta_nuestra(datos)
+    if va:
+        paquete = construir_respuesta(datos, ip, False)
+    else:
+        paquete = _sin_ese_nombre(datos)
+    if not paquete:
+        return False
+    try:
+        conexion.sendto(paquete, origen)
+        return True
+    except OSError:
+        return False
 
 
 def atender(conexion, ip_ap, ip_sta, mascara_ap=None, mascara_sta=None):
