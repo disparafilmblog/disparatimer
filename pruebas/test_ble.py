@@ -181,6 +181,26 @@ class RadioConFalso(unittest.TestCase):
         self.assertEqual(len(self.ble.notificaciones[0][2]), 50)
         self.assertEqual(len(self.ble.notificaciones[1][2]), 10)
 
+    def test_apagar_avisa_y_al_fallar_se_enciende(self):
+        self.ble.simular(dt_ble._IRQ_CENTRAL_CONNECT, (7, 0, b"\x00"))
+        self.radio.apagar()
+        self.assertIn(b"AVISO bluetooth\n", [t[2] for t in self.ble.notificaciones])
+        self.assertEqual(self.ble.desconectados, [7])
+        self.assertFalse(self.ble.active())
+        self.assertFalse(self.radio.activo)
+        self.assertTrue(self.radio.estado()["bluetooth_pausa"])
+        self.radio.encender()
+        self.assertTrue(self.ble.active())
+        self.assertTrue(self.radio.activo)
+        self.assertFalse(self.radio.estado()["bluetooth_pausa"])
+        self.assertIsNotNone(self.ble.anuncios[-1][0])
+
+        radio = dt_ble.RadioInactiva()
+        radio.apagar()
+        self.assertTrue(radio.estado()["bluetooth_pausa"])
+        radio.encender()
+        self.assertFalse(radio.estado()["bluetooth_pausa"])
+
 
 class MismoAnalizador(unittest.TestCase):
     def setUp(self):

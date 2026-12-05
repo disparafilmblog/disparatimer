@@ -40,27 +40,37 @@ ESTATICOS = (
 # para armar la dirección de cada archivo.
 ARCHIVOS_DE_ETIQUETA = (
     "main.py",
-    "dt_version.py",
-    "dt_protocolo.py",
-    "dt_exposicion.py",
-    "dt_reles.py",
-    "dt_config.py",
-    "dt_archivos.py",
-    "dt_actualizacion.py",
-    "dt_bajar.py",
-    "dt_encargo.py",
-    "dt_red.py",
-    "dt_mdns.py",
-    "dt_ble.py",
-    "dt_http.py",
-    "dt_ordenes.py",
-    "dt_rutas.py",
-    "dt_pagina.py",
+    "dt_version.mpy",
+    "dt_protocolo.mpy",
+    "dt_exposicion.mpy",
+    "dt_reles.mpy",
+    "dt_config.mpy",
+    "dt_archivos.mpy",
+    "dt_actualizacion.mpy",
+    "dt_bajar.mpy",
+    "dt_encargo.mpy",
+    "dt_programa.mpy",
+    "dt_red.mpy",
+    "dt_mdns.mpy",
+    "dt_ble.mpy",
+    "dt_http.mpy",
+    "dt_ordenes.mpy",
+    "dt_rutas.mpy",
+    "dt_pagina.mpy",
     "dt_index.html.gz",
     "dt_estilos.css.gz",
     "dt_app.js.gz",
     "SHA256SUMS.txt",
 )
+
+
+def _medio_valido(medio):
+    if not medio:
+        return False
+    for caracter in medio:
+        if caracter not in "abcdefghijklmnopqrstuvwxyz0123456789_":
+            return False
+    return True
 
 
 def nombre_permitido(nombre):
@@ -72,15 +82,16 @@ def nombre_permitido(nombre):
         return False
     if nombre == "main.py":
         return True
-    if not nombre.startswith("dt_") or not nombre.endswith(".py"):
+    sufijo = ""
+    if nombre.endswith(".py"):
+        sufijo = ".py"
+    elif nombre.endswith(".mpy"):
+        sufijo = ".mpy"
+    else:
         return False
-    medio = nombre[3:-3]
-    if not medio:
+    if not nombre.startswith("dt_"):
         return False
-    for caracter in medio:
-        if caracter not in "abcdefghijklmnopqrstuvwxyz0123456789_":
-            return False
-    return True
+    return _medio_valido(nombre[3 : -len(sufijo)])
 
 
 def _sha256(contenido):
@@ -186,7 +197,17 @@ def aplicar(disco, nombres=None, hashes=None):
         disco.renombrar(nombre + ".nuevo", nombre)
         if disco.existe(nombre + ".sha256"):
             disco.borrar(nombre + ".sha256")
+        _quitar_py_gemelo(disco, nombre)
     return True, "ok"
+
+
+def _quitar_py_gemelo(disco, nombre):
+    """Si entra un .mpy, el .py viejo no puede quedarse: la Pico lo prefiere."""
+    if not nombre.endswith(".mpy"):
+        return
+    base = nombre[:-4]
+    disco.borrar(base + ".py")
+    disco.borrar(base + ".py.copia")
 
 
 def confirmar_arranque(disco):
@@ -286,6 +307,7 @@ def _archivos_de(datos):
             nombre in ESTATICOS
             or nombre == "SHA256SUMS.txt"
             or (nombre.endswith(".py") and nombre != "boot.py")
+            or (nombre.endswith(".mpy") and nombre.startswith("dt_"))
         ):
             archivos.append({"nombre": nombre, "url": url, "sha256": ""})
     return archivos
@@ -533,6 +555,30 @@ def mem_libre():
         return gc.mem_free()
     except Exception:
         return None
+
+
+def anunciar_memoria(etiqueta):
+    """Escribe por serie la memoria libre y, si se puede, el bloque mayor."""
+    libre = "-"
+    bloque = "-"
+    try:
+        import gc
+
+        gc.collect()
+        pedir = getattr(gc, "mem_free", None)
+        if pedir:
+            libre = pedir()
+        for nombre in ("max_free", "largest_free"):
+            pedir = getattr(gc, nombre, None)
+            if not pedir:
+                continue
+            bloque = pedir()
+            break
+    except Exception:
+        libre = "-"
+        bloque = "-"
+    print(etiqueta, libre, "bloque", bloque)
+    return libre, bloque
 
 
 def clasificar_error(error):

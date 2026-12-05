@@ -132,6 +132,7 @@ class RadioInactiva(object):
             "bluetooth": False,
             "bluetooth_nombre": "",
             "bluetooth_conectado": False,
+            "bluetooth_pausa": bool(getattr(self, "en_pausa", False)),
         }
 
     def conectado(self):
@@ -148,6 +149,12 @@ class RadioInactiva(object):
 
     def hablar(self):
         return
+
+    def apagar(self):
+        self.en_pausa = True
+
+    def encender(self):
+        self.en_pausa = False
 
     def fijar_nombre(self, nombre):
         if nombre:
@@ -167,12 +174,14 @@ class RadioBle(object):
         self._buffer = b""
         self._adv = b""
         self._resp = b""
+        self.en_pausa = False
 
     def estado(self):
         return {
             "bluetooth": bool(self.activo),
             "bluetooth_nombre": self.nombre if self.activo else "",
             "bluetooth_conectado": self._conn is not None,
+            "bluetooth_pausa": bool(self.en_pausa),
         }
 
     def conectado(self):
@@ -265,6 +274,34 @@ class RadioBle(object):
         if not self.activo or not getattr(self, "_callado", False):
             return
         self._callado = False
+        self._anunciar()
+
+    def apagar(self):
+        """Corta el Bluetooth para dejar memoria al TLS. Avisa si hay un móvil."""
+        self.en_pausa = True
+        if self._conn is not None:
+            self.enviar(b"AVISO bluetooth\n")
+            try:
+                self._ble.gap_disconnect(self._conn)
+            except Exception:
+                pass
+            self._conn = None
+        self._parar_anuncio()
+        try:
+            self._ble.active(False)
+        except Exception:
+            pass
+        self.activo = False
+
+    def encender(self):
+        self.en_pausa = False
+        try:
+            self._ble.active(True)
+        except Exception:
+            return
+        self.activo = True
+        if self.nombre:
+            self._adv = payload_anuncio(self.nombre)
         self._anunciar()
 
     def _irq(self, evento, datos):

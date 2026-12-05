@@ -353,6 +353,19 @@ class Descargas(unittest.TestCase):
         self.assertEqual(orden[0], "boot.py")
         self.assertEqual(orden[-1], "main.py")
 
+    def test_si_hay_mpy_no_copia_el_py(self):
+        quedo = descargas.para_la_placa({
+            "boot.py": b"b",
+            "main.py": b"m",
+            "dt_red.py": b"py",
+            "dt_red.mpy": b"mpy",
+            "dt_index.html.gz": b"z",
+        })
+        self.assertNotIn("dt_red.py", quedo)
+        self.assertIn("dt_red.mpy", quedo)
+        self.assertIn("main.py", quedo)
+        self.assertIn("boot.py", quedo)
+
 
 class Discos(unittest.TestCase):
     def test_detecta_rp2040_y_rp2350(self):

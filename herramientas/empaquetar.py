@@ -7,6 +7,7 @@
 import hashlib
 import os
 import stat
+import sys
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,11 +48,28 @@ def anadir_al_zip(paquete, origen, nombre_en_zip):
         paquete.writestr(info, archivo.read())
 
 
+def fuentes_puente():
+    """Los .py que una placa 1.0.4 todavía sabe bajar. El cable no los copia."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import compilar_mpy
+
+    return [nombre for nombre in compilar_mpy.modulos()]
+
+
 def empaquetar(destino):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import compilar_mpy
+
+    compilar_mpy.compilar()
     os.makedirs(destino, exist_ok=True)
     nombres = lista_firmware()
+    puente = fuentes_puente()
+    publicados = list(nombres)
+    for nombre in puente:
+        if nombre not in publicados:
+            publicados.append(nombre)
     sumas = []
-    for nombre in nombres:
+    for nombre in publicados:
         origen = os.path.join(FIRMWARE, nombre)
         with open(origen, "rb") as archivo:
             contenido = archivo.read()
@@ -61,7 +79,7 @@ def empaquetar(destino):
         sumas.append((digest, nombre))
     zip_ruta = os.path.join(destino, "firmware.zip")
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as paquete:
-        for nombre in nombres:
+        for nombre in publicados:
             anadir_al_zip(paquete, os.path.join(FIRMWARE, nombre), nombre)
     mac_zip = os.path.join(destino, "Instalar-DisparaTimer-mac.zip")
     instalador = os.path.join(RAIZ, "instalador")
@@ -94,7 +112,7 @@ def empaquetar(destino):
             "El instalador de Mac está en Instalar-DisparaTimer-mac.zip "
             "y el archivo .command es ejecutable.\n"
         )
-    return nombres
+    return publicados
 
 
 if __name__ == "__main__":

@@ -1,23 +1,26 @@
 # Archivos que se copian a la Pico. Uno por línea.
 # boot.py solo se instala por USB. La actualización por Wi-Fi no lo toca.
+# Los .mpy salen de herramientas/compilar_mpy.py con MicroPython 1.29.0
+# (el .uf2 de respaldo del instalador). El texto .py se queda en el repo.
 boot.py
 main.py
-dt_version.py
-dt_protocolo.py
-dt_exposicion.py
-dt_reles.py
-dt_config.py
-dt_archivos.py
-dt_actualizacion.py
-dt_bajar.py
-dt_encargo.py
-dt_red.py
-dt_mdns.py
-dt_ble.py
-dt_http.py
-dt_ordenes.py
-dt_rutas.py
-dt_pagina.py
+dt_version.mpy
+dt_protocolo.mpy
+dt_exposicion.mpy
+dt_reles.mpy
+dt_config.mpy
+dt_archivos.mpy
+dt_actualizacion.mpy
+dt_bajar.mpy
+dt_encargo.mpy
+dt_programa.mpy
+dt_red.mpy
+dt_mdns.mpy
+dt_ble.mpy
+dt_http.mpy
+dt_ordenes.mpy
+dt_rutas.mpy
+dt_pagina.mpy
 dt_index.html.gz
 dt_estilos.css.gz
 dt_app.js.gz

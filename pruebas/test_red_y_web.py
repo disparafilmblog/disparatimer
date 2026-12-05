@@ -549,10 +549,11 @@ class Web(unittest.TestCase):
                 linea = linea.split("#", 1)[0].strip()
                 if linea:
                     manifiestos.append(linea)
-        self.assertIn("dt_pagina.py", manifiestos)
-        self.assertIn("dt_config.py", manifiestos)
-        self.assertIn("dt_ble.py", manifiestos)
-        self.assertIn("dt_rutas.py", manifiestos)
+        self.assertIn("dt_pagina.mpy", manifiestos)
+        self.assertIn("dt_config.mpy", manifiestos)
+        self.assertIn("dt_ble.mpy", manifiestos)
+        self.assertIn("dt_rutas.mpy", manifiestos)
+        self.assertNotIn("dt_pagina.py", manifiestos)
 
         contenidos = {}
         sumas = []
@@ -574,11 +575,11 @@ class Web(unittest.TestCase):
         self.assertTrue(resumen["hay_nueva"])
         self.assertEqual(resumen["version_remota"], "1.0.3-beta")
         nombres_ota = [item["nombre"] for item in resumen["archivos"]]
-        for clave in ("dt_pagina.py", "dt_config.py", "main.py", "dt_ble.py", "dt_rutas.py", "dt_version.py", "SHA256SUMS.txt"):
+        for clave in ("dt_pagina.mpy", "dt_config.mpy", "main.py", "dt_ble.mpy", "dt_rutas.mpy", "dt_version.mpy", "SHA256SUMS.txt"):
             self.assertIn(clave, nombres_ota)
         self.assertNotIn("boot.py", nombres_ota)
         for nombre in nombres_ota:
-            if nombre.endswith(".py"):
+            if nombre.endswith(".py") or nombre.endswith(".mpy"):
                 self.assertTrue(dt_actualizacion.nombre_permitido(nombre), nombre)
 
         def leer(url, _alimentar=None):
@@ -601,10 +602,14 @@ class Web(unittest.TestCase):
         self.assertIn(b"https://instagram.disparafilm.com", pagina)
         self.assertIn(b"M11.69 21.6H22.11V25.2", pagina)
         self.assertTrue(dt_actualizacion.nombre_permitido("dt_index.html.gz"))
+        self.assertTrue(dt_actualizacion.nombre_permitido("dt_config.mpy"))
         self.assertNotIn(b"Ajustes antiguos", pagina)
-        config_py = self.ctx.disco.leer("dt_config.py")
-        self.assertIn(b"def filtrar_nombre", config_py)
-        self.assertIn(b'VERSION = "1.0.4"', self.ctx.disco.leer("dt_version.py"))
+        self.assertFalse(self.ctx.disco.existe("dt_config.py"))
+        self.assertEqual(self.ctx.disco.leer("dt_config.mpy")[:1], b"M")
+        texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
+        self.assertIn("def filtrar_nombre", texto_config)
+        texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
+        self.assertIn('VERSION = "1.0.4"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         cargado = dt_config.cargar(self.ctx.disco)
@@ -1099,7 +1104,7 @@ class Mdns(unittest.TestCase):
 
 class VentanaInstalador(unittest.TestCase):
     def test_ventana(self):
-        import main as programa
+        import dt_programa as programa
         self.assertTrue(programa.ventana_instalador(lambda _ms: [1], 100))
         self.assertFalse(programa.ventana_instalador(lambda _ms: [], 100))
         def falla(_ms):
@@ -1119,10 +1124,14 @@ class Manifiesto(unittest.TestCase):
         presentes = [
             nombre
             for nombre in os.listdir(soporte.FIRMWARE)
-            if nombre.endswith(".py")
+            if nombre.startswith("dt_") and nombre.endswith(".py")
         ]
-        presentes_py = [nombre for nombre in lista if nombre.endswith(".py")]
-        self.assertEqual(sorted(presentes_py), sorted(presentes))
+        esperados = ["boot.py", "main.py"] + [
+            nombre[:-3] + ".mpy" for nombre in sorted(presentes)
+        ]
+        self.assertEqual(sorted(n for n in lista if n.endswith(".py") or n.endswith(".mpy")), sorted(esperados))
+        for nombre in presentes:
+            self.assertNotIn(nombre, lista)
         self.assertIn("dt_index.html.gz", lista)
         self.assertIn("dt_estilos.css.gz", lista)
         self.assertIn("dt_app.js.gz", lista)
@@ -1727,7 +1736,7 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertGreaterEqual(len(comidas), 4)
 
     def test_el_arranque_temprano_va_antes_de_la_web(self):
-        import main as programa
+        import dt_programa as programa
 
         texto = open(programa.__file__, encoding="utf-8").read()
         cuerpo = texto.split("def _programa(", 1)[1].split("\ndef ", 1)[0]
@@ -1752,7 +1761,13 @@ class InstalacionAlArrancar(unittest.TestCase):
         ).read()
         for nombre in ("dt_rutas", "dt_ble", "dt_pagina", "dt_http"):
             self.assertNotIn(nombre, modulo)
-        self.assertIn("dt_encargo.py", dt_actualizacion.ARCHIVOS_DE_ETIQUETA)
+        self.assertIn("dt_encargo.mpy", dt_actualizacion.ARCHIVOS_DE_ETIQUETA)
+        main_txt = open(os.path.join(soporte.FIRMWARE, "main.py"), encoding="utf-8").read()
+        self.assertIn("import dt_programa", main_txt)
+        self.assertNotIn("import dt_ble", main_txt)
+        for nombre in ("_leer_url", "_consultar_url", "_bajar_archivo", "_bajar_texto"):
+            trozo = texto.split("def " + nombre + "(", 1)[1].split("\n    def ", 1)[0]
+            self.assertIn("_en_github", trozo, nombre)
 
     def test_el_arranque_temprano_baja_y_alimenta(self):
         import dt_encargo

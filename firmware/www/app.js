@@ -11,6 +11,7 @@ var T = {
     ble_conectado: "Conectado",
     ble_activo: "Activo",
     ble_no: "No disponible",
+    ble_pausa: "El Bluetooth se apaga un momento para buscar la actualización. Si la app está conectada, se soltará y volverá sola.",
     casa_tit: "Conecta DisparaTimer a tu red Wi-Fi",
     casa_txt: "Opcional, pero necesario para actualizar tu DisparaTimer.",
     red_wifi: "Red Wi-Fi",
@@ -81,6 +82,7 @@ var T = {
     ble_conectado: "Connected",
     ble_activo: "Active",
     ble_no: "Not available",
+    ble_pausa: "Bluetooth turns off for a moment to check for updates. If the app is connected, it will drop and come back on its own.",
     casa_tit: "Connect DisparaTimer to your Wi-Fi",
     casa_txt: "Optional, but needed to update your DisparaTimer.",
     red_wifi: "Wi-Fi network",
@@ -276,7 +278,10 @@ function pintarEstado(d) {
     texto("nota_casa", tr("wifi_sin"), "");
     ponerPunto("punto_casa", "gris");
   }
-  if (d.bluetooth_conectado) {
+  if (d.bluetooth_pausa) {
+    texto("estado_ble", tr("ble_pausa"), "aviso");
+    ponerPunto("punto_ble", "naranja");
+  } else if (d.bluetooth_conectado) {
     texto("estado_ble", tr("ble_conectado"), "");
     ponerPunto("punto_ble", "verde");
   } else if (d.bluetooth) {

@@ -13,6 +13,21 @@ if FIRMWARE not in sys.path:
     sys.path.insert(0, FIRMWARE)
 
 
+def _asegurar_mpy():
+    """Los .mpy no están en git. Se generan si faltan."""
+    if os.path.isfile(os.path.join(FIRMWARE, "dt_version.mpy")):
+        return
+    herramientas = os.path.join(RAIZ, "herramientas")
+    if herramientas not in sys.path:
+        sys.path.insert(0, herramientas)
+    import compilar_mpy
+
+    compilar_mpy.compilar()
+
+
+_asegurar_mpy()
+
+
 class Memoria(object):
     def __init__(self, iniciales=None):
         self.datos = {}

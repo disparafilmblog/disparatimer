@@ -282,9 +282,9 @@ class Ordenes(unittest.TestCase):
 
 class BanderaFirmware(unittest.TestCase):
     def test_main_no_arranca_si_hay_marca_del_instalador(self):
-        import main
-        self.assertTrue(main.hay_instalador(lambda n: n == "instalador.aqui"))
-        self.assertFalse(main.hay_instalador(lambda n: False))
+        import dt_programa
+        self.assertTrue(dt_programa.hay_instalador(lambda n: n == "instalador.aqui"))
+        self.assertFalse(dt_programa.hay_instalador(lambda n: False))
 
 
 if __name__ == "__main__":

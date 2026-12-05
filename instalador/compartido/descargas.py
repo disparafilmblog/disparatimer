@@ -263,6 +263,23 @@ def comprobar_firmware(paquete, texto_sumas):
     return {n: archivos[n] for n in esperados}
 
 
+def para_la_placa(archivos):
+    """Si hay .mpy, no se copia el .py del mismo módulo: la Pico usaría el .py."""
+    nombres = list(archivos)
+    con_mpy = set()
+    for nombre in nombres:
+        if nombre.endswith(".mpy"):
+            con_mpy.add(nombre[:-4])
+    quedarse = []
+    for nombre in nombres:
+        if nombre.endswith(".py") and nombre[:-3] in con_mpy:
+            continue
+        quedarse.append(nombre)
+    if isinstance(archivos, dict):
+        return {nombre: archivos[nombre] for nombre in quedarse}
+    return quedarse
+
+
 def orden_de_copia(nombres):
     """Módulos y boot.py primero; main.py al final, para el canje."""
     otros = sorted(n for n in nombres if n not in ("boot.py", "main.py"))

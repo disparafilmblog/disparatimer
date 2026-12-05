@@ -362,6 +362,7 @@ class Motor(object):
             raise ErrorInstalacion("error_internet_programa")
         self.version = version
         self._comprobar_cancelado()
+        archivos = descargas.para_la_placa(archivos)
         cola = descargas.orden_de_copia(list(archivos))
         self._copiar_archivos(puerto, cola, archivos, version)
 

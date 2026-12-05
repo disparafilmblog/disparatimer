@@ -62,10 +62,12 @@ def estado(ctx):
             datos["bluetooth"] = False
             datos["bluetooth_nombre"] = ""
             datos["bluetooth_conectado"] = False
+            datos["bluetooth_pausa"] = False
     else:
         datos["bluetooth"] = False
         datos["bluetooth_nombre"] = ""
         datos["bluetooth_conectado"] = False
+        datos["bluetooth_pausa"] = False
     datos.update(publica)
     # Las claves no salen. El campo queda vacío y, si se guarda vacío,
     # se conserva la que ya había.
@@ -242,9 +244,18 @@ def ejecutar_consulta_si_toca(ctx):
     ctx.consulta_pedida = False
     ctx.consulta_ocupada = True
     try:
+        import dt_actualizacion
+
         _mem_libre()
+        dt_actualizacion.anunciar_memoria("Busqueda: memoria antes")
         ctx.cache_act = _mirar_actualizacion(ctx)
     finally:
+        try:
+            import dt_actualizacion
+
+            dt_actualizacion.anunciar_memoria("Busqueda: memoria despues")
+        except Exception:
+            pass
         ctx.consulta_ocupada = False
 
 

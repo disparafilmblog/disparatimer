@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Compilar los módulos
+        run: python3 herramientas/compilar_mpy.py
       - name: Pruebas de la lógica
         run: |
           python3 -m pip install "pyserial==3.5"

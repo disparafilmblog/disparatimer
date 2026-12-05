@@ -346,7 +346,13 @@ class Empaquetado(unittest.TestCase):
                 self.assertEqual(sorted(paquete.namelist()), sorted(nombres))
             texto = open(os.path.join(carpeta, "SHA256SUMS.txt"), encoding="utf-8").read()
             self.assertIn("main.py", texto)
+            self.assertIn("dt_version.mpy", texto)
+            self.assertIn("dt_version.py", texto)
             self.assertNotIn("config.json", texto)
+            with zipfile.ZipFile(os.path.join(carpeta, "Instalar-DisparaTimer-mac.zip")) as paquete:
+                dentro = paquete.namelist()
+                self.assertIn("firmware/dt_version.mpy", dentro)
+                self.assertNotIn("firmware/dt_version.py", dentro)
             with zipfile.ZipFile(os.path.join(carpeta, "Instalar-DisparaTimer-mac.zip")) as paquete:
                 info = paquete.getinfo("instalador/Instalar DisparaTimer.command")
                 modo = (info.external_attr >> 16) & 0o777

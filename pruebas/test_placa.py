@@ -278,6 +278,39 @@ class Actualizacion(unittest.TestCase):
         self.assertEqual(boot.revisar_actualizacion(disco), "seguir")
         self.assertEqual(disco.leer("main.py"), b"nuevo\n")
 
+    def test_el_mpy_borra_el_py_viejo(self):
+        disco = soporte.Memoria({
+            "dt_version.py": b"viejo\n",
+            "dt_version.py.copia": b"mas\n",
+        })
+        self.assertTrue(dt_actualizacion.nombre_permitido("dt_version.mpy"))
+        self.assertFalse(dt_actualizacion.nombre_permitido("boot.mpy"))
+        self.assertFalse(dt_actualizacion.nombre_permitido("main.mpy"))
+        self.assertTrue(dt_actualizacion.guardar_temporal(disco, "dt_version.mpy", b"Mnuevo")[0])
+        ok, motivo = dt_actualizacion.aplicar(disco)
+        self.assertTrue(ok, motivo)
+        self.assertEqual(disco.leer("dt_version.mpy"), b"Mnuevo")
+        self.assertFalse(disco.existe("dt_version.py"))
+        self.assertFalse(disco.existe("dt_version.py.copia"))
+
+    def test_anunciar_memoria_escribe_libre_y_bloque(self):
+        import gc
+        import io
+        from contextlib import redirect_stdout
+
+        gc.mem_free = lambda: 120000
+        gc.max_free = lambda: 80000
+        try:
+            salida = io.StringIO()
+            with redirect_stdout(salida):
+                libre, bloque = dt_actualizacion.anunciar_memoria("Arranque: memoria")
+            self.assertEqual(libre, 120000)
+            self.assertEqual(bloque, 80000)
+            self.assertIn("Arranque: memoria 120000 bloque 80000", salida.getvalue())
+        finally:
+            del gc.mem_free
+            del gc.max_free
+
     def test_mismos_nombres_que_boot(self):
         self.assertEqual(dt_actualizacion.ARCHIVO_PENDIENTE, boot.ARCHIVO_PENDIENTE)
         self.assertEqual(dt_actualizacion.ARCHIVO_INTENTOS, boot.ARCHIVO_INTENTOS)
