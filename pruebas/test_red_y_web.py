@@ -1840,6 +1840,8 @@ class InstalacionAlArrancar(unittest.TestCase):
         """1.0.5 baja una lista fija, sin dt_programa. El puente lo completa."""
         import re
 
+        import dt_encargo
+
         viejos = (
             "main.py",
             "dt_version.py",
@@ -1932,6 +1934,8 @@ class InstalacionAlArrancar(unittest.TestCase):
         self.assertIn("dt_programa.mpy", nombres)
         self.assertNotIn("dt_config.py", nombres)
         self.assertNotIn("dt_programa.py", nombres)
+        import dt_encargo
+
         self.ctx = soporte.Contexto()
         self.ctx.disco = soporte.Memoria()
         self.ctx.instalar_diferido = True
