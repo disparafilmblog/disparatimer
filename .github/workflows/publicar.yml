@@ -1,0 +1,66 @@
+name: Publicar version
+
+# Solo la cuenta del dueño, en este repositorio.
+# Un fork o otra cuenta no crea una publicación.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Número de la versión, por ejemplo 1.0.0"
+        required: true
+        type: string
+      prerelease:
+        description: "Versión de prueba. No sustituye a Latest."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    if: github.repository == 'disparafilmblog/disparatimer' && github.actor == 'disparafilmblog'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pruebas
+        run: python3 -m unittest discover -s pruebas -v
+      - name: El número tiene que coincidir con el programa
+        env:
+          VERSION_PEDIDA: ${{ inputs.version }}
+        run: python3 herramientas/comprobar_version.py
+      - name: Preparar archivos
+        run: python3 herramientas/empaquetar.py
+      - name: Crear la publicación
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ES_PRUEBA: ${{ inputs.prerelease }}
+        run: |
+          version="$(python3 herramientas/comprobar_version.py)"
+          archivos=()
+          for archivo in dist/*; do
+            if [ "$(basename "$archivo")" = "NOTAS.md" ]; then
+              continue
+            fi
+            archivos+=("$archivo")
+          done
+          extra=()
+          if [ "$ES_PRUEBA" = "true" ]; then
+            extra+=(--prerelease)
+          fi
+          gh release create "v${version}" "${archivos[@]}" \
+            --title "DisparaTimer ${version}" \
+            --notes-file dist/NOTAS.md \
+            "${extra[@]}"
+          if [ "$ES_PRUEBA" = "true" ]; then
+            gh release delete prueba --yes --cleanup-tag || true
+            gh release create prueba "${archivos[@]}" \
+              --prerelease \
+              --title "DisparaTimer canal de prueba" \
+              --notes "Última versión de prueba. No sustituye a Latest."
+          fi

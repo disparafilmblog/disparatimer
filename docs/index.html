@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Actualizar DisparaTimer por USB</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <h1>Actualizar DisparaTimer por el cable</h1>
+  <p>Sirve para una placa que ya tiene el programa antiguo. Chrome o Edge, en Mac o Windows. Safari no vale.</p>
+  <p id="estado">Todavía no está conectada.</p>
+
+  <section class="tarjeta">
+    <h2>Qué vas a hacer</h2>
+    <ol>
+      <li>Abre esta página con Chrome o Edge. Tiene que ser la dirección https, no un archivo suelto.</li>
+      <li>Enchufa la Pico al ordenador con un cable USB de datos. No pulses el botón BOOTSEL.</li>
+      <li>Pulsa «Conectar» y elige la placa. Suele llamarse usbmodem o Dispositivo serie.</li>
+      <li>Si dice que falta MicroPython, o que es muy antiguo, usa el instalador del Mac (el archivo «Instalar DisparaTimer»).</li>
+      <li>Trae la versión publicada o elige los archivos de la carpeta firmware. Tiene que estar main.py.</li>
+      <li>Pulsa «Copiar el programa». Al terminar, la ampliadora sigue apagada.</li>
+    </ol>
+  </section>
+
+  <section class="tarjeta">
+    <h2>1. Conectar</h2>
+    <div class="fila">
+      <button id="conectar" type="button">Conectar</button>
+      <button id="conectar-otra" class="secundario" type="button">No sale en la lista</button>
+      <button id="comprobar" class="secundario" type="button" disabled>Comprobar la versión del programa</button>
+    </div>
+  </section>
+
+  <section class="tarjeta">
+    <h2>2. Elegir el programa</h2>
+    <div class="fila">
+      <button id="traer" class="secundario" type="button">Traer la versión publicada</button>
+    </div>
+    <p>O elige a mano los archivos .py de la carpeta firmware (main.py, boot.py y los dt_).</p>
+    <input id="archivos" type="file" accept=".py" multiple>
+  </section>
+
+  <section class="tarjeta">
+    <h2>3. Copiar</h2>
+    <div class="fila">
+      <button id="copiar" type="button" disabled>Copiar el programa</button>
+    </div>
+    <pre id="bitacora" aria-live="polite"></pre>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Si dice que no hay MicroPython</h2>
+    <p>La placa está vacía o el sistema interno es viejo. En un Mac, haz doble clic en «Instalar DisparaTimer.command». Ese archivo instala el sistema correcto (Pico W o Pico 2 W) y después el programa.</p>
+    <p>A mano: desenchufa, mantén el botón blanco BOOTSEL, enchufa el USB y suelta el botón. Aparece un disco llamado RPI-RP2 (Pico W) o RP2350 (Pico 2 W). Copia ahí el archivo UF2 estable más nuevo de esa placa, desde micropython.org. No uses el que dice preview ni el que dice RISCV. Si no puedes mirar la página, el de respaldo es el 1.29.0. El disco desaparece solo. Vuelve a esta página y pulsa Conectar.</p>
+  </section>
+
+  <p class="pie">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de <a href="https://github.com/visogonzalez/DisparaTimer">visogonzalez</a> (GPL-3.0). <a href="https://apps.apple.com/es/app/disparatimer/id6744536272">App iOS</a> - <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer">App Android</a>.</p>
+</main>
+<script src="actualizar.js"></script>
+</body>
+</html>

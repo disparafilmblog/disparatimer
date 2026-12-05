@@ -1,0 +1,69 @@
+<!doctype html><html><head><link rel="stylesheet" href="common.css"><style>
+.otitle{position:absolute;left:0;width:1290px;top:276px;text-align:center;font-size:51px;font-weight:600;color:#f00}
+.sh{position:absolute;left:62px;font-size:52px;font-weight:600;color:#f00}
+.tile{position:absolute;left:60px;width:84px;height:84px;background:#f00;border-radius:18px;display:flex;align-items:center;justify-content:center}
+.tile img{filter:brightness(0)}
+.rt{position:absolute;left:183px;font-size:51px;color:#f00}
+.sep{position:absolute;left:180px;width:1100px;height:3px;background:#470000}
+.tog{position:absolute;left:1073px;width:158px;height:90px;border-radius:45px;background:#f00}
+.knob{position:absolute;right:3px;top:3px;width:84px;height:84px;border-radius:50%;background:#000;border:11px solid #f00}
+.trail{position:absolute;filter:brightness(0) saturate(100%) invert(13%) sepia(99%) saturate(7482%) hue-rotate(0deg) brightness(101%) contrast(118%)}
+.ver{position:absolute;left:0;width:1290px;text-align:center;font-size:39px;color:#a60000}
+
+.seg{position:absolute;display:flex}
+.seg div{height:96px;padding:0 30px;display:flex;align-items:center;justify-content:center;font-size:39px;font-weight:500;border:3px solid #f00;color:#f00;white-space:nowrap}
+.seg div.on{background:#f00;color:#000}
+.seg div:first-child{border-radius:24px 0 0 24px}
+.seg div:last-child{border-radius:0 24px 24px 0;border-left:none}
+</style></head><body>
+<div class="screen">
+  <div class="otitle">Opciones</div>
+  <div class="sh" style="top:430px">Ajustes de Revelado</div>
+
+  <div class="tile" style="top:567px"><img src="icons/cached_rounded.svg" style="width:58px;height:58px"></div>
+  <div class="rt" style="top:584px">Autoavance del temporizador</div>
+  <div class="tog" style="top:564px"><div class="knob"></div></div>
+  <div class="sep" style="top:696px"></div>
+
+  <div class="tile" style="top:747px"><img src="icons/timer.svg" style="width:50px;height:50px"></div>
+  <div class="rt" style="top:764px">Retrasar inicio 5 segundos</div>
+  <div class="tog" style="top:744px"><div class="knob"></div></div>
+  <div class="sep" style="top:876px"></div>
+
+  <div class="sh" style="top:977px">Notas</div>
+  <div class="tile" style="top:1111px"><img src="icons/sticky_note_2_rounded.svg" style="width:50px;height:50px"></div>
+  <div class="rt" style="top:1130px">Notas</div>
+  <img class="trail" src="icons/chevron_right.svg" style="left:1196px;top:1118px;width:64px;height:64px;opacity:.85">
+  <div class="sep" style="top:1237px"></div>
+
+
+  <div class="tile" style="top:1288px"><img src="icons/wifi_outlined.svg" style="width:54px;height:54px"></div>
+  <div class="rt" style="top:1307px">Conectividad</div>
+  <img class="trail" src="icons/chevron_right.svg" style="left:1196px;top:1295px;width:64px;height:64px;opacity:.85">
+  <div class="sep" style="top:1414px"></div>
+
+  <div class="tile" style="top:1465px"><img src="icons/system_update.svg" style="width:50px;height:50px"></div>
+  <div class="rt" style="top:1484px">Buscar actualizaciones</div>
+  <img class="trail" src="icons/chevron_right.svg" style="left:1196px;top:1472px;width:64px;height:64px;opacity:.85">
+  <div class="sep" style="top:1591px"></div>
+
+  <div class="sh" style="top:1692px">Ayuda</div>
+  <div class="tile" style="top:1829px"><img src="icons/book_4_outlined.svg" style="width:50px;height:50px"></div>
+  <div class="rt" style="top:1848px">Ver manual de usuario</div>
+  <img class="trail" src="icons/arrow_outward.svg" style="left:1190px;top:1843px;width:58px;height:58px;opacity:.85">
+  <div class="sep" style="top:1955px"></div>
+
+  <div class="tile" style="top:2006px"><img src="icons/feedback.svg" style="width:52px;height:52px"></div>
+  <div class="rt" style="top:2025px">Reportar un error</div>
+  <img class="trail" src="icons/arrow_outward.svg" style="left:1190px;top:2020px;width:58px;height:58px;opacity:.85">
+  <div class="sep" style="top:2132px"></div>
+
+  <div class="sh" style="top:2233px">Acerca de</div>
+  <div class="tile" style="top:2370px"><img src="icons/group.svg" style="width:60px;height:60px"></div>
+  <div class="rt" style="top:2389px">Créditos</div>
+  <img class="trail" src="icons/chevron_right.svg" style="left:1196px;top:2377px;width:64px;height:64px;opacity:.85">
+  <div class="sep" style="top:2496px"></div>
+
+  <div class="ver" style="top:2560px">Versión 1.4.0 (77)</div>
+</div>
+</body></html>

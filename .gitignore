@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+firmware/*.mpy
+herramientas/.cache/
+.DS_Store
+dist/
+instalador/descargas/
+instalador/compartido/construccion/
+salida-instalador/

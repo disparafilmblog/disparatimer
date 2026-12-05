@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es" data-version="1.0.4">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes de DisparaTimer</title>
+<script>
+(function(){
+  try {
+    var g = localStorage.getItem("dt_idioma");
+    var nav = (navigator.language || navigator.userLanguage || "en").toLowerCase();
+    document.documentElement.lang = (g === "es" || g === "en") ? g : (nav.indexOf("es") === 0 ? "es" : "en");
+  } catch (e) {}
+})();
+</script>
+<script>
+window.__dtEstado = null;
+try {
+  window.__dtEstado = fetch("/api/estado").then(function (r) { return r.json(); });
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<main id="pagina" aria-busy="true">
+  <header class="cabecera">
+    <div class="cabecera-fila">
+      <div class="identidad">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="20" fill="#993333"/>
+          <g fill="#F4F4EF">
+            <rect x="7.72" y="13.31" width="2.65" height="3.32"/>
+            <rect x="11.69" y="10.06" width="15.11" height="10.22"/>
+            <rect x="28.11" y="10.06" width="2.68" height="10.22"/>
+            <path d="M11.69 21.6H22.11V25.2A4.38 4.38 0 0 0 17.73 29.58V30.6A1.44 1.44 0 0 1 16.28 32.05H13.13A1.44 1.44 0 0 1 11.69 30.6Z"/>
+          </g>
+        </svg>
+        <div>
+          <p class="marca">DISPARAFILM</p>
+          <h1 data-i18n="titulo">Ajustes de DisparaTimer</h1>
+          <p class="ayuda" id="ayuda_cabecera"></p>
+        </div>
+      </div>
+      <div class="acciones-cabecera">
+        <div class="idiomas" role="group" aria-label="Language">
+          <button type="button" class="idioma" id="idioma_es" aria-pressed="true">ES</button>
+          <button type="button" class="idioma" id="idioma_en" aria-pressed="false">EN</button>
+        </div>
+        <a class="pastilla" href="#actualizaciones" id="pastilla_version">Versión …</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="tarjeta">
+    <h2 data-i18n="nombre_tit">Nombre de tu DisparaTimer</h2>
+    <p data-i18n="nombre_txt">El nombre que aparecerá cuando lo busques por Bluetooth o Wi-Fi.</p>
+    <div class="nombre-fila"><span id="prefijo_red" class="prefijo-red">DT-</span><input id="nombre" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Cargando…"></div>
+    <div class="fila">
+      <button id="guardar_nombre" type="button" data-i18n="guardar">Guardar</button>
+    </div>
+    <p id="nota_nombre"></p>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Bluetooth</h2>
+    <p data-i18n="ble_txt">Puedes conectar tu dispositivo por Bluetooth para controlarlo. Si tienes problemas, la conexión más estable es por la Wi-Fi propia.</p>
+    <p class="estado-linea"><span class="punto gris" id="punto_ble"></span><span id="estado_ble"></span></p>
+  </section>
+
+  <section class="tarjeta">
+    <h2 data-i18n="casa_tit">Conecta DisparaTimer a tu red Wi-Fi</h2>
+    <p data-i18n="casa_txt">Opcional, pero necesario para actualizar tu DisparaTimer.</p>
+    <label for="elegir_red" data-i18n="red_wifi">Red Wi-Fi</label>
+    <select id="elegir_red">
+      <option value="" data-i18n="elige_red">Elige una red</option>
+      <option value="__otra__" data-i18n="otra_red">Otra red</option>
+    </select>
+    <label for="casa_nombre" id="etiqueta_casa" class="oculto" data-i18n="nombre_red">Nombre de la red</label>
+    <input id="casa_nombre" class="oculto" type="text" maxlength="32" autocomplete="off">
+    <label for="casa_clave" data-i18n="contrasena">Contraseña</label>
+    <input id="casa_clave" type="text" maxlength="63" autocomplete="off" spellcheck="false" placeholder="Cargando…">
+    <p id="pista_casa_clave"></p>
+    <div class="fila">
+      <button id="guardar_casa" type="button" data-i18n="guardar">Guardar</button>
+    </div>
+    <p class="estado-linea"><span class="punto gris" id="punto_casa"></span><span id="nota_casa"></span></p>
+  </section>
+
+  <section class="tarjeta">
+    <h2 data-i18n="propia_tit">Wi-Fi propio</h2>
+    <p data-i18n="propia_txt">Cambia la contraseña para acceder al Wi-Fi generado por tu DisparaTimer.</p>
+    <label for="clave" data-i18n="contrasena">Contraseña</label>
+    <input id="clave" type="text" maxlength="63" autocomplete="off" spellcheck="false" placeholder="Cargando…">
+    <p id="pista_clave"></p>
+    <div class="fila">
+      <button id="guardar_propia" type="button" data-i18n="guardar">Guardar</button>
+    </div>
+    <p id="nota_propia"></p>
+  </section>
+
+  <section class="tarjeta" id="actualizaciones">
+    <h2 data-i18n="act_tit">Buscar actualizaciones</h2>
+    <p id="nota_version"></p>
+    <div id="notas_version" class="notas oculto"></div>
+    <label class="interruptor" for="versiones_prueba">
+      <input id="versiones_prueba" type="checkbox">
+      <span data-i18n="prueba_txt">Recibir versiones de prueba</span>
+    </label>
+    <div class="fila">
+      <button id="instalar" type="button" class="oculto" data-i18n="actualizar">Actualizar</button>
+      <button id="reintentar" type="button" class="secundario oculto" data-i18n="reintentar">Reintentar</button>
+    </div>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Test</h2>
+    <p data-i18n="test_txt">Prueba tu DisparaTimer desde aquí.</p>
+    <div class="fila">
+      <button type="button" id="test_rele">Test</button>
+      <button type="button" class="secundario" id="probar">5 segundos</button>
+    </div>
+    <p class="estado-linea"><span class="punto gris" id="punto_ampliadora"></span><span id="nota_reles"></span></p>
+  </section>
+
+  <p class="pie"><span data-i18n="pie_credito">DisparaTimer. © 2026 Disparafilm. Basado en el trabajo original de</span> <a href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener">visogonzalez</a> <span id="pie_licencia">(GPL-3.0).</span><br><a href="https://apps.apple.com/es/app/disparatimer/id6744536272" id="enlace_ios" target="_blank" rel="noopener">App iOS</a> · <a href="https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer" id="enlace_android" target="_blank" rel="noopener">App Android</a><br><a href="https://soportetimer.disparafilm.com" target="_blank" rel="noopener" data-i18n="soporte">Soporte</a> · <a href="https://disparatimer.disparafilm.com" target="_blank" rel="noopener">DisparaTimer</a> · <a href="https://disparafilm.com" target="_blank" rel="noopener">disparafilm.com</a> · <a href="https://instagram.disparafilm.com" target="_blank" rel="noopener">Instagram</a></p>
+</main>
+<div id="cortina" class="cortina oculto" role="alertdialog" aria-modal="true" aria-labelledby="cortina_titulo">
+  <div class="cortina-caja">
+    <h2 id="cortina_titulo">Actualizando</h2>
+    <p id="cortina_texto"></p>
+    <div class="barra oculto" id="cortina_barra"><div class="barra-avance" id="cortina_avance"></div></div>
+    <p id="cortina_paso"></p>
+    <div class="fila">
+      <button type="button" id="cortina_si" class="oculto">Instalar</button>
+      <button type="button" id="cortina_no" class="secundario oculto">Cancelar</button>
+      <button type="button" id="cortina_reintento" class="oculto">Reintentar</button>
+      <button type="button" id="cortina_recargar" class="secundario oculto">Recargar</button>
+      <button type="button" id="cortina_aceptar" class="oculto">Aceptar</button>
+    </div>
+  </div>
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.chip{top:772px;height:120px}
+.tb-label{position:absolute;width:282px;height:120px;display:flex;align-items:center;justify-content:center;font-size:60px;color:#f00}
+.tb-val{position:absolute;width:282px;height:120px;display:flex;align-items:center;justify-content:center;font-family:dseg;font-size:63px;color:#f00;transform:translateY(-5px)}
+.memo-h{position:absolute;left:564px;width:474px;top:995px;height:66px;display:flex;align-items:center;justify-content:center;font-size:66px;color:#f00}
+.mrow{position:absolute;left:564px;width:474px;height:88px}
+.midx{position:absolute;left:6px;width:106px;top:0;height:88px;display:flex;align-items:center;justify-content:center;font-size:66px}
+.mval{position:absolute;left:128px;width:330px;top:0;height:88px;display:flex;align-items:center;justify-content:center;font-family:dseg;font-size:63px}
+.comma{width:10px;height:20px;margin:0 1px;position:relative;top:33px;image-rendering:pixelated}
+.plus{font-family:Roboto;font-size:66px;font-weight:400;margin-right:2px;position:relative;top:11px}
+.act span{display:block}
+.pcomma{display:inline-block}

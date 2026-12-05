@@ -1,0 +1,68 @@
+<!doctype html><html><head><link rel="stylesheet" href="common.css"><link rel="stylesheet" href="timer.css">
+<style>
+.sel{position:absolute;left:117px;width:210px;border:3px solid #800000;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:500}
+.th{position:absolute;display:flex;align-items:center;justify-content:center;color:#f00}
+.pc{position:absolute;display:flex;align-items:center;justify-content:center;font-size:66px}
+.dc{position:absolute;display:flex;align-items:center;justify-content:center;font-family:dseg;font-size:63px}
+.dcd{position:absolute;display:flex;align-items:center;justify-content:center;font-family:dseg;font-size:54px}
+</style></head><body>
+<div class="screen">
+  <div class="disp"><div class="dcell">0</div><div class="dcell">1</div><div class="dcell">4</div><div class="ddot"></div><div class="dcell">5</div></div>
+
+  <div class="chip" style="left:56px;width:315px">PASOS: 1/4</div>
+  <div class="chip" style="left:428px;width:330px">TRAMOS: 5</div>
+  <div class="chip" style="left:814px;width:420px">DELAY: 250 ms</div>
+
+  <div class="sel" style="top:977px;height:96px;background:#800000;color:#000;border-bottom:none">SUMA</div>
+  <div class="sel" style="top:1073px;height:96px;background:#000;color:#f00">TOTAL</div>
+
+  <div class="box" style="left:348px;top:950px;width:828px;height:1032px"></div>
+  <div id="tbl"></div>
+
+  <div class="act" style="left:24px;top:2051px;width:293px;height:270px"><span style="font-size:66px;color:#000">FOCUS</span></div>
+  <div class="act" style="left:353px;top:2051px;width:585px;height:270px"><span style="font-size:90px;color:#f00">INICIO</span></div>
+  <div class="act" style="left:974px;top:2051px;width:292px;height:270px"><span style="font-size:66px;color:#f00">RESET</span></div>
+
+  <div id="nav"></div>
+</div>
+<script>
+// columns centers
+const cols={p:[353,633], t:[639,899], d:[914,1184]};
+function dsegStr(s, col){
+  // s like "-1,0" "+0,4" "1,0" "-"
+  // La coma usa el mismo color que la fila: apagada si ese tiempo no dispara.
+  let out='';
+  for(const ch of s){
+    if(ch===',') out+=`<svg class="comma pcomma" xmlns="http://www.w3.org/2000/svg" width="10" height="20" viewBox="0 0 10 20" fill="${col}" shape-rendering="crispEdges"><rect x="0" y="0" width="10" height="1"/><rect x="0" y="1" width="10" height="1"/><rect x="0" y="2" width="10" height="1"/><rect x="0" y="3" width="10" height="1"/><rect x="0" y="4" width="10" height="1"/><rect x="0" y="5" width="10" height="1"/><rect x="0" y="6" width="10" height="1"/><rect x="0" y="7" width="10" height="1"/><rect x="0" y="8" width="10" height="1"/><rect x="6" y="9" width="4" height="1"/><rect x="5" y="10" width="5" height="1"/><rect x="5" y="11" width="5" height="1"/><rect x="5" y="12" width="5" height="1"/><rect x="4" y="13" width="5" height="1"/><rect x="3" y="14" width="6" height="1"/><rect x="2" y="15" width="6" height="1"/><rect x="0" y="16" width="7" height="1"/><rect x="0" y="17" width="6" height="1"/><rect x="0" y="18" width="5" height="1"/><rect x="1" y="19" width="1" height="1"/></svg>`;
+    else if(ch==='+'||ch==='-') out+=`<span class="sgn">${ch==='-'?'–':'+'}</span>`;
+    else out+=`<span>${ch}</span>`;
+  }
+  return out;
+}
+let h='';
+const hy=1026;
+h+=`<div class="th" style="left:${cols.p[0]}px;width:${cols.p[1]-cols.p[0]}px;top:${hy-50}px;height:100px;font-size:60px">PASOS</div>`;
+h+=`<div class="th" style="left:${cols.t[0]}px;width:${cols.t[1]-cols.t[0]}px;top:${hy-50}px;height:100px;font-size:66px">TOTAL</div>`;
+h+=`<div class="th" style="left:${cols.d[0]}px;width:${cols.d[1]-cols.d[0]}px;top:${hy-50}px;height:100px;font-size:66px">–/+</div>`;
+const data=[
+ ['-4/4','1,0','-1,0',0],
+ ['-3/4','1,2','-0,8',0],
+ ['-2/4','1,4','-0,6',1],
+ ['-1/4','1,7','-0,3',1],
+ ['-','2,0','-',1],
+ ['+1/4','2,4','+0,4',1],
+ ['+2/4','2,8','+0,8',1],
+ ['+3/4','3,4','+1,4',0],
+ ['+4/4','4,0','+2,0',0],
+];
+data.forEach((r,i)=>{
+  const cy=1130+i*97.6;
+  const col=r[3]?'#f00':'#800000';
+  h+=`<div class="pc" style="left:${cols.p[0]}px;width:${cols.p[1]-cols.p[0]}px;top:${cy-50}px;height:100px;color:${col}">${r[0].replace('-','–')}</div>`;
+  h+=`<div class="dc" style="left:${cols.t[0]}px;width:${cols.t[1]-cols.t[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[1], col)}</div>`;
+  h+=`<div class="dcd" style="left:${cols.d[0]}px;width:${cols.d[1]-cols.d[0]}px;top:${cy-50}px;height:100px;color:${col}">${dsegStr(r[2], col)}</div>`;
+});
+document.getElementById('tbl').innerHTML=h;
+</script>
+<script src="nav.js" data-sel="pasos"></script>
+</body></html>
