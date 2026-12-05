@@ -335,6 +335,7 @@ class Flujo(Base):
         self.hw.fallo_descarga = descargas.ErrorInternet("x")
         self.assertFalse(self.motor().ejecutar())
         self.assertEqual(self.eventos[-1]["clave"], "error_internet_programa")
+        self.assertEqual(self.eventos[-1]["datos"]["motivo"], "red")
 
     def test_descarga_danada(self):
         disco = os.path.join(self.tmp, "RPI-RP2")
@@ -369,6 +370,22 @@ class Descargas(unittest.TestCase):
         z2, _ = zip_y_sumas(b)
         with self.assertRaises(descargas.ErrorDescargaDanada):
             descargas.comprobar_firmware(z2, s)
+
+    def test_un_fallo_de_certificado_no_se_esconde(self):
+        def abrir(url, metodo="GET"):
+            raise descargas.ErrorInternet(
+                "SSL: CERTIFICATE_VERIFY_FAILED unable to get local issuer certificate"
+            )
+
+        original = descargas.abrir_url
+        descargas.abrir_url = abrir
+        try:
+            with self.assertRaises(descargas.ErrorInternet) as ctx:
+                descargas.etiqueta_ultima()
+        finally:
+            descargas.abrir_url = original
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", str(ctx.exception))
+        self.assertNotIn("no se sabe", str(ctx.exception))
 
     def test_orden_main_al_final(self):
         orden = descargas.orden_de_copia(["main.py", "dt_red.py", "boot.py"])

@@ -61,9 +61,13 @@ class ErrorDiscoLleno(Exception):
 
 def _contexto_ssl():
     try:
-        return ssl.create_default_context()
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
     except Exception:
-        return None
+        try:
+            return ssl.create_default_context()
+        except Exception:
+            return None
 
 
 def abrir_url(url, metodo="GET"):
@@ -164,7 +168,12 @@ def micropython(clave, cache, progreso=None):
 # ------------------------------------------------------------ Publicación
 
 def etiqueta_ultima():
-    """'v1.0.2'. Primero por redirección, luego por la API."""
+    """'v1.0.2'. Primero por redirección, luego por la API.
+
+    Si la red o el certificado fallan, se conserva ese error. No se
+    cambia por «no se sabe la última versión».
+    """
+    fallo = None
     try:
         with abrir_url(URL_ULTIMA) as respuesta:
             final = respuesta.geturl()
@@ -174,15 +183,20 @@ def etiqueta_ultima():
     except urllib.error.HTTPError as error:
         if error.code == 404:
             raise ErrorInternet("sin publicaciones")
-    except ErrorInternet:
-        pass
+    except ErrorInternet as error:
+        fallo = error
     try:
         datos = json.loads(descargar_bytes(URL_API).decode("utf-8", "replace"))
         etiqueta = str(datos.get("tag_name") or "")
         if etiqueta:
             return etiqueta
-    except (ErrorInternet, ValueError):
+    except ErrorInternet as error:
+        if fallo is None:
+            fallo = error
+    except ValueError:
         pass
+    if fallo is not None:
+        raise fallo
     raise ErrorInternet("no se sabe la última versión")
 
 

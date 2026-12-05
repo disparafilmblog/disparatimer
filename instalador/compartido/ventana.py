@@ -410,10 +410,13 @@ class Ventana(object):
         c.create_text(cx, 322, text=self.t("error_titulo"), fill=CREMA, font=self.fuente(19, True))
         clave = self.estado.get("clave") or "error_sin_respuesta"
         datos = dict(self.estado.get("datos") or {})
+        motivo = datos.pop("motivo", "")
         try:
             mensaje = self.t(clave, **datos)
         except Exception:
             mensaje = self.t("error_sin_respuesta")
+        if motivo in ("certificado", "red"):
+            mensaje = mensaje + "\n\n" + self.t("motivo_" + motivo)
         c.create_text(cx, 384, text=mensaje, fill=ROSADO, font=self.fuente(12), width=ANCHO - 160, justify="center")
         self._boton(cx - 180, 466, cx - 10, 508, self.t("boton_reintentar"), ("reintentar",), principal=True)
         self._boton(cx + 10, 466, cx + 180, 508, self.t("boton_cerrar"), ("cerrar",), principal=False)

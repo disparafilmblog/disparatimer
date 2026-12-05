@@ -44,7 +44,7 @@ jobs:
       - name: Instalar herramientas
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "pyinstaller==6.22.3" "pyserial==3.5"
+          python -m pip install "pyinstaller==6.22.3" "pyserial==3.5" "certifi"
       # En Windows el juego de pruebas del firmware no corre: usa termios
       # (solo Unix) y Git cambia los saltos de línea. Esas pruebas ya
       # pasan en macOS, en Linux y en el workflow de Pruebas.

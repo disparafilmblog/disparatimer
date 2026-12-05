@@ -48,6 +48,8 @@ def construir(salida):
         "--paths", AQUI,
         "--add-data", os.path.join(AQUI, "recursos") + sep + "recursos",
         "--hidden-import", "serial.tools.list_ports",
+        "--hidden-import", "certifi",
+        "--collect-data", "certifi",
         "--exclude-module", "numpy",
         "--exclude-module", "PIL",
     ]

@@ -52,6 +52,14 @@ class Cancelado(Exception):
     pass
 
 
+def _motivo_internet(error):
+    """certificado si falló el SSL; si no, es la red."""
+    bajo = str(error).lower()
+    if "certificate" in bajo or "ssl" in bajo:
+        return "certificado"
+    return "red"
+
+
 class ErrorInstalacion(Exception):
     """Error con una clave de texto para la ventana (textos.py)."""
 
@@ -287,8 +295,8 @@ class Motor(object):
             raise ErrorInstalacion("error_descarga_danada")
         except descargas.ErrorDiscoLleno:
             raise ErrorInstalacion("error_disco_lleno")
-        except descargas.ErrorInternet:
-            raise ErrorInstalacion("error_internet_sistema")
+        except descargas.ErrorInternet as error:
+            raise ErrorInstalacion("error_internet_sistema", motivo=_motivo_internet(error))
         self._comprobar_cancelado()
         self._copiar_uf2(uf2, volumen)
         self.pantalla("progreso", 1, "sistema_reinicio", progreso=1.0)
@@ -358,8 +366,8 @@ class Motor(object):
             raise ErrorInstalacion("error_descarga_danada")
         except descargas.ErrorDiscoLleno:
             raise ErrorInstalacion("error_disco_lleno")
-        except descargas.ErrorInternet:
-            raise ErrorInstalacion("error_internet_programa")
+        except descargas.ErrorInternet as error:
+            raise ErrorInstalacion("error_internet_programa", motivo=_motivo_internet(error))
         self.version = version
         self._comprobar_cancelado()
         archivos = descargas.para_la_placa(archivos)

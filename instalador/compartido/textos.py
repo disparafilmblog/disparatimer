@@ -16,7 +16,7 @@ TEXTOS = {
         "es": "Instalar DisparaTimer",
         "en": "Install DisparaTimer",
     },
-    "marca": {"es": "DISPARAFILM", "en": "DISPARAFILM"},
+    "marca": {"es": "DISPARATIMER", "en": "DISPARATIMER"},
     "titulo": {
         "es": "Instalar DisparaTimer",
         "en": "Install DisparaTimer",
@@ -146,6 +146,14 @@ TEXTOS = {
     "error_internet_programa": {
         "es": "No he podido descargar DisparaTimer de internet. Comprueba la conexión de este ordenador y pulsa Reintentar.",
         "en": "I could not download DisparaTimer from the internet. Check this computer's connection and press Try again.",
+    },
+    "motivo_certificado": {
+        "es": "El ordenador no reconoce el certificado de internet.",
+        "en": "This computer does not trust the internet certificate.",
+    },
+    "motivo_red": {
+        "es": "No hay conexión con el servidor.",
+        "en": "There is no connection to the server.",
     },
     "error_descarga_danada": {
         "es": "La descarga no llegó bien y no coincide con la copia oficial. No he copiado nada a la Pico. Pulsa Reintentar.",
