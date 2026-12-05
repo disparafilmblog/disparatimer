@@ -362,6 +362,29 @@ class Actualizacion(unittest.TestCase):
         }))
         self.assertFalse(no_baja["hay_nueva"])
 
+    def test_la_beta_va_antes_que_la_estable_del_mismo_numero(self):
+        orden = dt_actualizacion.version_a_numeros
+        self.assertLess(orden("1.0.5-beta"), orden("1.0.5"))
+        self.assertLess(orden("1.0.5"), orden("1.0.6-beta"))
+        self.assertLess(orden("1.0.5-beta.1"), orden("1.0.5-beta.2"))
+        self.assertLess(orden("v1.0.5-beta"), orden("1.0.5"))
+        sha = "ab" * 32
+        estable = "1.0.5\n0\nmain.py 4 %s\n" % sha
+        misma_beta = "1.0.5-beta\n1\nmain.py 4 %s\n" % sha
+        beta_nueva = "1.0.6-beta\n1\nmain.py 4 %s\n" % sha
+        beta_vieja = "1.0.4-beta\n1\nmain.py 4 %s\n" % sha
+        sube = dt_actualizacion.resumen_de_manifiesto("1.0.5-beta", estable, "", False)
+        self.assertTrue(sube["hay_nueva"])
+        self.assertEqual(sube["version_remota"], "1.0.5")
+        no_baja_a_beta = dt_actualizacion.resumen_de_manifiesto("1.0.5", misma_beta, "", True)
+        self.assertFalse(no_baja_a_beta["hay_nueva"])
+        vieja = dt_actualizacion.resumen_de_manifiesto("1.0.5", beta_vieja, "", True)
+        self.assertFalse(vieja["hay_nueva"])
+        apagada = dt_actualizacion.resumen_de_manifiesto("1.0.4", beta_nueva, "", False)
+        self.assertFalse(apagada["hay_nueva"])
+        encendida = dt_actualizacion.resumen_de_manifiesto("1.0.4", beta_nueva, "", True)
+        self.assertTrue(encendida["hay_nueva"])
+
     def test_hash_tamano_y_nombre(self):
         disco = soporte.Memoria({"main.py": b"print(1)\n"})
         ok, motivo = dt_actualizacion.guardar_temporal(disco, "../main.py", b"print(2)\n")

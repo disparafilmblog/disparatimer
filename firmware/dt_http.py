@@ -68,8 +68,12 @@ def longitud_cuerpo(cabeceras):
     return valor
 
 
-def leer_peticion(recv, alimentar, max_cuerpo, max_pausas=80):
-    """Lee una petición. recv devuelve bytes, b'' si hay que reintentar, o None si se cerró."""
+def leer_peticion(recv, alimentar, max_cuerpo, max_pausas=4):
+    """Lee una petición. recv devuelve bytes, b'' si hay que reintentar, o None si se cerró.
+
+    Un cliente que abre y no escribe no puede retener el servidor:
+    el bucle es de uno en uno y el otro móvil esperaría detrás.
+    """
     datos = b""
     pausas = 0
     while b"\r\n\r\n" not in datos:

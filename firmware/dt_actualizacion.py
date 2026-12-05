@@ -216,13 +216,19 @@ def confirmar_arranque(disco):
 
 
 def version_a_numeros(texto):
+    """(mayor, menor, parche, estable, pre).
+
+    1.0.5-beta queda antes que 1.0.5, y 1.0.5-beta.2 después de
+    1.0.5-beta.1. Sin expresiones regulares: la Pico va justa de memoria.
+    """
     if not texto:
         return None
     limpio = str(texto).strip()
     if limpio[:1] in ("v", "V"):
         limpio = limpio[1:]
+    base, sep, cola = limpio.partition("-")
     numeros = []
-    for parte in limpio.split("."):
+    for parte in base.split("."):
         cifras = ""
         for caracter in parte:
             if caracter < "0" or caracter > "9":
@@ -235,7 +241,14 @@ def version_a_numeros(texto):
         return None
     while len(numeros) < 3:
         numeros.append(0)
-    return tuple(numeros[:3])
+    numeros = numeros[:3]
+    if not sep:
+        return tuple(numeros) + (1, 0)
+    pre = 0
+    punto = cola.rfind(".")
+    if punto >= 0 and cola[punto + 1 :].isdigit():
+        pre = int(cola[punto + 1 :])
+    return tuple(numeros) + (0, pre)
 
 
 def parsear_sumas(texto):
@@ -625,7 +638,7 @@ def resumir_publicacion(version_local, cuerpo_json, incluir_pruebas=False):
         archivos = _archivos_por_etiqueta(cruda)
     local = version_a_numeros(version_local)
     remota = version_a_numeros(etiqueta)
-    # Solo se ofrece una versión más nueva. Nunca se baja de una beta.
+    # Solo una versión más nueva. La beta del mismo número no cuenta.
     hay_nueva = bool(local and remota and remota > local)
     notas = partir_notas(datos.get("body") or "")
     return {
