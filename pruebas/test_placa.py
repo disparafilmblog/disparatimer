@@ -63,7 +63,7 @@ class Pines(unittest.TestCase):
 class Configuracion(unittest.TestCase):
     def test_fabrica_es_la_de_las_unidades_vendidas(self):
         datos = dt_config.fabrica()
-        self.assertEqual(datos["nombre_red"], "DT-0000")
+        self.assertEqual(datos["nombre_red"], "DT-DISPARATIMER")
         self.assertEqual(datos["clave_red"], "DISPARAFILM")
         self.assertEqual(datos["ajuste_ms"], 0)
         self.assertFalse(datos["wifi_casa_activo"])
@@ -71,7 +71,7 @@ class Configuracion(unittest.TestCase):
 
     def test_archivo_ausente_o_roto(self):
         disco = soporte.Memoria()
-        self.assertEqual(dt_config.cargar(disco)["nombre_red"], "DT-0000")
+        self.assertEqual(dt_config.cargar(disco)["nombre_red"], "DT-DISPARATIMER")
         disco.escribir("config.json", b"{roto")
         self.assertEqual(dt_config.cargar(disco)["clave_red"], "DISPARAFILM")
 
@@ -152,9 +152,27 @@ class Configuracion(unittest.TestCase):
         self.assertEqual(nuevo["nombre"], "Cuarto-2")
         self.assertEqual(nuevo["nombre_red"], "DT-Cuarto-2")
         self.assertTrue(dt_config.cambia_la_red(base, nuevo))
-        self.assertEqual(dt_config.ssid_de("", "5A04"), "DT-5A04")
-        self.assertEqual(dt_config.ssid_de("DisparaTimer-5A04", "0000"), "DT-5A04")
-        self.assertEqual(dt_config.ssid_de("DISPARATIMER", "5A04"), "DT-5A04")
+        self.assertEqual(dt_config.ssid_de("", "5A04"), "DT-DISPARATIMER")
+        self.assertEqual(dt_config.ssid_de("Cuarto-2", "5A04"), "DT-Cuarto-2")
+        self.assertEqual(dt_config.ssid_de("5A03"), "DT-5A03")
+        disco_auto = soporte.Memoria()
+        disco_auto.escribir(
+            "config.json",
+            b'{"nombre_red":"DT-5A03","clave_red":"DISPARAFILM","nombre":"","ajuste_ms":0}',
+        )
+        cargado_auto = dt_config.cargar(disco_auto)
+        self.assertEqual(cargado_auto["nombre_red"], "DT-DISPARATIMER")
+        self.assertEqual(cargado_auto["nombre"], "")
+        disco_propio = soporte.Memoria()
+        disco_propio.escribir(
+            "config.json",
+            b'{"nombre_red":"DT-Cuarto","clave_red":"DISPARAFILM","nombre":"Cuarto","ajuste_ms":0}',
+        )
+        self.assertEqual(dt_config.cargar(disco_propio)["nombre_red"], "DT-Cuarto")
+        ok, elegido = dt_config.validar({"nombre": "5A03"}, dt_config.fabrica())
+        self.assertTrue(ok)
+        self.assertEqual(elegido["nombre_red"], "DT-5A03")
+        self.assertTrue(elegido["nombre_propio"])
         ok, motivo = dt_config.validar({"nombre": "!!!"}, base)
         self.assertFalse(ok)
         self.assertEqual(motivo, "nombre")

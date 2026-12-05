@@ -18,14 +18,14 @@ desenchufa el temporizador.
 ## 2. La red
 
 1. En el móvil, busca una red Wi-Fi nueva.
-2. Entra en la red `DT-` y cuatro caracteres (por ejemplo `DT-5A04`). La clave es `DISPARAFILM`, todo en mayúsculas.
+2. Entra en la red `DT-DISPARATIMER`. La clave es `DISPARAFILM`, todo en mayúsculas.
 3. El móvil avisa de que esa red no tiene internet. Es normal. Quédate en ella.
 
 ## 3. La página
 
 1. Abre el navegador del móvil.
 2. Escribe `http://192.168.4.1` o `http://disparatimer.local` y abre esa dirección. Las dos tienen que funcionar en la red del temporizador.
-3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.4». Ese botón lleva a «Buscar actualizaciones». El nombre de la red (`DT-` y cuatro caracteres, o `DT-` más el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
+3. Arriba se lee el logo, la marca «DISPARAFILM», el título «Ajustes de DisparaTimer» y, debajo, una línea pequeña «¿Necesitas ayuda? Visita la página de soporte.» Ese «página de soporte» abre https://soportetimer.disparafilm.com. A la derecha hay el interruptor ES/EN y un botón con «Versión 1.0.4». Ese botón lleva a «Buscar actualizaciones». El nombre de la red (`DT-DISPARATIMER`, o `DT-` más el que hayas puesto) aparece en la primera tarjeta. No hay sección Avanzado ni calibración.
 4. La primera vez, la página sale en el idioma del navegador (español si empieza por `es`, si no inglés). El interruptor ES/EN lo cambia y se recuerda. Todos los textos de la página tienen que cambiar, también avisos y errores.
 5. En el pie, centrado, se lee «Soporte · DisparaTimer · disparafilm.com · Instagram». Soporte abre https://soportetimer.disparafilm.com y DisparaTimer abre https://disparatimer.disparafilm.com, en una pestaña nueva.
 6. Junto a Bluetooth, la red de casa y la ampliadora hay un punto de color: verde si está conectado o encendida, naranja si está conectando, rojo si falló o no hay Bluetooth, y gris si la ampliadora está apagada o no hay red de casa.
@@ -55,7 +55,7 @@ Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que e
 1. En «Nombre de tu DisparaTimer», cambia el nombre. Por ejemplo `Cuarto-2`. Si escribes un espacio, se convierte en un guion. No admite tildes ni otros signos.
 2. Pulsa «Guardar». El temporizador no debería reiniciarse.
 3. El nombre nuevo tiene que quedar en el recuadro. En Bluetooth se anuncia con ese nombre.
-4. Para volver atrás, escribe el nombre de antes (o `DisparaTimer-` y las cuatro cifras) y guarda.
+4. Para volver atrás, borra el nombre y guarda. La red vuelve a `DT-DISPARATIMER`.
 
 ## 7. Wi-Fi de casa
 
@@ -72,7 +72,7 @@ Hazlo si tienes dos temporizadores en el mismo cuarto, o si quieres probar que e
 2. La tarjeta «Buscar actualizaciones» no se queda en «Mirando…». Si el temporizador no está en el Wi-Fi de casa, sale «Conecta DisparaTimer a tu red Wi-Fi para buscar actualizaciones.» Si está en el Wi-Fi de casa y no hay una versión más nueva, sale «Tienes la última versión (1.0.4)» con el número que tenga. Si hay una más nueva, sale «Hay una versión nueva: X.Y.Z», las notas de esa versión en el idioma de la página y el botón Actualizar. Si falla, el texto dice el motivo (red, DNS, conexión segura, tiempo o memoria), no solo «Error de red».
 3. Si la búsqueda falla (no hay respuesta, memoria, o no se entiende), la página no dice que ya tienes la última versión. Sale «No he podido comprobar si hay actualizaciones», el motivo y el botón «Reintentar».
 4. El interruptor «Recibir versiones de prueba» viene apagado. Si lo enciendes, busca también las versiones de prueba y vuelve a mirar enseguida. Nunca ofrece una versión más antigua que la instalada.
-5. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DT-` y los 4 caracteres de la placa, con la clave `DISPARAFILM`. El programa sigue.
+5. Ya no hay un botón de fábrica en la página. Si hace falta volver a los ajustes de fábrica, usa el cable en GP22 (apartado 9). La red vuelve a `DT-DISPARATIMER`, con la clave `DISPARAFILM`. El programa sigue.
 
 ## 9. Si olvidas la clave (cable en GP22)
 
@@ -82,7 +82,7 @@ No está en la página. Solo hace falta si no puedes entrar a los ajustes.
 2. Une el pin GP22 con el GND que está entre GP22 y GP21.
 3. Enchufa. El piloto parpadea.
 4. Quita el cable.
-5. Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DT-` y los 4 caracteres de la placa, con la clave `DISPARAFILM`.
+5. Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DT-DISPARATIMER`, con la clave `DISPARAFILM`.
 
 ## 10. Instalar desde el Mac
 

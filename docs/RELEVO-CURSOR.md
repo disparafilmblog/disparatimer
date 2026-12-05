@@ -22,7 +22,7 @@ DisparaTimer es el temporizador de ampliadora de Chechu. La placa es una Raspber
 
 Al encender, la red propia y la página web contestan enseguida. Unirse al Wi-Fi de casa sigue por detrás. Si entra, la red propia pasa al canal de casa. Si falla, la página dice el motivo.
 
-La red se llama `DT-` más el nombre. Si no hay nombre, es `DT-` y los 4 últimos caracteres de la placa (por ejemplo `DT-5A04`). La clave sigue siendo `DISPARAFILM`. Una unidad que todavía diga `DISPARATIMER` cambia sola al arrancar y guarda el nombre nuevo. `http://192.168.4.1` y `http://disparatimer.local` no cambian. Bluetooth anuncia el mismo nombre que la red.
+La red se llama `DT-` más el nombre. Si no hay nombre elegido, es `DT-DISPARATIMER`. La clave sigue siendo `DISPARAFILM`. Una unidad que todavía diga `DISPARATIMER` o `DT-` y cuatro caracteres de la placa cambia sola al arrancar, si ese nombre no se escribió a mano. `http://192.168.4.1` y `http://disparatimer.local` no cambian. Bluetooth anuncia el mismo nombre que la red.
 
 La página ya no es un bloque de unos 32 KB. Va en tres archivos comprimidos (`dt_index.html.gz`, `dt_estilos.css.gz`, `dt_app.js.gz`) y la placa los manda de 512 bytes en 512. El navegador los abre. La consulta a GitHub no se hace dentro de la petición que pinta la página: la página enseña lo local y la placa mira actualizaciones cuando está libre.
 
@@ -74,7 +74,7 @@ No había una Pico en este ordenador. Las cifras de abajo son del puerto unix de
 
 ## Qué tiene que probar Chechu
 
-1. Reinstala por el cable micro-USB y luego enchufa la fuente. La red tiene que salir como `DT-` y cuatro caracteres, no como `DISPARATIMER`. La clave es `DISPARAFILM`. La página `http://192.168.4.1` tiene que rellenar el contenido enseguida. `http://disparatimer.local` también. Un poco después, la placa debería entrar en el Wi-Fi de casa (Lowi8ED0).
+1. Reinstala por el cable micro-USB y luego enchufa la fuente. La red tiene que salir como `DT-DISPARATIMER`. La clave es `DISPARAFILM`. La página `http://192.168.4.1` tiene que rellenar el contenido enseguida. `http://disparatimer.local` también. Un poco después, la placa debería entrar en el Wi-Fi de casa (Lowi8ED0).
 2. Pulsa «Buscar actualizaciones». Si hay internet, tiene que decir si hay versión nueva o que ya tienes la 1.0.4. Si falla, el texto tiene que decir el motivo. Abre `http://192.168.4.1/api/diagnostico` y anota `error`, `detalle` y `mem_libre`.
 3. Cambia el nombre. La red tiene que pasar a `DT-` más ese nombre, y el campo no deja quitar `DT-`.
 4. Con una clave de casa mal puesta: la red propia sale igual de rápido y la página explica que la clave no vale.

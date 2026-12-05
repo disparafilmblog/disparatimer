@@ -25,7 +25,6 @@ UUID_SERVICIO_LE = bytes((
 ))
 MTU_DEFECTO = 20
 INTERVALO_ANUNCIO_US = 500000
-PREFIJO_NOMBRE = "DisparaTimer-"
 
 _IRQ_CENTRAL_CONNECT = 1
 _IRQ_CENTRAL_DISCONNECT = 2
@@ -49,14 +48,8 @@ def es_origen_ble(origen):
 
 
 def nombre_anuncio(mac):
-    """Nombre anunciado: DisparaTimer- más los 4 últimos hex de la MAC."""
-    try:
-        if mac and len(mac) >= 2:
-            cola = "{:02X}{:02X}".format(mac[-2], mac[-1])
-            return PREFIJO_NOMBRE + cola
-    except Exception:
-        pass
-    return PREFIJO_NOMBRE + "0000"
+    """Si no hay nombre guardado, el de fábrica. El mismo que la Wi-Fi."""
+    return "DT-DISPARATIMER"
 
 
 def _pieza(tipo, valor):

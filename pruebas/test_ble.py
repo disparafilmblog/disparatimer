@@ -16,10 +16,10 @@ class NombreYAnuncio(unittest.TestCase):
     def test_nombre_usa_los_cuatro_ultimos_hex(self):
         self.assertEqual(
             dt_ble.nombre_anuncio(bytes([0x00, 0x11, 0x22, 0x33, 0x1A, 0x2B])),
-            "DisparaTimer-1A2B",
+            "DT-DISPARATIMER",
         )
-        self.assertEqual(dt_ble.nombre_anuncio(b""), "DisparaTimer-0000")
-        self.assertEqual(dt_ble.nombre_anuncio(None), "DisparaTimer-0000")
+        self.assertEqual(dt_ble.nombre_anuncio(b""), "DT-DISPARATIMER")
+        self.assertEqual(dt_ble.nombre_anuncio(None), "DT-DISPARATIMER")
 
     def test_anuncio_y_respuesta_caben_en_31_bytes(self):
         nombre = "DisparaTimer-1A2B"
@@ -131,14 +131,14 @@ class RadioConFalso(unittest.TestCase):
         self.ctx = soporte.Contexto()
 
     def test_un_central_y_reanuncio_al_salir(self):
-        self.assertEqual(self.radio.nombre, "DisparaTimer-1A2B")
+        self.assertEqual(self.radio.nombre, "DT-DISPARATIMER")
         self.assertIsNotNone(self.ble.anuncios[-1][0])
         self.ble.simular(dt_ble._IRQ_CENTRAL_CONNECT, (7, 0, b"\x00"))
         self.assertTrue(self.radio.conectado())
         self.assertIsNone(self.ble.anuncios[-1][0])
         estado = self.radio.estado()
         self.assertTrue(estado["bluetooth"])
-        self.assertEqual(estado["bluetooth_nombre"], "DisparaTimer-1A2B")
+        self.assertEqual(estado["bluetooth_nombre"], "DT-DISPARATIMER")
         self.assertTrue(estado["bluetooth_conectado"])
         # Un segundo central se rechaza.
         self.ble.simular(dt_ble._IRQ_CENTRAL_CONNECT, (8, 0, b"\x01"))

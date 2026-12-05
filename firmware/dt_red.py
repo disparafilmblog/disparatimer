@@ -414,7 +414,7 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
         pass
     sta = fabrica_wlan(modo_sta)
     # La red propia primero, para que la página conteste sin esperar a casa.
-    # El nombre es DT- más el nombre, o DT- y los 4 últimos de la MAC.
+    # El nombre es DT- más el nombre, o DT-DISPARATIMER si no hay uno elegido.
     import dt_config
 
     mac = mac_de(ap)

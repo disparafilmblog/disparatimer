@@ -137,7 +137,7 @@ class Navegador(unittest.TestCase):
         self.assertEqual(respuestas[2][1]["location"], "http://192.168.4.1/")
         self.assertEqual(respuestas[3][0], 302)
         estado = json.loads(respuestas[4][2].decode("utf-8"))
-        self.assertEqual(estado["nombre_red"], "DT-0000")
+        self.assertEqual(estado["nombre_red"], "DT-DISPARATIMER")
         self.assertNotIn("clave_red", estado)
         self.assertNotIn("wifi_casa_clave", estado)
 
@@ -165,7 +165,7 @@ class Navegador(unittest.TestCase):
         self.assertEqual(rota[0], 500)
         self.assertEqual(basura[0], 400)
         self.assertEqual(estado[0], 200)
-        self.assertIn(b"DT-0000", estado[2])
+        self.assertIn(b"DT-DISPARATIMER", estado[2])
 
 
 class MemoriaJusta(unittest.TestCase):

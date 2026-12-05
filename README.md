@@ -24,12 +24,12 @@ No uses GP4 ni GP5. Quedan libres para una sonda de luz más adelante.
 
 ## Red de fábrica
 
-- Nombre: `DT-` y los 4 últimos caracteres de la placa, por ejemplo `DT-5A04`. Si le pones un nombre, la red pasa a ser `DT-` más ese nombre.
+- Nombre: `DT-DISPARATIMER`. Si le pones un nombre, la red pasa a ser `DT-` más ese nombre.
 - Clave: `DISPARAFILM`
 - Página de ajustes: <http://192.168.4.1> o <http://disparatimer.local>
 - Bluetooth: anuncia el mismo nombre que la red Wi-Fi. Cómo probarlo con LightBlue está en `docs/PRUEBAS.md`.
 
-Una unidad que todavía tenga la red `DISPARATIMER` pasa sola a `DT-` y esos 4 caracteres la primera vez que arranca este programa. `http://192.168.4.1` y `http://disparatimer.local` siguen igual.
+Una unidad que todavía tenga la red `DISPARATIMER` o `DT-` y cuatro caracteres de la placa (por ejemplo `DT-5A03`) pasa sola a `DT-DISPARATIMER` al arrancar, si ese nombre no se escribió a mano. `http://192.168.4.1` y `http://disparatimer.local` siguen igual.
 
 ## 1. Placa nueva, en un Mac
 
@@ -40,7 +40,7 @@ Una unidad que todavía tenga la red `DISPARATIMER` pasa sola a `DT-` y esos 4 c
    - Si no está, o es más viejo, te pide el botón blanco (BOOTSEL): desenchufa, mantén el botón, enchufa sin soltar y suelta. Ella sigue sola cuando ve el disco.
 4. Si la ventana dice que falta Python, instálalo desde <https://www.python.org/downloads/macos/> y vuelve a hacer doble clic.
 5. Al terminar, quita el USB y enchufa la fuente de 5 V.
-6. La ampliadora sigue apagada. En el móvil, entra en la red `DT-` y cuatro caracteres. La clave es `DISPARAFILM`.
+6. La ampliadora sigue apagada. En el móvil, entra en la red `DT-DISPARATIMER`. La clave es `DISPARAFILM`.
 
 Si cierras la ventana a mitad, no pasa nada grave: vuelve a hacer doble clic.
 
@@ -68,7 +68,7 @@ El Wi-Fi de casa es opcional y tiene que ser de 2,4 GHz. Si no entra, la página
 
 ## 4. Volver a los ajustes de fábrica
 
-Si hace falta volver a los ajustes de fábrica, une GP22 con GND al enchufar (está en `docs/PRUEBAS.md`). Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DT-` y los 4 caracteres de la placa, con la clave `DISPARAFILM`.
+Si hace falta volver a los ajustes de fábrica, une GP22 con GND al enchufar (está en `docs/PRUEBAS.md`). Se borran el nombre, la clave, el Wi-Fi de casa y la calibración. El programa se queda. La red vuelve a ser `DT-DISPARATIMER`, con la clave `DISPARAFILM`.
 
 Si olvidaste la clave y no puedes entrar: apaga, une GP22 con el GND que está entre GP22 y GP21, enchufa, espera el parpadeo y quita el cable.
 

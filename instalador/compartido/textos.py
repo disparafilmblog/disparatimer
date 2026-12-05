@@ -120,8 +120,8 @@ TEXTOS = {
         "en": "You can now unplug the micro-USB cable.",
     },
     "exito_3": {
-        "es": "En el móvil, busca la red Wi-Fi DT- y cuatro caracteres (o el nombre que le pongas). La clave es DISPARAFILM.",
-        "en": "On your phone, look for the Wi-Fi network DT- plus four characters (or the name you set). The password is DISPARAFILM.",
+        "es": "En el móvil, busca la red Wi-Fi DT-DISPARATIMER (o el nombre que le pongas). La clave es DISPARAFILM.",
+        "en": "On your phone, look for the Wi-Fi network DT-DISPARATIMER (or the name you set). The password is DISPARAFILM.",
     },
     "exito_cierre": {
         "es": "Esta ventana se cerrará sola en {segundos} s.",

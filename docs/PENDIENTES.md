@@ -10,4 +10,4 @@
 - [ ] Rojo puro #FF0000 sobre negro.
 
 ## Red Wi-Fi propia
-- [x] El nombre de la red es `DT-` seguido del nombre del temporizador. El de fábrica es `DT-` y los 4 últimos caracteres de la placa (por ejemplo `DT-5A04`). La página no deja quitar el prefijo `DT-`. La clave sigue siendo `DISPARAFILM`.
+- [x] El nombre de la red es `DT-` seguido del nombre del temporizador. El de fábrica es `DT-DISPARATIMER`. La página no deja quitar el prefijo `DT-`. La clave sigue siendo `DISPARAFILM`.

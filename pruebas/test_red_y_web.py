@@ -123,7 +123,7 @@ class Red(unittest.TestCase):
         self.assertEqual(resultado["aviso"], "")
         ap = [item for item in fabrica.creados if item.modo == 1][-1]
         self.assertEqual(ap.kwargs["channel"], 6)
-        self.assertEqual(ap.kwargs["essid"], "DT-5A04")
+        self.assertEqual(ap.kwargs["essid"], "DT-DISPARATIMER")
 
     def test_tras_el_canal_la_salida_vuelve_a_casa(self):
         # El canal enciende el punto de acceso al final y se queda la ruta.
@@ -294,7 +294,7 @@ class Web(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertFalse(reiniciar)
         datos = json.loads(cuerpo.decode())
-        self.assertEqual(datos["nombre_red"], "DT-0000")
+        self.assertEqual(datos["nombre_red"], "DT-DISPARATIMER")
         self.assertNotIn("clave_red", datos)
         self.assertNotIn("wifi_casa_clave", datos)
         self.assertEqual(datos["nombre"], "")
@@ -613,7 +613,7 @@ class Web(unittest.TestCase):
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         cargado = dt_config.cargar(self.ctx.disco)
-        self.assertEqual(cargado["nombre_red"], "DT-0000")
+        self.assertEqual(cargado["nombre_red"], "DT-DISPARATIMER")
         self.assertEqual(cargado["nombre"], "")
         self.assertEqual(cargado["clave_red"], "DISPARAFILM")
 

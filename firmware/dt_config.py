@@ -9,11 +9,11 @@
 
 """Ajustes de red y de calibración.
 
-La red Wi-Fi propia es DT- más el nombre. Si no hay nombre, DT- y
-los 4 últimos caracteres de la MAC (en las pruebas, DT-0000 hasta
-que la placa lee la suya). La clave de fábrica sigue siendo
-DISPARAFILM. Una unidad que aún diga DISPARATIMER pasa a DT- al
-arrancar. disparatimer.local y 192.168.4.1 no cambian.
+La red Wi-Fi propia es DT- más el nombre. Si no hay nombre elegido,
+es DT-DISPARATIMER. La clave de fábrica sigue siendo DISPARAFILM.
+Un nombre automático viejo (DT- y 4 cifras de la placa, o
+DISPARATIMER) pasa a DT-DISPARATIMER al arrancar. Un nombre escrito
+en la página se queda. disparatimer.local y 192.168.4.1 no cambian.
 """
 
 import json
@@ -25,7 +25,8 @@ AJUSTE_MAX = 2000
 
 def fabrica():
     return {
-        "nombre_red": "DT-0000",
+        "nombre_red": "DT-DISPARATIMER",
+        "nombre_propio": False,
         "clave_red": "DISPARAFILM",
         "wifi_casa_activo": False,
         "wifi_casa_nombre": "",
@@ -91,9 +92,11 @@ def filtrar_nombre(valor, maximo=None):
 
 
 PREFIJO_RED = "DT-"
+NOMBRE_FABRICA = "DISPARATIMER"
+SSID_FABRICA = PREFIJO_RED + NOMBRE_FABRICA
 SUFIJO_MAC = "0000"
 # Nombres viejos de fábrica. No son un nombre elegido por la persona.
-_RED_DE_FABRICA = ("", "DISPARATIMER", "DISPARA", "DT-0000")
+_RED_DE_FABRICA = ("", "DISPARATIMER", "DISPARA", "DT-0000", "DT-DISPARATIMER")
 
 
 def fijar_sufijo(valor):
@@ -110,24 +113,36 @@ def sufijo_de_mac(mac):
     return ""
 
 
+def _es_hex4(texto):
+    if len(texto) != 4:
+        return False
+    for caracter in texto:
+        if caracter not in "0123456789abcdefABCDEF":
+            return False
+    return True
+
+
+def _parece_automatica(nombre_red):
+    """True si el nombre es el de fábrica o el automático viejo DT- y 4 hex."""
+    previa = (nombre_red or "").strip()
+    if previa.upper() in _RED_DE_FABRICA:
+        return True
+    if previa.upper().startswith(PREFIJO_RED):
+        previa = previa[len(PREFIJO_RED):]
+    if previa.lower().startswith("disparatimer"):
+        previa = previa[len("disparatimer"):].lstrip("-")
+    return (not previa) or _es_hex4(previa)
+
+
 def ssid_de(nombre, sufijo=None):
-    """DT- más el nombre. Vacío o el nombre viejo de fábrica: DT- y la MAC."""
-    if sufijo is None:
-        sufijo = SUFIJO_MAC or "0000"
+    """DT- más el nombre. Vacío: DT-DISPARATIMER. El sufijo ya no entra en el nombre."""
     texto = filtrar_nombre(nombre or "", 32)
     if texto.upper().startswith(PREFIJO_RED):
         texto = texto[len(PREFIJO_RED):]
     while texto.startswith("-"):
         texto = texto[1:]
-    if texto.lower().startswith("disparatimer"):
-        cola = texto[len("disparatimer"):].lstrip("-")
-        es_hex = len(cola) == 4 and all(
-            caracter in "0123456789abcdefABCDEF" for caracter in cola
-        )
-        if es_hex or not cola:
-            texto = cola.upper()
     if not texto:
-        texto = (sufijo or "0000")[:4] or "0000"
+        return SSID_FABRICA
     if len(texto) > NOMBRE_MAX:
         texto = texto[:NOMBRE_MAX]
     return PREFIJO_RED + texto
@@ -135,11 +150,14 @@ def ssid_de(nombre, sufijo=None):
 
 def semilla(ajustes):
     """De dónde sale el nombre de la red si la persona no acaba de escribir uno."""
+    propio = bool((ajustes or {}).get("nombre_propio"))
     nombre = filtrar_nombre((ajustes or {}).get("nombre") or "", 32)
-    if nombre:
+    if propio and nombre:
+        return nombre
+    if nombre and not _es_hex4(nombre) and not _parece_automatica(nombre):
         return nombre
     previa = ((ajustes or {}).get("nombre_red") or "").strip()
-    if previa.upper() in _RED_DE_FABRICA:
+    if _parece_automatica(previa):
         return ""
     return previa
 
@@ -164,8 +182,14 @@ def validar(datos, anterior):
             return False, "nombre"
         if not filtrar_nombre(crudo, 32) and crudo.strip():
             return False, "nombre"
-        red = ssid_de(crudo)
-        aparato = red[len(PREFIJO_RED):]
+        if filtrar_nombre(crudo, 32):
+            red = ssid_de(crudo)
+            aparato = red[len(PREFIJO_RED):]
+            propio = True
+        else:
+            red = SSID_FABRICA
+            aparato = ""
+            propio = False
     elif "nombre_red" in datos:
         crudo_red = datos.get("nombre_red", "")
         if not isinstance(crudo_red, str):
@@ -175,11 +199,20 @@ def validar(datos, anterior):
             return False, "nombre_red"
         red = ssid_de(limpio)
         aparato = filtrar_nombre(anterior.get("nombre") or "")
-        if not aparato and red != ssid_de(""):
+        propio = bool(anterior.get("nombre_propio"))
+        if not _parece_automatica(red):
             aparato = red[len(PREFIJO_RED):]
+            propio = True
+        elif not propio:
+            aparato = ""
+            red = SSID_FABRICA
     else:
+        propio = bool(anterior.get("nombre_propio"))
         aparato = filtrar_nombre(anterior.get("nombre") or "")
         red = ssid_de(semilla(anterior))
+        if not propio and _parece_automatica(red):
+            aparato = ""
+            red = SSID_FABRICA
     if "ajuste_ms" not in datos:
         try:
             ajuste = int(anterior.get("ajuste_ms", 0))
@@ -233,6 +266,7 @@ def validar(datos, anterior):
         "wifi_casa_clave": casa_clave,
         "ajuste_ms": ajuste,
         "nombre": aparato,
+        "nombre_propio": propio,
         "versiones_prueba": prueba,
     }
 

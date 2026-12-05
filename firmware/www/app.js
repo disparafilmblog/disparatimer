@@ -226,9 +226,7 @@ function soloNombre(valor) {
 }
 function ssidPrevisto(nombre) {
   if (nombre) return "DT-" + nombre;
-  var sufijo = (ultimoEstado && ultimoEstado.sufijo) || "";
-  if (sufijo) return "DT-" + sufijo;
-  return (ultimoEstado && ultimoEstado.nombre_red) || "DT-";
+  return "DT-DISPARATIMER";
 }
 function ampliadoraEncendida(d) {
   return !!(d && (d.estado === "manual" || (d.estado && d.estado.indexOf("exponiendo") === 0)));
