@@ -342,7 +342,7 @@ def _valor_json(texto, clave):
 
 def campos_de_version(texto):
     """tag_name y prerelease. Van antes de la lista de archivos."""
-    if isinstance(texto, (bytes, bytearray)):
+    if not isinstance(texto, str):
         texto = bytes(texto).decode("utf-8", "replace")
     etiqueta = _valor_json(texto, "tag_name")
     prueba = _valor_json(texto, "prerelease")
