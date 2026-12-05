@@ -357,6 +357,9 @@ class Empaquetado(unittest.TestCase):
             self.assertEqual(int(partes[1]), os.path.getsize(os.path.join(carpeta, "main.py")))
             self.assertEqual(len(partes[2]), 64)
             self.assertNotIn("MANIFIESTO.txt", paquete.namelist())
+            self.assertTrue(any(linea.startswith("dt_version.mpy ") for linea in manifiesto))
+            self.assertFalse(any(linea.startswith("dt_version.py ") for linea in manifiesto))
+            self.assertFalse(any(linea.startswith("firmware.zip ") for linea in manifiesto))
             with zipfile.ZipFile(os.path.join(carpeta, "Instalar-DisparaTimer-mac.zip")) as paquete:
                 dentro = paquete.namelist()
                 self.assertIn("firmware/dt_version.mpy", dentro)
@@ -373,6 +376,13 @@ class Empaquetado(unittest.TestCase):
         malo = dict(os.environ, VERSION_PEDIDA="9.9.9")
         self.assertEqual(subprocess.run(orden, env=bueno, cwd=soporte.RAIZ).returncode, 0)
         self.assertEqual(subprocess.run(orden, env=malo, cwd=soporte.RAIZ).returncode, 1)
+        flujo = open(
+            os.path.join(soporte.RAIZ, ".github", "workflows", "publicar.yml"),
+            encoding="utf-8",
+        ).read()
+        self.assertIn("prerelease:", flujo)
+        self.assertIn("--prerelease", flujo)
+        self.assertIn("release create prueba", flujo)
 
 
 class Paginas(unittest.TestCase):

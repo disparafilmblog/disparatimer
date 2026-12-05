@@ -63,7 +63,10 @@ var T = {
     instalar_si: "Instalar",
     cancelar: "Cancelar",
     act_titulo: "Actualizando",
+    act_ok_titulo: "Actualización completada",
     act_enviando: "Empezando la descarga…",
+    act_comprobando: "Comprobando la actualización…",
+    act_bajando: "Descargando… {n} de {m} KB",
     no_descargo: "No se pudo descargar la actualización. Tu DisparaTimer sigue igual.",
     descargada_ap: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Cuando vuelva a estar disponible, conéctate a él y pulsa Recargar.",
     descargada_casa: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Se volverá a conectar solo. Espera.",
@@ -154,7 +157,10 @@ var T = {
     instalar_si: "Install",
     cancelar: "Cancel",
     act_titulo: "Updating",
+    act_ok_titulo: "Update complete",
     act_enviando: "Starting the download…",
+    act_comprobando: "Checking the update…",
+    act_bajando: "Downloading… {n} of {m} KB",
     no_descargo: "The update could not be downloaded. Your DisparaTimer is unchanged.",
     descargada_ap: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. When it is back, connect to it and press Reload.",
     descargada_casa: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. It will reconnect by itself. Please wait.",
@@ -292,7 +298,7 @@ function avisoWifi(d) {
 }
 function pintarEstado(d) {
   ultimoEstado = d;
-  document.getElementById("pastilla_version").textContent = "v" + (d.version || "");
+  refrescarVersion(d.version);
   var cajaNombre = document.getElementById("nombre");
   if (!nombreEditado && document.activeElement !== cajaNombre) {
     cajaNombre.value = soloNombre(d.nombre || d.nombre_red || "");
@@ -346,9 +352,11 @@ function pintarEstado(d) {
   var pagina = document.getElementById("pagina");
   if (pagina) pagina.setAttribute("aria-busy", "false");
   if (!nombreEditado && cajaNombre && cajaNombre.placeholder === tr("cargando")) cajaNombre.placeholder = "";
-  if (d.actualizado && cortina.fase === "") {
-    cortina.objetivo = d.actualizado;
-    exitoInstalacion(d.actualizado, true);
+  if (d.actualizado && cortina.fase === "" && !notaVista) {
+    if (!d.version || versionIgual(d.version, d.actualizado)) {
+      cortina.objetivo = d.actualizado;
+      exitoInstalacion(d.actualizado, true);
+    }
   }
   actualizarCuenta(d);
 }
@@ -704,6 +712,15 @@ function versionIgual(local, objetivo) {
   var b = String(objetivo || "").replace(/^v/i, "");
   return a !== "" && a === b;
 }
+var notaVista = false;
+function refrescarVersion(v) {
+  if (!v) return;
+  var pastilla = document.getElementById("pastilla_version");
+  if (pastilla) pastilla.textContent = "v" + String(v).replace(/^v/i, "");
+}
+function textoBajada(hecho, total) {
+  return tr("act_bajando").replace("{n}", kiloDe(hecho) || "0").replace("{m}", kiloDe(total) || "0");
+}
 function kiloDe(bytes) {
   var n = parseInt(bytes, 10);
   if (!(n > 0)) return "";
@@ -775,11 +792,13 @@ function mensajeDescargada() {
 function exitoInstalacion(version, desdeNota) {
   clearTimeout(cortina.reloj);
   cortina.fase = "ok";
-  var textoOk = tr("act_ok").replace("{v}", version || cortina.objetivo);
-  mostrarCortina(tr("act_titulo"), textoOk, "");
+  var vista = version || cortina.objetivo;
+  var textoOk = tr("act_ok").replace("{v}", vista);
+  mostrarCortina(tr("act_ok_titulo"), textoOk, "");
   botonesCortina({cortina_aceptar: true});
   barraCortina(1, 1, false);
   texto("nota_version", textoOk, "ok");
+  refrescarVersion(vista);
   if (!desdeNota) document.getElementById("instalar").className = "oculto";
 }
 function noQuedoInstalada(version) {
@@ -807,7 +826,7 @@ function mirarProgreso() {
       return;
     }
     barraCortina(d.hecho || 0, d.total || 0, true);
-    mostrarCortina(tr("act_titulo"), tr("act_enviando"), d.archivo || "");
+    mostrarCortina(tr("act_titulo"), textoBajada(d.hecho || 0, d.total || cortina.total || 0), "");
     botonesCortina({cortina_recargar: true});
     cortina.reloj = setTimeout(mirarProgreso, 2000);
   }).catch(function () {
@@ -849,6 +868,7 @@ function mirarSiVolvio() {
         return;
       }
       ultimoEstado = d;
+      if (d.version) refrescarVersion(d.version);
       if (d.version && versionIgual(d.version, cortina.objetivo)) {
         exitoInstalacion(d.version, false);
         return;
@@ -868,18 +888,18 @@ function mirarSiVolvio() {
   }
   siguiente();
 }
-function empezarInstalacion() {
+function empezarInstalacion(deNuevo) {
   if (!plan || !plan.version_remota) return;
   cortina.objetivo = plan.version_remota;
   cortina.anterior = (ultimoEstado && ultimoEstado.version) || "";
   cortina.total = plan.tamano || 0;
   cortina.fase = "baja";
-  mostrarCortina(tr("act_titulo"), tr("act_enviando"), "");
+  mostrarCortina(tr("act_titulo"), deNuevo ? tr("act_comprobando") : textoBajada(0, cortina.total), "");
   botonesCortina({cortina_recargar: true});
-  barraCortina(0, cortina.total, true);
+  barraCortina(0, cortina.total, !deNuevo);
   fetch("/api/actualizacion/instalar", {
     method: "POST",
-    body: JSON.stringify({etiqueta: plan.version_remota})
+    body: JSON.stringify({etiqueta: plan.version_remota, de_nuevo: !!deNuevo})
   }).then(function (r) {
     return r.json();
   }).then(function (d) {
@@ -888,7 +908,10 @@ function empezarInstalacion() {
       falloDescarga();
       return;
     }
+    if (d.version) cortina.objetivo = d.version;
     if (d.total) cortina.total = d.total;
+    barraCortina(0, cortina.total, true);
+    mostrarCortina(tr("act_titulo"), textoBajada(0, cortina.total), "");
     mirarProgreso();
   }).catch(function () {
     falloDescarga();
@@ -904,8 +927,14 @@ document.getElementById("instalar").onclick = function () {
 };
 document.getElementById("cortina_si").onclick = function () { empezarInstalacion(); };
 document.getElementById("cortina_no").onclick = function () { cerrarCortina(); };
-document.getElementById("cortina_aceptar").onclick = function () { cerrarCortina(); };
-document.getElementById("cortina_reintento").onclick = function () { empezarInstalacion(); };
+document.getElementById("cortina_aceptar").onclick = function () {
+  notaVista = true;
+  fetch("/api/actualizacion/aceptar", {method: "POST", body: "{}"});
+  cerrarCortina();
+  refrescarVersion((ultimoEstado && ultimoEstado.version) || cortina.objetivo);
+  leerEstado(false);
+};
+document.getElementById("cortina_reintento").onclick = function () { empezarInstalacion(true); };
 document.getElementById("cortina_recargar").onclick = function () {
   cortina.fase = "recarga";
   mirarSiVolvio();

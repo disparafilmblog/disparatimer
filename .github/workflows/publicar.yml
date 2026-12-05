@@ -10,6 +10,11 @@ on:
         description: "Número de la versión, por ejemplo 1.0.0"
         required: true
         type: string
+      prerelease:
+        description: "Versión de prueba. No sustituye a Latest."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,6 +39,7 @@ jobs:
       - name: Crear la publicación
         env:
           GH_TOKEN: ${{ github.token }}
+          ES_PRUEBA: ${{ inputs.prerelease }}
         run: |
           version="$(python3 herramientas/comprobar_version.py)"
           archivos=()
@@ -43,6 +49,18 @@ jobs:
             fi
             archivos+=("$archivo")
           done
+          extra=()
+          if [ "$ES_PRUEBA" = "true" ]; then
+            extra+=(--prerelease)
+          fi
           gh release create "v${version}" "${archivos[@]}" \
             --title "DisparaTimer ${version}" \
-            --notes-file dist/NOTAS.md
+            --notes-file dist/NOTAS.md \
+            "${extra[@]}"
+          if [ "$ES_PRUEBA" = "true" ]; then
+            gh release delete prueba --yes --cleanup-tag || true
+            gh release create prueba "${archivos[@]}" \
+              --prerelease \
+              --title "DisparaTimer canal de prueba" \
+              --notes "Última versión de prueba. No sustituye a Latest."
+          fi

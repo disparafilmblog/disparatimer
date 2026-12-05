@@ -298,6 +298,36 @@ def partir_notas(cuerpo):
     return {"es": mismo, "en": mismo}
 
 
+def archivos_a_bajar(archivos):
+    """Solo lo que la placa va a escribir. Sin .py repetido, ni zip, ni ficha."""
+    candidatos = []
+    for item in archivos or []:
+        if isinstance(item, dict):
+            nombre = item.get("nombre") or ""
+            ficha = item
+        else:
+            nombre = str(item or "")
+            ficha = {"nombre": nombre}
+        if nombre in ("boot.py", "SHA256SUMS.txt", "MANIFIESTO.txt"):
+            continue
+        if nombre.endswith(".zip"):
+            continue
+        if not nombre_permitido(nombre):
+            continue
+        candidatos.append(ficha)
+    return sin_el_py_si_hay_mpy(candidatos)
+
+
+def tamano_a_bajar(archivos):
+    total = 0
+    for item in archivos_a_bajar(archivos):
+        try:
+            total += int(item.get("tamano") or 0)
+        except (TypeError, ValueError):
+            continue
+    return total
+
+
 def sin_el_py_si_hay_mpy(nombres):
     """Si el mismo módulo viene en .py y en .mpy, se queda el .mpy.
 
@@ -498,6 +528,8 @@ def parsear_manifiesto(texto, base_url=""):
             "url": url,
         })
         total += int(tam)
+    archivos = archivos_a_bajar(archivos)
+    total = tamano_a_bajar(archivos)
     return {
         "version": version,
         "prueba": lineas[1] == "1",
@@ -713,6 +745,11 @@ URL_LISTA = "https://api.github.com/repos/disparafilmblog/disparatimer/releases?
 # La placa no lee el JSON de la API de GitHub.
 URL_MANIFIESTO = (
     "https://github.com/disparafilmblog/disparatimer/releases/latest/download/MANIFIESTO.txt"
+)
+# Canal fijo de las versiones de prueba. La publicación se llama «prueba»
+# y se marca como prerelease, así nunca sustituye a Latest.
+URL_MANIFIESTO_PRUEBA = (
+    "https://github.com/disparafilmblog/disparatimer/releases/download/prueba/MANIFIESTO.txt"
 )
 ARCHIVO_NOTA = "actualizado.nota"
 ARCHIVO_URL_MANIFIESTO = "manifiesto.url"

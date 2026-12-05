@@ -73,8 +73,16 @@ def _escribir_manifiesto(destino, sumas):
     version = _version_publicada()
     prueba = "1" if ("beta" in version or "-" in version) else "0"
     lineas = [version, prueba]
+    con_mpy = set()
+    for _digest, nombre in sumas:
+        if nombre.endswith(".mpy"):
+            con_mpy.add(nombre[:-4])
     for digest, nombre in sumas:
-        if nombre in ("boot.py", "MANIFIESTO.txt"):
+        if nombre in ("boot.py", "MANIFIESTO.txt", "SHA256SUMS.txt"):
+            continue
+        if nombre.endswith(".zip"):
+            continue
+        if nombre.endswith(".py") and nombre[:-3] in con_mpy:
             continue
         tam = os.path.getsize(os.path.join(destino, nombre))
         lineas.append("{} {} {}".format(nombre, tam, digest))

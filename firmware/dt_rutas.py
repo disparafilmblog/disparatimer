@@ -144,6 +144,8 @@ def atender(ctx, metodo, ruta, cabeceras, cuerpo):
         return _respuesta_instalacion(ctx)
     if metodo == "POST" and ruta == "/api/actualizacion/instalar":
         return _instalar_publicacion(ctx, cuerpo)
+    if metodo == "POST" and ruta == "/api/actualizacion/aceptar":
+        return _aceptar_nota(ctx)
     if metodo == "POST" and ruta == "/api/fabrica":
         return _volver_fabrica(ctx)
     if metodo == "POST" and ruta == "/api/ajustes":
@@ -173,8 +175,8 @@ def _redes(ctx):
     return list(redes)
 
 
-def _nota_actualizacion(disco):
-    """La lee una vez y la borra. La página la enseña aunque se cerrara."""
+def _leer_nota(disco):
+    """La nota se queda hasta que la página pulse Aceptar."""
     import dt_actualizacion
 
     nombre = dt_actualizacion.ARCHIVO_NOTA
@@ -184,14 +186,28 @@ def _nota_actualizacion(disco):
         texto = disco.leer(nombre).decode("utf-8", "replace").strip()
     except Exception:
         texto = ""
-    try:
-        disco.borrar(nombre)
-    except Exception:
-        pass
     partes = texto.split()
     if len(partes) >= 2:
         return partes[1]
     return texto
+
+
+def _nota_actualizacion(disco):
+    return _leer_nota(disco)
+
+
+def _aceptar_nota(ctx):
+    """Solo el botón Aceptar de la página borra el aviso."""
+    import dt_actualizacion
+
+    disco = getattr(ctx, "disco", None)
+    nombre = dt_actualizacion.ARCHIVO_NOTA
+    if disco is not None and disco.existe(nombre):
+        try:
+            disco.borrar(nombre)
+        except Exception:
+            pass
+    return _json(200, {"ok": True})
 
 
 def _url_del_manifiesto(ctx):
@@ -362,6 +378,7 @@ def _mirar_actualizacion(ctx):
             "cuerpo": b"",
             "detalle": _detalle_de(error),
         }
+    personalizada = url != dt_actualizacion.URL_MANIFIESTO
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         codigo = (resultado or {}).get("codigo") or 0
         base["codigo"] = codigo
@@ -373,40 +390,110 @@ def _mirar_actualizacion(ctx):
             base["error"] = "no_publicacion"
         else:
             base["error"] = (resultado or {}).get("error") or "red"
-        return _consulta_actualizacion(ctx, base)
-    cuerpo = resultado.get("cuerpo") or b""
+        if not (incluir and not personalizada):
+            return _consulta_actualizacion(ctx, base)
+        cuerpo = b""
+    else:
+        cuerpo = resultado.get("cuerpo") or b""
+        resultado["cuerpo"] = b""
     era_lista = cuerpo[:1] == b"[" or (
         isinstance(cuerpo, str) and cuerpo[:1] == "["
     )
-    try:
-        resumen = dt_actualizacion.resumen_de_manifiesto(
-            local, resultado["cuerpo"], url, incluir
-        )
-        if resumen is None:
-            resumen = dt_actualizacion.resumir_publicacion(
-                local, resultado["cuerpo"], incluir
+    resumen = None
+    if cuerpo:
+        try:
+            resumen = dt_actualizacion.resumen_de_manifiesto(
+                local, cuerpo, url, incluir
             )
-    except MemoryError:
-        base["error"] = "memoria"
-        base["codigo"] = resultado.get("codigo") or 200
+            if resumen is None:
+                resumen = dt_actualizacion.resumir_publicacion(
+                    local, cuerpo, incluir
+                )
+        except MemoryError:
+            base["error"] = "memoria"
+            base["codigo"] = resultado.get("codigo") or 200
+            return _consulta_actualizacion(ctx, base)
+        except (ValueError, TypeError):
+            if not (incluir and not personalizada):
+                base["error"] = "json"
+                base["codigo"] = resultado.get("codigo") or 200
+                return _consulta_actualizacion(ctx, base)
+            resumen = None
+    cuerpo = b""
+    if resumen is None and not (incluir and not personalizada):
+        codigo = (resultado or {}).get("codigo") or 0
+        base["codigo"] = codigo
+        base["error"] = (resultado or {}).get("error") or "red"
+        if codigo in (401, 403, 404):
+            base["error"] = "no_publicacion"
         return _consulta_actualizacion(ctx, base)
-    except (ValueError, TypeError):
-        base["error"] = "json"
-        base["codigo"] = resultado.get("codigo") or 200
+    if resumen is not None:
+        if not incluir and era_lista and not resumen.get("version_remota"):
+            _mem_libre()
+            return _mirar_en(ctx, base, dt_actualizacion.URL_ULTIMA, incluir, False)
+        resumen["internet"] = True
+        resumen["error"] = ""
+        resumen["codigo"] = resultado.get("codigo") or 200
+        resumen["detalle"] = resultado.get("detalle") or ""
+        resumen["mem_antes"] = resultado.get("mem_antes")
+        resumen["mem_despues"] = resultado.get("mem_despues")
+        resumen["versiones_prueba"] = incluir
+        resumen["pendiente"] = False
+    if incluir and not personalizada:
+        resumen = _quedarse_con_la_mas_nueva(
+            ctx, resumen, dt_actualizacion.URL_MANIFIESTO_PRUEBA, local, incluir
+        )
+    if not resumen:
+        base["error"] = base.get("error") or "no_publicacion"
         return _consulta_actualizacion(ctx, base)
-    if not incluir and era_lista and not resumen.get("version_remota"):
-        _mem_libre()
-        return _mirar_en(ctx, base, dt_actualizacion.URL_ULTIMA, incluir, False)
-    resumen["internet"] = True
-    resumen["error"] = ""
-    resumen["codigo"] = resultado.get("codigo") or 200
-    resumen["detalle"] = resultado.get("detalle") or ""
-    resumen["mem_antes"] = resultado.get("mem_antes")
-    resumen["mem_despues"] = resultado.get("mem_despues")
-    resumen["versiones_prueba"] = incluir
-    resumen["pendiente"] = False
     ctx.ultima_publicacion = resumen
     return _consulta_actualizacion(ctx, resumen)
+
+
+def _quedarse_con_la_mas_nueva(ctx, resumen, url, local, incluir):
+    """Segunda ficha, pequeña. Se suelta el texto antes de comparar."""
+    import dt_actualizacion
+
+    consultar = getattr(ctx, "consultar_url", None)
+    leer = getattr(ctx, "leer_url", None)
+    try:
+        if consultar:
+            resultado = consultar(url)
+        elif leer:
+            cuerpo = leer(url)
+            resultado = (
+                {"error": "", "codigo": 200, "cuerpo": cuerpo}
+                if cuerpo
+                else {"error": "red", "codigo": 0, "cuerpo": b""}
+            )
+        else:
+            return resumen
+    except Exception:
+        return resumen
+    if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
+        return resumen
+    cuerpo = resultado.get("cuerpo") or b""
+    resultado["cuerpo"] = b""
+    try:
+        candidato = dt_actualizacion.resumen_de_manifiesto(local, cuerpo, url, incluir)
+        if candidato is None:
+            candidato = dt_actualizacion.resumir_publicacion(local, cuerpo, incluir)
+    except Exception:
+        return resumen
+    cuerpo = b""
+    if not candidato or not candidato.get("version_remota"):
+        return resumen
+    candidato["internet"] = True
+    candidato["error"] = ""
+    candidato["codigo"] = resultado.get("codigo") or 200
+    candidato["detalle"] = ""
+    candidato["versiones_prueba"] = incluir
+    candidato["pendiente"] = False
+    actual = dt_actualizacion.version_a_numeros((resumen or {}).get("version_remota") or "")
+    nueva = dt_actualizacion.version_a_numeros(candidato.get("version_remota") or "")
+    if resumen is None or (nueva and (not actual or nueva > actual)):
+        return candidato
+    return resumen
 
 
 def _mirar_en(ctx, base, url, incluir, puede_seguir):
@@ -737,17 +824,13 @@ def _empezar_descarga(ctx, etiqueta):
     import dt_actualizacion
 
     previa = getattr(ctx, "ultima_publicacion", None) or {}
-    crudos = dt_actualizacion.sin_el_py_si_hay_mpy(previa.get("archivos") or [])
+    crudos = dt_actualizacion.archivos_a_bajar(previa.get("archivos") or [])
     archivos = []
     total = 0
     for item in crudos:
         if not isinstance(item, dict):
             continue
         nombre = item.get("nombre") or ""
-        if nombre in ("boot.py", "SHA256SUMS.txt", "MANIFIESTO.txt"):
-            continue
-        if not dt_actualizacion.nombre_permitido(nombre):
-            continue
         try:
             tam = int(item.get("tamano") or 0)
         except (TypeError, ValueError):
@@ -777,7 +860,14 @@ def _empezar_descarga(ctx, etiqueta):
     }
     ctx.descarga_pedida = True
     ctx.instalando = True
-    return _json(200, {"ok": True, "pendiente": True, "hecho": 0, "total": total, "estado": "bajando"})
+    return _json(200, {
+        "ok": True,
+        "pendiente": True,
+        "hecho": 0,
+        "total": total,
+        "estado": "bajando",
+        "version": etiqueta,
+    })
 
 
 def _programar_instalacion(ctx, cuerpo):
@@ -787,6 +877,17 @@ def _programar_instalacion(ctx, cuerpo):
     etiqueta, nombres = _plan_corto(cuerpo)
     if etiqueta[:1] in ("v", "V"):
         etiqueta = etiqueta[1:]
+    pedido = _leer_json(cuerpo) or {}
+    if pedido.get("de_nuevo"):
+        fresco = _mirar_actualizacion(ctx)
+        if not fresco or not fresco.get("hay_nueva"):
+            return _json(200, {
+                "ok": False,
+                "error": (fresco or {}).get("error") or "sin_nueva",
+            })
+        etiqueta = fresco.get("version_remota") or etiqueta
+        if etiqueta[:1] in ("v", "V"):
+            etiqueta = etiqueta[1:]
     directa = _empezar_descarga(ctx, etiqueta)
     if directa is not None:
         return directa

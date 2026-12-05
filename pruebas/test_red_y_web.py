@@ -427,6 +427,10 @@ class Web(unittest.TestCase):
         self.assertIn("La red Wi-Fi pasará a llamarse DT-xxx.".encode("utf-8"), pagina)
         self.assertIn("¿Instalar la versión {v} ({kb} KB)?".encode("utf-8"), pagina)
         self.assertIn("No se pudo descargar la actualización.".encode("utf-8"), pagina)
+        self.assertIn("Actualización completada".encode("utf-8"), pagina)
+        self.assertIn("Descargando… {n} de {m} KB".encode("utf-8"), pagina)
+        self.assertIn(b"/api/actualizacion/aceptar", pagina)
+        self.assertIn(b"de_nuevo", pagina)
         self.assertIn(b"display: none !important", pagina)
         self.assertIn(b".cortina.oculto", pagina)
         self.assertIn(b'id="cortina"', pagina)
@@ -746,8 +750,13 @@ class PaginaNueva(unittest.TestCase):
         self.ctx.consultar_url = consultar
         _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
         cuerpo = json.loads(datos.decode())
-        self.assertEqual(vistas, [dt_actualizacion.URL_MANIFIESTO])
+        self.assertEqual(
+            vistas,
+            [dt_actualizacion.URL_MANIFIESTO, dt_actualizacion.URL_MANIFIESTO_PRUEBA],
+        )
         self.assertNotIn("api.github.com", dt_actualizacion.URL_MANIFIESTO)
+        self.assertNotIn("api.github.com", dt_actualizacion.URL_MANIFIESTO_PRUEBA)
+        self.assertIn("/prueba/", dt_actualizacion.URL_MANIFIESTO_PRUEBA)
         self.assertIn("per_page=1", dt_actualizacion.URL_LISTA)
         self.assertTrue(cuerpo["hay_nueva"])
         self.assertEqual(cuerpo["version_remota"], "1.2.0")
@@ -1979,6 +1988,14 @@ class DescargaConManifiesto(unittest.TestCase):
         self.assertEqual(ficha["version"], "1.0.6-beta")
         self.assertTrue(ficha["prueba"])
         self.assertEqual(ficha["tamano"], 11)
+        doble = (
+            "1.0.6\n0\nmain.py 10 %s\ndt_config.py 200 %s\ndt_config.mpy 40 %s\n"
+            "firmware.zip 1000 %s\nSHA256SUMS.txt 20 %s\n"
+        ) % (sha, sha, sha, sha, sha)
+        justa = dt_actualizacion.parsear_manifiesto(doble, "")
+        nombres = [item["nombre"] for item in justa["archivos"]]
+        self.assertEqual(nombres, ["main.py", "dt_config.mpy"])
+        self.assertEqual(justa["tamano"], 50)
         self.assertEqual(ficha["archivos"][0]["sha256"], sha)
         self.assertEqual(ficha["archivos"][0]["url"], "http://192.168.1.20:8000/main.py")
         self.assertEqual(len(ficha["archivos"]), 1)
@@ -2119,7 +2136,59 @@ class DescargaConManifiesto(unittest.TestCase):
         self.assertEqual(json.loads(cuerpo.decode())["actualizado"], "1.0.5")
         self.assertEqual(json.loads(cuerpo.decode()).get("mdns"), "disparatimer.local")
         _c, _t, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
+        self.assertEqual(json.loads(cuerpo.decode())["actualizado"], "1.0.5")
+        self.assertTrue(ctx.disco.existe("actualizado.nota"))
+        codigo, _t, cuerpo, _r = dt_rutas.atender(
+            ctx, "POST", "/api/actualizacion/aceptar", {}, b"{}"
+        )
+        self.assertEqual(codigo, 200)
+        self.assertFalse(ctx.disco.existe("actualizado.nota"))
+        _c, _t, cuerpo, _r = dt_rutas.atender(ctx, "GET", "/api/estado", {}, b"")
         self.assertNotIn("actualizado", json.loads(cuerpo.decode()))
+
+    def test_reintentar_vuelve_a_leer_el_manifiesto(self):
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria()
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.4"
+        ctx.ajustes = dt_config.fabrica()
+        ctx.tiene_internet = lambda: True
+        viejo = b"viejo-plan"
+        nuevo = b"plan-nuevo\n"
+        sha_viejo = "aa" * 32
+        sha_nuevo = dt_actualizacion._sha256(nuevo)
+        ctx.ultima_publicacion = {
+            "hay_nueva": True,
+            "version_remota": "1.0.5",
+            "archivos": [{
+                "nombre": "main.py",
+                "tamano": len(viejo),
+                "sha256": sha_viejo,
+                "url": "https://example/viejo.py",
+            }],
+        }
+        vistas = []
+
+        def consultar(url):
+            vistas.append(url)
+            texto = "1.0.6\n0\nmain.py %s %s\n" % (len(nuevo), sha_nuevo)
+            return {"error": "", "codigo": 200, "cuerpo": texto.encode("utf-8")}
+
+        ctx.consultar_url = consultar
+        codigo, _t, cuerpo, _r = dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            b'{"etiqueta":"1.0.5","de_nuevo":true}',
+        )
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(codigo, 200)
+        self.assertTrue(datos["ok"])
+        self.assertEqual(datos["version"], "1.0.6")
+        self.assertEqual(datos["total"], len(nuevo))
+        self.assertEqual(vistas, [dt_actualizacion.URL_MANIFIESTO])
+        self.assertEqual(ctx.instalacion["archivos"][0]["sha256"], sha_nuevo)
 
     def ifconfig(self):
         return ("192.168.4.1", "", "", "")
