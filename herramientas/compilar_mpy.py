@@ -23,7 +23,8 @@ ETIQUETA = "v" + VERSION_MPY
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRMWARE = os.path.join(RAIZ, "firmware")
 CACHE = os.path.join(RAIZ, "herramientas", ".cache")
-CRUZ = os.path.join(CACHE, "mpy-cross-" + VERSION_MPY)
+_BINARIO = "mpy-cross.exe" if sys.platform == "win32" else "mpy-cross"
+CRUZ = os.path.join(CACHE, "mpy-cross-" + VERSION_MPY + (".exe" if sys.platform == "win32" else ""))
 
 
 def _cruz():
@@ -45,7 +46,7 @@ def _cruz():
             ]
         )
     subprocess.check_call(["make", "-C", os.path.join(fuentes, "mpy-cross"), "-j"])
-    origen = os.path.join(fuentes, "mpy-cross", "build", "mpy-cross")
+    origen = os.path.join(fuentes, "mpy-cross", "build", _BINARIO)
     shutil.copy2(origen, CRUZ)
     os.chmod(CRUZ, 0o755)
     return CRUZ

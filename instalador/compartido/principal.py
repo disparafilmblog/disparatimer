@@ -101,19 +101,23 @@ def main():
         def guardar():
             raiz.update_idletasks()
             raiz.update()
-            _capturar(raiz, captura)
-            raiz.destroy()
+            try:
+                _capturar(raiz, captura)
+            finally:
+                raiz.destroy()
         raiz.after(600, guardar)
     raiz.mainloop()
     return 0
 
 
 def _capturar(raiz, destino):
-    """Captura la ventana. En Linux usa xwd; si no, Pillow."""
+    """Captura la ventana. Mac: screencapture. Windows: el escritorio. Linux: xwd."""
+    import subprocess
+
     x = raiz.winfo_rootx()
     y = raiz.winfo_rooty()
-    w = raiz.winfo_width()
-    h = raiz.winfo_height()
+    w = max(raiz.winfo_width(), 1)
+    h = max(raiz.winfo_height(), 1)
     try:
         from PIL import ImageGrab
 
@@ -122,12 +126,34 @@ def _capturar(raiz, destino):
         return
     except Exception:
         pass
-    import subprocess
-
+    if sys.platform == "darwin":
+        rect = "%d,%d,%d,%d" % (x, y, w, h)
+        subprocess.check_call(["screencapture", "-x", "-R", rect, destino])
+        return
+    if sys.platform == "win32":
+        _capturar_windows(x, y, w, h, destino)
+        return
     ident = raiz.winfo_id()
     subprocess.check_call(["xwd", "-id", str(ident), "-out", destino + ".xwd"])
     subprocess.check_call(["convert", destino + ".xwd", destino])
     os.remove(destino + ".xwd")
+
+
+def _capturar_windows(x, y, w, h, destino):
+    """Guarda un PNG con lo que hay en el escritorio. Sin librerías nuevas."""
+    import subprocess
+
+    ruta = os.path.abspath(destino).replace("'", "''")
+    orden = (
+        "Add-Type -AssemblyName System.Drawing;"
+        "$b=New-Object System.Drawing.Bitmap(%d,%d);"
+        "$g=[System.Drawing.Graphics]::FromImage($b);"
+        "$g.CopyFromScreen(%d,%d,0,0,$b.Size);"
+        "$b.Save('%s',[System.Drawing.Imaging.ImageFormat]::Png)"
+    ) % (w, h, x, y, ruta)
+    subprocess.check_call(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", orden]
+    )
 
 
 if __name__ == "__main__":
