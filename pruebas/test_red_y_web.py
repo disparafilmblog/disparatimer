@@ -826,7 +826,17 @@ class PaginaNueva(unittest.TestCase):
                 return b""
             return trozos.pop(0)
 
-        datos = dt_actualizacion._acumular_respuesta(leer)
+        class BytearrayPico(bytearray):
+            """Como en la Pico: borrar un trozo lanza TypeError."""
+
+            def __delitem__(self, indice):
+                raise TypeError("'bytearray' object doesn't support item deletion")
+
+        dt_actualizacion.bytearray = BytearrayPico
+        try:
+            datos = dt_actualizacion._acumular_respuesta(leer)
+        finally:
+            del dt_actualizacion.bytearray
         self.assertLess(len(datos), dt_actualizacion.TOPE_RESPUESTA)
         self.assertNotIn(b"archivo-0799.py", datos)
         codigo, _cab, recibido = dt_actualizacion.partir_respuesta_http(datos)
@@ -859,6 +869,22 @@ class PaginaNueva(unittest.TestCase):
             self.ctx, "GET", "/api/diagnostico", {}, b""
         )
         self.assertEqual(json.loads(diagnostico.decode())["error"], "")
+
+    def test_el_firmware_no_borra_trozos_de_bytearray(self):
+        """MicroPython: del datos[i:] sobre bytearray es TypeError."""
+        firmware = os.path.join(os.path.dirname(__file__), "..", "firmware")
+        for nombre in os.listdir(firmware):
+            if not nombre.endswith(".py"):
+                continue
+            ruta = os.path.join(firmware, nombre)
+            with open(ruta, encoding="utf-8") as archivo:
+                texto = archivo.read()
+            lineas = texto.splitlines()
+            for numero, linea in enumerate(lineas, 1):
+                limpio = linea.split("#", 1)[0]
+                if "del " not in limpio or "[" not in limpio or ":" not in limpio:
+                    continue
+                self.fail("del de un trozo en %s:%s: %s" % (nombre, numero, linea.strip()))
 
     def test_la_consulta_fallida_queda_en_el_diagnostico(self):
         self.ctx.tiene_internet = lambda: True

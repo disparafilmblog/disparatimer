@@ -423,7 +423,9 @@ def _acumular_respuesta(leer):
                     corchete = datos.find(b"[", pos)
                     if corchete >= 0:
                         parte = bytes(datos[corchete + 1 :])
-                        del datos[corchete + 1 :]
+                        # MicroPython no deja borrar un trozo: del datos[i:]
+                        # lanza TypeError. Un corte nuevo sí vale.
+                        datos = datos[: corchete + 1]
                         saltar = True
                         ya = True
                         prof = 1
