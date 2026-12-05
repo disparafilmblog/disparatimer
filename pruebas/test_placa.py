@@ -169,10 +169,21 @@ class Configuracion(unittest.TestCase):
             b'{"nombre_red":"DT-Cuarto","clave_red":"DISPARAFILM","nombre":"Cuarto","ajuste_ms":0}',
         )
         self.assertEqual(dt_config.cargar(disco_propio)["nombre_red"], "DT-Cuarto")
-        ok, elegido = dt_config.validar({"nombre": "5A03"}, dt_config.fabrica())
-        self.assertTrue(ok)
-        self.assertEqual(elegido["nombre_red"], "DT-5A03")
-        self.assertTrue(elegido["nombre_propio"])
+        # El config real de la placa: las 4 cifras iban en "nombre" y no hay nombre_propio.
+        disco_placa = soporte.Memoria()
+        disco_placa.escribir(
+            "config.json",
+            b'{"nombre_red": "DT-5A03", "clave_red": "DISPARAFILM", "wifi_casa_activo": true, "wifi_casa_nombre": "Casa", "wifi_casa_clave": "clave-casa", "ajuste_ms": 0, "nombre": "5A03", "versiones_prueba": true}',
+        )
+        cargado_placa = dt_config.cargar(disco_placa)
+        self.assertEqual(cargado_placa["nombre_red"], "DT-DISPARATIMER")
+        self.assertFalse(cargado_placa["nombre_propio"])
+        self.assertEqual(cargado_placa["nombre"], "")
+        self.assertEqual(cargado_placa["clave_red"], "DISPARAFILM")
+        self.assertTrue(cargado_placa["wifi_casa_activo"])
+        self.assertEqual(cargado_placa["wifi_casa_nombre"], "Casa")
+        self.assertEqual(cargado_placa["wifi_casa_clave"], "clave-casa")
+        self.assertTrue(cargado_placa["versiones_prueba"])
         ok, motivo = dt_config.validar({"nombre": "!!!"}, base)
         self.assertFalse(ok)
         self.assertEqual(motivo, "nombre")

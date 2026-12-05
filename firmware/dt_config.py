@@ -182,8 +182,15 @@ def validar(datos, anterior):
             return False, "nombre"
         if not filtrar_nombre(crudo, 32) and crudo.strip():
             return False, "nombre"
-        if filtrar_nombre(crudo, 32):
-            red = ssid_de(crudo)
+        texto = filtrar_nombre(crudo, 32)
+        # El firmware viejo guardaba en "nombre" las 4 cifras automáticas
+        # (5A03) sin nombre_propio. Eso no es un nombre escrito a mano.
+        # La página, al guardar, manda solo "nombre": un nombre de verdad se queda.
+        red_auto = False
+        if "nombre_red" in datos and isinstance(datos.get("nombre_red"), str):
+            red_auto = _parece_automatica(datos.get("nombre_red"))
+        if texto and not _parece_automatica(texto) and not red_auto:
+            red = ssid_de(texto)
             aparato = red[len(PREFIJO_RED):]
             propio = True
         else:
