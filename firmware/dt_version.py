@@ -7,7 +7,7 @@
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 PROTOCOLO = 1
 
 
