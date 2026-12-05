@@ -849,12 +849,16 @@ function mirarSiVolvio() {
         return;
       }
       ultimoEstado = d;
-      if (versionIgual(d.version, cortina.objetivo) || versionIgual(d.actualizado, cortina.objetivo)) {
-        exitoInstalacion(d.version || cortina.objetivo, false);
+      if (d.version && versionIgual(d.version, cortina.objetivo)) {
+        exitoInstalacion(d.version, false);
         return;
       }
       if (d.version && cortina.anterior && versionIgual(d.version, cortina.anterior)) {
         noQuedoInstalada(d.version);
+        return;
+      }
+      if (!d.version && versionIgual(d.actualizado, cortina.objetivo)) {
+        exitoInstalacion(cortina.objetivo, false);
         return;
       }
       siguiente();
