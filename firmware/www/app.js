@@ -65,11 +65,19 @@ var T = {
     instalar_si: "Instalar",
     cancelar: "Cancelar",
     act_titulo: "Actualizando",
+    act_pregunta_titulo: "Instalar actualización",
+    act_fallo_titulo: "Actualización no completada",
     act_ok_titulo: "Actualización completada",
     act_enviando: "Empezando la descarga…",
     act_comprobando: "Comprobando la actualización…",
     act_bajando: "Descargando… {n} de {m} KB",
     no_descargo: "No se pudo descargar la actualización. Tu DisparaTimer sigue igual.",
+    motivo_dns: "No pudo encontrar el servidor.",
+    motivo_tiempo_bajada: "El servidor tardó demasiado.",
+    motivo_red_bajada: "Se cortó la conexión.",
+    motivo_hash: "El archivo bajado no coincidía.",
+    motivo_otro_bajada: "No pudo terminar ese archivo.",
+    motivo_archivo: "Iba por {a}.",
     descargada_ap: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Cuando vuelva a estar disponible, conéctate a él y pulsa Recargar.",
     descargada_casa: "Actualización descargada. Tu DisparaTimer se va a reiniciar para instalarla; tardará alrededor de un minuto. Se volverá a conectar solo. Espera.",
     act_ok: "¡Actualizado a la versión {v}!",
@@ -161,11 +169,19 @@ var T = {
     instalar_si: "Install",
     cancelar: "Cancel",
     act_titulo: "Updating",
+    act_pregunta_titulo: "Install update",
+    act_fallo_titulo: "Update not completed",
     act_ok_titulo: "Update complete",
     act_enviando: "Starting the download…",
     act_comprobando: "Checking the update…",
     act_bajando: "Downloading… {n} of {m} KB",
     no_descargo: "The update could not be downloaded. Your DisparaTimer is unchanged.",
+    motivo_dns: "It could not find the server.",
+    motivo_tiempo_bajada: "The server took too long.",
+    motivo_red_bajada: "The connection dropped.",
+    motivo_hash: "The downloaded file did not match.",
+    motivo_otro_bajada: "It could not finish that file.",
+    motivo_archivo: "It was on {a}.",
     descargada_ap: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. When it is back, connect to it and press Reload.",
     descargada_casa: "Update downloaded. DisparaTimer will restart to install it; it will take about a minute. It will reconnect by itself. Please wait.",
     act_ok: "Updated to version {v}!",
@@ -787,10 +803,25 @@ function barraCortina(hecho, total, ver) {
   if (ancho > 100) ancho = 100;
   avance.style.width = ancho + "%";
 }
-function falloDescarga() {
+function lineaFallo(d) {
+  if (!d) return "";
+  var codigo = d.error || "";
+  var frase = "";
+  if (codigo === "dns") frase = tr("motivo_dns");
+  else if (codigo === "tiempo") frase = tr("motivo_tiempo_bajada");
+  else if (codigo === "tls" || codigo === "red") frase = tr("motivo_red_bajada");
+  else if (codigo === "memoria") frase = tr("err_memoria");
+  else if (codigo === "hash") frase = tr("motivo_hash");
+  else if (codigo) frase = tr("motivo_otro_bajada");
+  var archivo = d.archivo || "";
+  if (!frase) return archivo ? tr("motivo_archivo").replace("{a}", archivo) : "";
+  if (archivo) return frase + " " + tr("motivo_archivo").replace("{a}", archivo);
+  return frase;
+}
+function falloDescarga(d) {
   clearTimeout(cortina.reloj);
   cortina.fase = "fallo";
-  mostrarCortina(tr("act_titulo"), tr("no_descargo"), "");
+  mostrarCortina(tr("act_fallo_titulo"), tr("no_descargo"), lineaFallo(d));
   botonesCortina({cortina_reintento: true});
   barraCortina(0, 0, false);
 }
@@ -816,7 +847,7 @@ function exitoInstalacion(version, desdeNota) {
 function noQuedoInstalada(version) {
   clearTimeout(cortina.reloj);
   cortina.fase = "fallo";
-  mostrarCortina(tr("act_titulo"), tr("no_quedo").replace("{v}", version || cortina.anterior || ""), "");
+  mostrarCortina(tr("act_fallo_titulo"), tr("no_quedo").replace("{v}", version || cortina.anterior || ""), "");
   botonesCortina({cortina_reintento: true, cortina_recargar: true});
   barraCortina(0, 0, false);
 }
@@ -829,7 +860,7 @@ function mirarProgreso() {
     if (cortina.fase !== "baja" && cortina.fase !== "espera") return;
     if (d && d.total) cortina.total = d.total;
     if (d && (d.estado === "error" || d.error)) {
-      falloDescarga();
+      falloDescarga(d);
       return;
     }
     if (d && (d.estado === "descargada" || d.reinicio)) {
@@ -839,7 +870,7 @@ function mirarProgreso() {
     }
     barraCortina(d.hecho || 0, d.total || 0, true);
     mostrarCortina(tr("act_titulo"), textoBajada(d.hecho || 0, d.total || cortina.total || 0), "");
-    botonesCortina({cortina_recargar: true});
+    botonesCortina({});
     cortina.reloj = setTimeout(mirarProgreso, 2000);
   }).catch(function () {
     if (cortina.fase !== "baja") return;
@@ -907,7 +938,7 @@ function empezarInstalacion(deNuevo) {
   cortina.total = plan.tamano || 0;
   cortina.fase = "baja";
   mostrarCortina(tr("act_titulo"), deNuevo ? tr("act_comprobando") : textoBajada(0, cortina.total), "");
-  botonesCortina({cortina_recargar: true});
+  botonesCortina({});
   barraCortina(0, cortina.total, !deNuevo);
   fetch("/api/actualizacion/instalar", {
     method: "POST",
@@ -917,7 +948,7 @@ function empezarInstalacion(deNuevo) {
   }).then(function (d) {
     if (cortina.fase !== "baja") return;
     if (!d || d.ok === false) {
-      falloDescarga();
+      falloDescarga(d);
       return;
     }
     if (d.version) cortina.objetivo = d.version;
@@ -933,7 +964,7 @@ document.getElementById("instalar").onclick = function () {
   if (!plan || !plan.version_remota) return;
   cortina.objetivo = plan.version_remota;
   var kb = kiloDe(plan.tamano);
-  mostrarCortina(tr("act_titulo"), tr("confirmar_act").replace("{v}", plan.version_remota).replace("{kb}", kb || "0"), "");
+  mostrarCortina(tr("act_pregunta_titulo"), tr("confirmar_act").replace("{v}", plan.version_remota).replace("{kb}", kb || "0"), "");
   botonesCortina({cortina_si: true, cortina_no: true});
   barraCortina(0, 0, false);
 };
@@ -948,6 +979,7 @@ document.getElementById("cortina_aceptar").onclick = function () {
 };
 document.getElementById("cortina_reintento").onclick = function () { empezarInstalacion(true); };
 document.getElementById("cortina_recargar").onclick = function () {
+  if (cortina.fase !== "espera" && cortina.fase !== "recarga") return;
   cortina.fase = "recarga";
   mirarSiVolvio();
 };

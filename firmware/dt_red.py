@@ -147,14 +147,33 @@ def _canal(sta):
 
 
 
+# El DNS de lwIP es uno solo para las dos redes. 192.168.4.1 es el
+# de los móviles del punto de acceso, no el que usa la placa.
+_DNS_RED_PROPIA = "192.168.4.1"
+_dns_casa_guardado = ""
+
+
+def _dns_de_casa(dns, ip):
+    if not dns or dns in ("0.0.0.0", "255.255.255.255", _DNS_RED_PROPIA):
+        return False
+    if ip and dns == ip:
+        return False
+    return True
+
+
 def datos_salida(sta):
     """IP, máscara, puerta y DNS del Wi-Fi de casa, si está conectado."""
+    global _dns_casa_guardado
     try:
         if not sta or not sta.isconnected():
             return None
         ip, mascara, puerta, dns = sta.ifconfig()
         if not ip:
             return None
+        if _dns_de_casa(dns, ip):
+            _dns_casa_guardado = dns
+        elif _dns_casa_guardado:
+            dns = _dns_casa_guardado
         return {"ip": ip, "mascara": mascara, "puerta": puerta, "dns": dns}
     except Exception:
         return None
@@ -165,10 +184,11 @@ def reafirmar_salida(sta):
 
     En la Pico, al subir el punto de acceso a veces se pierde el DNS
     y la puerta del Wi-Fi de casa. Sin esto, la placa aparece conectada
-    pero no llega a internet.
+    pero no llega a internet. No se vuelve a escribir 192.168.4.1:
+    ese valor es el DNS de los móviles, no el del router.
     """
     datos = datos_salida(sta)
-    if not datos:
+    if not datos or not _dns_de_casa(datos.get("dns"), datos.get("ip")):
         return False
     try:
         sta.ifconfig((datos["ip"], datos["mascara"], datos["puerta"], datos["dns"]))
@@ -380,17 +400,14 @@ def intentar_casa(sta, nombre, clave, reloj, dormir, alimentar, limite_ms=None):
 
 
 def _dns_en_la_red_propia(ap):
-    """El móvil usa la placa como DNS y puede pedir disparatimer.local."""
-    try:
-        ip, mascara, puerta, _dns = ap.ifconfig()
-    except Exception:
-        return
-    if not ip:
-        return
-    try:
-        ap.ifconfig((ip, mascara or "255.255.255.0", puerta or ip, ip))
-    except Exception:
-        pass
+    """No cambia el DNS de la placa.
+
+    El servidor DHCP del punto de acceso ya anuncia 192.168.4.1 a los
+    móviles (recibe la IP del AP y la máscara, no el DNS de la placa).
+    ifconfig() escribe el DNS único de lwIP: si aquí se pone
+    192.168.4.1, la placa deja de usar el DNS de casa.
+    """
+    return None
 
 
 def mac_de(ap):
@@ -453,7 +470,6 @@ def arrancar(ajustes, reloj, dormir, alimentar, fabrica_wlan=None):
     )
     if not encendido:
         raise RuntimeError("red")
-    _dns_en_la_red_propia(ap)
     estado = {
         "ap": ap,
         "sta": sta,

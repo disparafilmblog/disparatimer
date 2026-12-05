@@ -711,10 +711,55 @@ def _anotar_memoria_descarga(trabajo):
     print("Descarga: memoria", libre)
 
 
-def _fallar_descarga(ctx, trabajo, archivo, motivo, detalle):
-    import dt_actualizacion
+def _hecho_previo(trabajo):
+    hecho = 0
+    indice = int(trabajo.get("indice") or 0)
+    for previo in (trabajo.get("archivos") or [])[:indice]:
+        hecho += int(previo.get("tamano") or 0)
+    return hecho
 
-    dt_actualizacion.descartar_nuevos(ctx.disco)
+
+def _pausar(ms, alimentar):
+    """Espera en la placa, alimentando el perro. En el ordenador no espera."""
+    try:
+        import time
+
+        dormir = time.sleep_ms
+    except Exception:
+        return
+    falta = int(ms)
+    while falta > 0:
+        if alimentar:
+            try:
+                alimentar()
+            except Exception:
+                pass
+        paso = 200 if falta > 200 else falta
+        try:
+            dormir(paso)
+        except Exception:
+            return
+        falta -= paso
+
+
+_ERRORES_CON_REINTENTO = ("dns", "tiempo", "red", "tls")
+
+
+def _puede_reintentar(ctx, trabajo, motivo):
+    """Hasta 3 veces el mismo archivo, con un segundo entre medias."""
+    if motivo not in _ERRORES_CON_REINTENTO:
+        return False
+    hechos = int(trabajo.get("intentos") or 0) + 1
+    trabajo["intentos"] = hechos
+    if hechos >= 3:
+        return False
+    trabajo["hecho"] = _hecho_previo(trabajo)
+    _pausar(1000, getattr(ctx, "alimentar", None))
+    return True
+
+
+def _fallar_descarga(ctx, trabajo, archivo, motivo, detalle):
+    # Los archivos ya comprobados se quedan: Reintentar sigue por el que falló.
     ctx.descarga_pedida = False
     ctx.instalando = False
     trabajo["fase"] = "error"
@@ -798,6 +843,8 @@ def ejecutar_descarga_si_toca(ctx):
         import dt_actualizacion
 
         codigo, detalle = dt_actualizacion.clasificar_error(error)
+        if _puede_reintentar(ctx, trabajo, codigo):
+            return
         _fallar_descarga(ctx, trabajo, trabajo["archivo"], codigo, detalle)
         return
     finally:
@@ -810,8 +857,11 @@ def ejecutar_descarga_si_toca(ctx):
     if not resultado or not resultado[0]:
         motivo = resultado[1] if resultado and len(resultado) > 1 else "red"
         detalle = resultado[2] if resultado and len(resultado) > 2 else ""
+        if _puede_reintentar(ctx, trabajo, motivo):
+            return
         _fallar_descarga(ctx, trabajo, trabajo["archivo"], motivo, detalle)
         return
+    trabajo["intentos"] = 0
     trabajo["indice"] = indice + 1
     hecho = 0
     for previo in archivos[: trabajo["indice"]]:
@@ -822,10 +872,25 @@ def ejecutar_descarga_si_toca(ctx):
         _cerrar_descarga(ctx, trabajo)
 
 
+def _ya_comprobado(disco, nombre, sha):
+    if not disco.existe(nombre + ".nuevo"):
+        return False
+    crudo = disco.leer(nombre + ".sha256") or b""
+    try:
+        texto = crudo.decode().strip().lower()
+    except Exception:
+        return False
+    return bool(sha) and texto == sha.strip().lower()
+
+
 def _empezar_descarga(ctx, etiqueta):
     """Usa la ficha ya leída. No rearranca hasta que todo está comprobado."""
     import dt_actualizacion
 
+    dt_actualizacion.vaciar_ips()
+    anterior = (getattr(ctx, "instalacion", None) or {}).get("etiqueta") or ""
+    if anterior and anterior != etiqueta:
+        dt_actualizacion.descartar_nuevos(ctx.disco)
     previa = getattr(ctx, "ultima_publicacion", None) or {}
     crudos = dt_actualizacion.archivos_a_bajar(previa.get("archivos") or [])
     archivos = []
@@ -846,17 +911,25 @@ def _empezar_descarga(ctx, etiqueta):
         total += tam
     if not etiqueta or not archivos:
         return None
+    indice = 0
+    hecho = 0
+    while indice < len(archivos) and _ya_comprobado(
+        ctx.disco, archivos[indice]["nombre"], archivos[indice]["sha256"]
+    ):
+        hecho += int(archivos[indice]["tamano"] or 0)
+        indice += 1
     ctx.instalacion = {
         "fase": "bajando",
         "pendiente": True,
         "bajando": True,
-        "hecho": 0,
+        "hecho": hecho,
         "total": total,
         "archivo": "",
         "error": "",
         "detalle": "",
         "reinicio": False,
-        "indice": 0,
+        "indice": indice,
+        "intentos": 0,
         "archivos": archivos,
         "etiqueta": etiqueta,
         "mem_min": None,
@@ -866,7 +939,7 @@ def _empezar_descarga(ctx, etiqueta):
     return _json(200, {
         "ok": True,
         "pendiente": True,
-        "hecho": 0,
+        "hecho": hecho,
         "total": total,
         "estado": "bajando",
         "version": etiqueta,
@@ -891,6 +964,15 @@ def _programar_instalacion(ctx, cuerpo):
         etiqueta = fresco.get("version_remota") or etiqueta
         if etiqueta[:1] in ("v", "V"):
             etiqueta = etiqueta[1:]
+    else:
+        previa = getattr(ctx, "ultima_publicacion", None) or {}
+        if "hay_nueva" in previa and not previa.get("hay_nueva"):
+            return _json(200, {"ok": False, "error": "sin_nueva"})
+    local = getattr(ctx, "version", None) or ""
+    if local[:1] in ("v", "V"):
+        local = local[1:]
+    if etiqueta and local and etiqueta == local:
+        return _json(200, {"ok": False, "error": "sin_nueva"})
     directa = _empezar_descarga(ctx, etiqueta)
     if directa is not None:
         return directa

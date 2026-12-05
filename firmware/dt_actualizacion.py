@@ -860,11 +860,28 @@ def parsear_respuesta_dns(datos, ident=None):
     return None
 
 
+def _ident_dns():
+    """Un identificador distinto en cada pregunta, para no mezclar respuestas."""
+    try:
+        import machine
+
+        return machine.rng() & 0xFFFF or 1
+    except Exception:
+        pass
+    try:
+        import os
+
+        crudo = os.urandom(2)
+        return ((crudo[0] << 8) | crudo[1]) or 1
+    except Exception:
+        return 1
+
+
 def consulta_dns(nombre, servidor, alimentar=None, origen=None, tiempo=None, _udp=None):
     """Resuelve un nombre A preguntando a un DNS concreto."""
     if tiempo is None:
         tiempo = TIEMPO_DNS_S
-    ident = 0x1234
+    ident = _ident_dns()
     try:
         peticion = construir_consulta_dns(nombre, ident)
     except (ValueError, UnicodeError, OSError):
@@ -905,25 +922,60 @@ def consulta_dns(nombre, servidor, alimentar=None, origen=None, tiempo=None, _ud
             alimentar()
 
 
+# Durante una descarga se resuelve cada nombre una vez. Dos cadenas
+# (github y el servidor de los archivos) caben de sobra.
+_ips_descarga = {}
+
+
+def vaciar_ips():
+    _ips_descarga.clear()
+
+
+def _guardar_ip(host, ip):
+    if not host or not ip or host in _ips_descarga:
+        return
+    if len(_ips_descarga) >= 4:
+        return
+    _ips_descarga[host] = ip
+
+
+def _dns_que_sirve(dns, origen=None):
+    """False si ese DNS es la propia placa: preguntarle no resuelve internet."""
+    if not dns or not es_ipv4(dns) or dns in ("0.0.0.0", "255.255.255.255", "192.168.4.1"):
+        return False
+    if origen and dns == origen:
+        return False
+    return True
+
+
 def resolver_host(host, dns=None, origen=None, alimentar=None, _udp=None):
     """Devuelve una IPv4 o None. Prefiere el DNS de casa, no el de la red propia."""
     if es_ipv4(host):
         return host
+    guardada = _ips_descarga.get(host)
+    if guardada:
+        return guardada
     servidores = []
-    if dns and es_ipv4(dns) and dns not in ("0.0.0.0", "255.255.255.255"):
+    if _dns_que_sirve(dns, origen):
         servidores.append(dns)
-    # Un solo DNS público. Tres esperas de 2 s, más el cifrado, pasaban
-    # de los 8 s del perro guardián y la placa se reiniciaba a mitad.
-    for extra in ("1.1.1.1",):
+    # Dos intentos de 1 s. El perro se alimenta en cada uno.
+    # 1.1.1.1 y 8.8.8.8 cubren un router que no contesta.
+    for extra in ("1.1.1.1", "8.8.8.8"):
         if extra not in servidores:
             servidores.append(extra)
     for servidor in servidores:
-        ip = consulta_dns(
-            host, servidor, alimentar=alimentar, origen=origen, _udp=_udp
-        )
-        if ip:
-            return ip
-    if _udp is not None:
+        intento = 0
+        while intento < 2:
+            intento += 1
+            if alimentar:
+                alimentar()
+            ip = consulta_dns(
+                host, servidor, alimentar=alimentar, origen=origen, _udp=_udp
+            )
+            if ip:
+                _guardar_ip(host, ip)
+                return ip
+    if _udp is not None or not _dns_que_sirve(dns, origen):
         return None
     try:
         if alimentar:
@@ -934,6 +986,7 @@ def resolver_host(host, dns=None, origen=None, alimentar=None, _udp=None):
         if alimentar:
             alimentar()
         if info and es_ipv4(info[0]):
+            _guardar_ip(host, info[0])
             return info[0]
     except Exception:
         return None

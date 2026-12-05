@@ -439,6 +439,10 @@ class Web(unittest.TestCase):
         self.assertIn("No hay actualizaciones disponibles. Tienes la versión {v}.".encode("utf-8"), pagina)
         self.assertIn("Revisa que tu DisparaTimer esté conectado a tu Wi-Fi.".encode("utf-8"), pagina)
         self.assertIn("Buscar de nuevo".encode("utf-8"), pagina)
+        self.assertIn("Instalar actualización".encode("utf-8"), pagina)
+        self.assertIn("Actualización no completada".encode("utf-8"), pagina)
+        self.assertIn("No pudo encontrar el servidor.".encode("utf-8"), pagina)
+        self.assertIn("Iba por {a}.".encode("utf-8"), pagina)
         self.assertNotIn(b"window.confirm", pagina)
         self.assertIn("The Wi-Fi network will be called DT-xxx.".encode("utf-8"), pagina)
         self.assertIn(b'href="https://github.com/visogonzalez/DisparaTimer" target="_blank" rel="noopener"', pagina)
@@ -992,6 +996,19 @@ class DnsYSalida(unittest.TestCase):
         self.assertEqual(sta.puesto, sta.cfg)
         sta.conectado = False
         self.assertFalse(dt_red.reafirmar_salida(sta))
+        dt_red._dns_casa_guardado = ""
+        sta.conectado = True
+        sta.puesto = None
+        sta.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.4.1")
+        self.assertFalse(dt_red.reafirmar_salida(sta))
+        self.assertIsNone(sta.puesto)
+        sta.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.0.1")
+        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.0.1")
+        sta.cfg = ("192.168.1.40", "255.255.255.0", "192.168.1.1", "192.168.4.1")
+        self.assertEqual(dt_red.datos_salida(sta)["dns"], "192.168.0.1")
+        self.assertTrue(dt_red.reafirmar_salida(sta))
+        self.assertEqual(sta.puesto[3], "192.168.0.1")
+        dt_red._dns_casa_guardado = ""
 
     def test_dns_a_y_consultar_404(self):
         consulta = dt_actualizacion.construir_consulta_dns("api.github.com", 0x1234)
@@ -1006,9 +1023,11 @@ class DnsYSalida(unittest.TestCase):
         respuesta += b"\x00\x00\x00\x3c" + dt_actualizacion._u16(4) + bytes([1, 2, 3, 4])
         self.assertEqual(dt_actualizacion.parsear_respuesta_dns(respuesta, 0x1234), "1.2.3.4")
 
+        dt_actualizacion.vaciar_ips()
+
         def udp(peticion, servidor):
             self.assertEqual(servidor, "192.168.1.1")
-            return respuesta
+            return peticion[:2] + respuesta[2:]
 
         self.assertEqual(
             dt_actualizacion.resolver_host(
@@ -1016,6 +1035,36 @@ class DnsYSalida(unittest.TestCase):
             ),
             "1.2.3.4",
         )
+        llamadas = []
+
+        def udp_cache(peticion, servidor):
+            llamadas.append(servidor)
+            return peticion[:2] + respuesta[2:]
+
+        self.assertEqual(
+            dt_actualizacion.resolver_host(
+                "api.github.com", dns="192.168.1.1", _udp=udp_cache
+            ),
+            "1.2.3.4",
+        )
+        self.assertEqual(llamadas, [])
+        dt_actualizacion.vaciar_ips()
+        vistos = []
+
+        def udp_propio(peticion, servidor):
+            vistos.append(servidor)
+            return None
+
+        self.assertIsNone(
+            dt_actualizacion.resolver_host(
+                "github.com", dns="192.168.4.1", origen="192.168.1.40", _udp=udp_propio
+            )
+        )
+        self.assertNotIn("192.168.4.1", vistos)
+        self.assertEqual(vistos.count("1.1.1.1"), 2)
+        self.assertEqual(vistos.count("8.8.8.8"), 2)
+        self.assertFalse(dt_actualizacion._dns_que_sirve("192.168.4.1"))
+        self.assertFalse(dt_actualizacion._dns_que_sirve("192.168.1.40", "192.168.1.40"))
 
         def abrir(_host, _ruta):
             return b"HTTP/1.0 404 Not Found\r\nContent-Length: 2\r\n\r\n{}"
@@ -1219,7 +1268,7 @@ class Mdns(unittest.TestCase):
 
         ap = Ap()
         dt_red._dns_en_la_red_propia(ap)
-        self.assertEqual(ap.cfg[3], "192.168.4.1")
+        self.assertEqual(ap.cfg[3], "0.0.0.0")
 
     def test_atender_no_bloquea_si_no_hay_datos(self):
         class Sock(object):
@@ -2175,9 +2224,11 @@ class DescargaConManifiesto(unittest.TestCase):
             self.assertEqual(medio["hecho"], len(bueno))
             self.assertEqual(medio["total"], len(bueno) + 4)
             dt_rutas.ejecutar_descarga_si_toca(ctx)
+            dt_rutas.ejecutar_descarga_si_toca(ctx)
+            dt_rutas.ejecutar_descarga_si_toca(ctx)
             self.assertEqual(ctx.disco.leer("main.py"), b"viejo\n")
-            self.assertFalse(ctx.disco.existe("main.py.nuevo"))
-            self.assertFalse(ctx.disco.existe("dt_version.mpy.nuevo"))
+            self.assertTrue(ctx.disco.existe("main.py.nuevo"))
+            self.assertEqual(ctx.instalacion["intentos"], 3)
             _c, _t, cuerpo, _r = dt_rutas.atender(
                 ctx, "GET", "/api/actualizacion/instalar", {}, b""
             )
@@ -2291,6 +2342,64 @@ class DescargaConManifiesto(unittest.TestCase):
         self.assertEqual(datos["total"], len(nuevo))
         self.assertEqual(vistas, [dt_actualizacion.URL_MANIFIESTO])
         self.assertEqual(ctx.instalacion["archivos"][0]["sha256"], sha_nuevo)
+
+    def test_no_reinstala_la_misma_version_y_el_reintento_sigue(self):
+        ctx = soporte.Contexto()
+        ctx.disco = soporte.Memoria()
+        ctx.instalar_diferido = True
+        ctx.version = "1.0.7-beta"
+        ctx.ajustes = dt_config.fabrica()
+        ctx.ultima_publicacion = {"hay_nueva": False, "version_remota": "1.0.7-beta"}
+        codigo, _t, cuerpo, _r = dt_rutas.atender(
+            ctx,
+            "POST",
+            "/api/actualizacion/instalar",
+            {},
+            b'{"etiqueta":"1.0.7-beta"}',
+        )
+        self.assertEqual(json.loads(cuerpo.decode())["error"], "sin_nueva")
+        self.assertFalse(getattr(ctx, "descarga_pedida", False))
+
+        ctx.version = "1.0.4"
+        bueno = b"nuevo-main\n"
+        sha = dt_actualizacion._sha256(bueno)
+        ctx.ultima_publicacion = {
+            "hay_nueva": True,
+            "archivos": [
+                {
+                    "nombre": "main.py",
+                    "tamano": len(bueno),
+                    "sha256": sha,
+                    "url": "https://example/main.py",
+                },
+                {
+                    "nombre": "dt_version.mpy",
+                    "tamano": 4,
+                    "sha256": "bb" * 32,
+                    "url": "https://example/dt_version.mpy",
+                },
+            ],
+        }
+        ctx.disco.escribir("main.py.nuevo", bueno)
+        ctx.disco.escribir("main.py.sha256", sha.encode("ascii"))
+        pedidos = []
+
+        def bajar(nombre, _url, _sha):
+            pedidos.append(nombre)
+            return (False, "dns")
+
+        ctx.bajar_archivo = bajar
+        codigo, _t, cuerpo, _r = dt_rutas.atender(
+            ctx, "POST", "/api/actualizacion/instalar", {}, b'{"etiqueta":"1.0.5"}'
+        )
+        datos = json.loads(cuerpo.decode())
+        self.assertEqual(datos["hecho"], len(bueno))
+        self.assertEqual(ctx.instalacion["indice"], 1)
+        dt_rutas.ejecutar_descarga_si_toca(ctx)
+        dt_rutas.ejecutar_descarga_si_toca(ctx)
+        dt_rutas.ejecutar_descarga_si_toca(ctx)
+        self.assertEqual(pedidos, ["dt_version.mpy", "dt_version.mpy", "dt_version.mpy"])
+        self.assertTrue(ctx.disco.existe("main.py.nuevo"))
 
     def ifconfig(self):
         return ("192.168.4.1", "", "", "")
