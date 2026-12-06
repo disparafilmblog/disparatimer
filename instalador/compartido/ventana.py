@@ -393,21 +393,13 @@ class Ventana(object):
         cx = ANCHO / 2
         c.create_oval(cx - 32, 214, cx + 32, 278, fill=VERDE, outline=VERDE)
         c.create_line(cx - 15, 247, cx - 4, 258, cx + 17, 234, fill=CREMA, width=5, capstyle="round", joinstyle="round")
-        datos = self._datos()
-        datos.setdefault("version", "")
-        if not datos.get("red") or not datos.get("clave_wifi"):
-            red, clave = descargas.red_de_fabrica()
-            datos.setdefault("red", red)
-            datos.setdefault("clave_wifi", clave)
-        ident = c.create_text(cx, 302, text=self.t("exito_titulo", **datos), fill=CREMA, font=self.fuente(19, True),
+        red_fabrica, clave_fabrica = descargas.red_de_fabrica()
+        lineas = textos.lineas_exito(self._datos(), self.idioma, red_fabrica, clave_fabrica)
+        ident = c.create_text(cx, 302, text=lineas[0], fill=CREMA, font=self.fuente(19, True),
                               width=ANCHO - 120, justify="center", anchor="n")
         y = c.bbox(ident)[3] + 18
-        if datos.get("anterior"):
-            ident = c.create_text(cx, y, text=self.t("exito_versiones", **datos), fill=SUAVE,
-                                  font=self.fuente(12), width=ANCHO - 140, justify="center", anchor="n")
-            y = c.bbox(ident)[3] + 8
-        for clave in ("exito_1", "exito_3"):
-            ident = c.create_text(cx, y, text=self.t(clave), fill=ROSADO if clave == "exito_3" else SUAVE,
+        for linea in lineas[1:]:
+            ident = c.create_text(cx, y, text=linea, fill=ROSADO if linea == lineas[-1] else SUAVE,
                                   font=self.fuente(12), width=ANCHO - 140, justify="center", anchor="n")
             y = c.bbox(ident)[3] + 8
         by1 = max(y + 18, 440)

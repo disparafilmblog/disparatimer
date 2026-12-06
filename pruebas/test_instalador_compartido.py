@@ -500,6 +500,36 @@ class Discos(unittest.TestCase):
 
 
 class Textos(unittest.TestCase):
+    def test_el_exito_no_deja_llaves(self):
+        fabrica_red, fabrica_clave = descargas.red_de_fabrica()
+        casos = (
+            {"version": "1.0.8", "red": "DT-5A03", "clave_wifi": "secreta1"},
+            {"version": "1.0.8"},
+            {"version": "1.0.8", "red": "", "clave_wifi": ""},
+            {"version": "1.0.8", "red": None, "clave_wifi": None},
+            {"version": "1.0.8", "red": "DT-5A03", "clave_wifi": ""},
+            {"version": "1.0.8", "red": "", "clave_wifi": "clave-casa"},
+        )
+
+        def lineas(datos, idioma):
+            return textos.lineas_exito(datos, idioma, fabrica_red, fabrica_clave)
+
+        for datos in casos:
+            for idioma in ("es", "en"):
+                for linea in lineas(datos, idioma):
+                    self.assertNotIn("{", linea, linea)
+                    self.assertNotIn("}", linea, linea)
+        real = " ".join(lineas(casos[0], "es"))
+        self.assertIn("DT-5A03", real)
+        self.assertIn("secreta1", real)
+        vacio = " ".join(lineas(casos[2], "en"))
+        self.assertIn(fabrica_red, vacio)
+        self.assertIn(fabrica_clave, vacio)
+        solo_clave = " ".join(lineas(casos[5], "es"))
+        self.assertIn(fabrica_red, solo_clave)
+        self.assertIn("clave-casa", solo_clave)
+        self.assertNotIn(fabrica_clave, solo_clave)
+
     def test_todo_bilingue(self):
         for clave, valor in textos.TEXTOS.items():
             self.assertTrue(valor.get("es"), clave)

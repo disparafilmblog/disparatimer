@@ -211,6 +211,28 @@ NOMBRES_PLACA = {
 }
 
 
+def datos_de_exito(datos, red_fabrica, clave_fabrica):
+    """Rellena red y clave. Un valor vacío no cuenta: se usa el de fábrica."""
+    datos = dict(datos or {})
+    datos.setdefault("version", "")
+    if not datos.get("red"):
+        datos["red"] = red_fabrica
+    if not datos.get("clave_wifi"):
+        datos["clave_wifi"] = clave_fabrica
+    return datos
+
+
+def lineas_exito(datos, idioma, red_fabrica, clave_fabrica):
+    """Textos de la pantalla final, ya con el nombre y la clave puestos."""
+    datos = datos_de_exito(datos, red_fabrica, clave_fabrica)
+    lineas = [texto("exito_titulo", idioma, **datos)]
+    if datos.get("anterior"):
+        lineas.append(texto("exito_versiones", idioma, **datos))
+    for clave in ("exito_1", "exito_3"):
+        lineas.append(texto(clave, idioma, **datos))
+    return lineas
+
+
 def texto(clave, idioma="es", **datos):
     """Devuelve el texto en el idioma pedido (español si no existe)."""
     entrada = TEXTOS[clave]
