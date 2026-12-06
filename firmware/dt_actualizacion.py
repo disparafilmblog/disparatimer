@@ -251,6 +251,23 @@ def version_a_numeros(texto):
     return tuple(numeros) + (0, pre)
 
 
+def texto_version(version, prueba=False):
+    """«2.0.3» o «2.0.3 beta». El número que se compara no cambia."""
+    texto = str(version or "").strip()
+    if texto[:1] in ("v", "V"):
+        texto = texto[1:]
+    beta = bool(prueba)
+    marca = texto.find("-beta")
+    if marca >= 0:
+        beta = True
+        texto = texto[:marca]
+    if not texto:
+        return ""
+    if beta:
+        return texto + " beta"
+    return texto
+
+
 def parsear_sumas(texto):
     if isinstance(texto, bytes):
         texto = texto.decode("utf-8", "replace")

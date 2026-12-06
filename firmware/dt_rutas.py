@@ -83,6 +83,9 @@ def estado(ctx):
     datos["sufijo"] = dt_config.SUFIJO_MAC
     datos["motivo_red"] = getattr(ctx, "motivo_red", "") or ""
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
+    import dt_actualizacion
+
+    datos["version_vista"] = dt_actualizacion.texto_version(ctx.version)
     disco = getattr(ctx, "disco", None)
     if disco is not None:
         fallo = leer_fallo_instalacion(disco)
@@ -231,6 +234,13 @@ def _url_del_manifiesto(ctx):
 
 def _consulta_actualizacion(ctx, base):
     """Guarda el último resultado, también cuando falla, para diagnosticar."""
+    import dt_actualizacion
+
+    local = base.get("version_local") or getattr(ctx, "version", "")
+    base["version_vista"] = dt_actualizacion.texto_version(local)
+    base["remota_vista"] = dt_actualizacion.texto_version(
+        base.get("version_remota") or "", base.get("prueba")
+    )
     ctx.ultima_consulta = dict(base)
     return base
 
@@ -248,6 +258,9 @@ def _mem_libre():
 def _diagnostico(ctx):
     datos = dict(getattr(ctx, "ultima_consulta", None) or {})
     datos["version"] = ctx.version
+    import dt_actualizacion
+
+    datos["version_vista"] = dt_actualizacion.texto_version(ctx.version)
     datos["chip"] = getattr(ctx, "chip", "")
     datos["wifi_casa_conectada"] = bool(estado(ctx).get("wifi_casa_conectada"))
     datos["versiones_prueba"] = bool((ctx.ajustes or {}).get("versiones_prueba", False))
@@ -351,7 +364,15 @@ def _mirar_actualizacion(ctx):
         return _consulta_actualizacion(ctx, base)
     base["internet"] = True
     # La ficha pequeña (tamaño y sha256). No el JSON grande de GitHub.
-    url = _url_del_manifiesto(ctx)
+    # Con el canal de prueba se lee primero esa ficha. Si se lee antes
+    # la estable y la segunda petición falla, la placa se queda con la
+    # estable (más vieja) y dice que ya está al día.
+    url_fija = _url_del_manifiesto(ctx)
+    personalizada = url_fija != dt_actualizacion.URL_MANIFIESTO
+    if incluir and not personalizada:
+        url = dt_actualizacion.URL_MANIFIESTO_PRUEBA
+    else:
+        url = url_fija
     consultar = getattr(ctx, "consultar_url", None)
     leer = getattr(ctx, "leer_url", None)
     resultado = None
@@ -381,7 +402,6 @@ def _mirar_actualizacion(ctx):
             "cuerpo": b"",
             "detalle": _detalle_de(error),
         }
-    personalizada = url != dt_actualizacion.URL_MANIFIESTO
     if not resultado or resultado.get("error") or not resultado.get("cuerpo"):
         codigo = (resultado or {}).get("codigo") or 0
         base["codigo"] = codigo
@@ -443,9 +463,15 @@ def _mirar_actualizacion(ctx):
         resumen["versiones_prueba"] = incluir
         resumen["pendiente"] = False
     if incluir and not personalizada:
+        fallo_canal = "" if resumen is not None else (base.get("error") or "red")
         resumen = _quedarse_con_la_mas_nueva(
-            ctx, resumen, dt_actualizacion.URL_MANIFIESTO_PRUEBA, local, incluir
+            ctx, resumen, dt_actualizacion.URL_MANIFIESTO, local, incluir
         )
+        if fallo_canal and not (resumen and resumen.get("hay_nueva")):
+            base["error"] = fallo_canal
+            base["internet"] = True
+            base["hay_nueva"] = False
+            return _consulta_actualizacion(ctx, base)
     if not resumen:
         base["error"] = base.get("error") or "no_publicacion"
         return _consulta_actualizacion(ctx, base)

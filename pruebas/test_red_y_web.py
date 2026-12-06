@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="2.0.2"', pagina)
+        self.assertIn(b'data-version="2.0.3-beta"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "2.0.2"', texto_version)
+        self.assertIn('VERSION = "2.0.3-beta"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -760,7 +760,7 @@ class PaginaNueva(unittest.TestCase):
         cuerpo = json.loads(datos.decode())
         self.assertEqual(
             vistas,
-            [dt_actualizacion.URL_MANIFIESTO, dt_actualizacion.URL_MANIFIESTO_PRUEBA],
+            [dt_actualizacion.URL_MANIFIESTO_PRUEBA, dt_actualizacion.URL_MANIFIESTO],
         )
         self.assertNotIn("api.github.com", dt_actualizacion.URL_MANIFIESTO)
         self.assertNotIn("api.github.com", dt_actualizacion.URL_MANIFIESTO_PRUEBA)
@@ -785,6 +785,57 @@ class PaginaNueva(unittest.TestCase):
         visto = json.loads(diagnostico.decode())
         self.assertEqual(visto["version_remota"], "1.2.0")
         self.assertEqual(visto["error"], "")
+
+    def test_el_canal_de_prueba_no_se_queda_con_la_estable_vieja(self):
+        self.ctx.version = "2.0.1"
+        self.ctx.ajustes["versiones_prueba"] = True
+        self.ctx.tiene_internet = lambda: True
+        vistas = []
+
+        def consultar(url):
+            vistas.append(url)
+            if url == dt_actualizacion.URL_MANIFIESTO_PRUEBA:
+                return {
+                    "error": "",
+                    "codigo": 200,
+                    "cuerpo": b"2.0.3-beta\n1\nmain.py 4 aaaa\n",
+                }
+            return {
+                "error": "",
+                "codigo": 200,
+                "cuerpo": b"2.0.0\n0\nmain.py 4 bbbb\n",
+            }
+
+        self.ctx.consultar_url = consultar
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertEqual(
+            vistas,
+            [dt_actualizacion.URL_MANIFIESTO_PRUEBA, dt_actualizacion.URL_MANIFIESTO],
+        )
+        self.assertTrue(cuerpo["hay_nueva"])
+        self.assertEqual(cuerpo["version_remota"], "2.0.3-beta")
+        self.assertEqual(cuerpo["remota_vista"], "2.0.3 beta")
+        self.assertEqual(cuerpo["version_vista"], "2.0.1")
+        self.assertTrue(cuerpo["prueba"])
+        self.assertEqual(dt_actualizacion.texto_version("2.0.3"), "2.0.3")
+        self.assertEqual(dt_actualizacion.texto_version("2.0.3-beta"), "2.0.3 beta")
+        self.assertEqual(dt_actualizacion.texto_version("2.0.4", True), "2.0.4 beta")
+
+        def falla(url):
+            if url == dt_actualizacion.URL_MANIFIESTO_PRUEBA:
+                return {"error": "red", "codigo": 0, "cuerpo": b""}
+            return {
+                "error": "",
+                "codigo": 200,
+                "cuerpo": b"2.0.0\n0\nmain.py 4 bbbb\n",
+            }
+
+        self.ctx.consultar_url = falla
+        _c, _t, datos, _r = dt_rutas.atender(self.ctx, "GET", "/api/actualizacion", {}, b"")
+        cuerpo = json.loads(datos.decode())
+        self.assertFalse(cuerpo["hay_nueva"])
+        self.assertEqual(cuerpo["error"], "red")
 
     def test_la_cabecera_de_github_no_usa_latin1(self):
         firmware = os.path.join(os.path.dirname(__file__), "..", "firmware")

@@ -318,7 +318,7 @@ function avisoWifi(d) {
 }
 function pintarEstado(d) {
   ultimoEstado = d;
-  refrescarVersion(d.version);
+  refrescarVersion(d.version_vista || d.version);
   var cajaNombre = document.getElementById("nombre");
   if (!nombreEditado && document.activeElement !== cajaNombre) {
     cajaNombre.value = soloNombre(d.nombre || d.nombre_red || "");
@@ -416,7 +416,7 @@ function leerEstado(tambienPrograma) {
     pintarEstado(d);
     if (tambienPrograma) {
       // La búsqueda en GitHub bloquea la placa. Primero se pintan los campos.
-      setTimeout(function () { mirarPrograma(!d.wifi_casa_conectada, d.version, false); }, 4000);
+      setTimeout(function () { mirarPrograma(!d.wifi_casa_conectada, d.version, true); }, 4000);
     }
   }).catch(function () {
     if (ultimoEstado && ultimoEstado.version) {
@@ -452,15 +452,15 @@ function pintarActualizacion(d) {
     plan.modo = "pico";
     var kb = kiloDe(d.tamano);
     var avisoNueva = kb
-      ? (d.prueba ? tr("nueva_prueba_kb") : tr("nueva_kb")).replace("{v}", d.version_remota).replace("{kb}", kb)
-      : (d.prueba ? tr("nueva_prueba") : tr("nueva")) + d.version_remota;
+      ? (d.prueba ? tr("nueva_prueba_kb") : tr("nueva_kb")).replace("{v}", d.remota_vista || d.version_remota).replace("{kb}", kb)
+      : (d.prueba ? tr("nueva_prueba") : tr("nueva")) + (d.remota_vista || d.version_remota);
     texto("nota_version", avisoNueva, "aviso");
     mostrarNotas(d);
     instalar.className = "";
     return;
   }
   plan = null;
-  var verLocal = (d && d.version_local) || (ultimoEstado && ultimoEstado.version) || "";
+  var verLocal = (d && (d.version_vista || d.version_local)) || (ultimoEstado && (ultimoEstado.version_vista || ultimoEstado.version)) || "";
   if (d && d.error === "no_publicacion") {
     texto("nota_version", tr("sin_publicacion").replace("{v}", verLocal), "");
     reintentar.textContent = tr("buscar_de_nuevo");
@@ -964,7 +964,7 @@ document.getElementById("instalar").onclick = function () {
   if (!plan || !plan.version_remota) return;
   cortina.objetivo = plan.version_remota;
   var kb = kiloDe(plan.tamano);
-  mostrarCortina(tr("act_pregunta_titulo"), tr("confirmar_act").replace("{v}", plan.version_remota).replace("{kb}", kb || "0"), "");
+  mostrarCortina(tr("act_pregunta_titulo"), tr("confirmar_act").replace("{v}", plan.remota_vista || plan.version_remota).replace("{kb}", kb || "0"), "");
   botonesCortina({cortina_si: true, cortina_no: true});
   barraCortina(0, 0, false);
 };
