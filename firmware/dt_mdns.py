@@ -19,11 +19,17 @@ import dt_red
 NOMBRE = "disparatimer"
 SUFIJO = "local"
 NOMBRE_COMPLETO = NOMBRE + "." + SUFIJO
+NOMBRE_HTTP = "_http._tcp.local"
+INSTANCIA_HTTP = "DisparaTimer._http._tcp.local"
 PUERTO = 5353
 MULTICAST = "224.0.0.251"
 TIPO_A = 1
+TIPO_PTR = 12
+TIPO_SRV = 33
 TIPO_ANY = 255
 TTL_S = 120
+# Un anuncio de vez en cuando. Sin hilo: lo manda el bucle que ya existe.
+ANUNCIO_MS = 30000
 
 
 def _u16(numero):
@@ -97,17 +103,42 @@ def preguntas(datos):
     return lista
 
 
-def es_pregunta_nuestra(datos):
-    """(True, unicast) si preguntan por disparatimer.local A o ANY."""
+def _nombres_aceptados(cortos):
+    if cortos:
+        return (NOMBRE_COMPLETO, NOMBRE)
+    return (NOMBRE_COMPLETO,)
+
+
+def _pregunta_a(datos, cortos=False):
+    """(True, unicast) si piden nuestro nombre en A o ANY.
+
+    En el DNS del punto de acceso también vale «disparatimer», sin
+    .local: algunos Android preguntan así. En mDNS solo el nombre largo.
+    """
+    aceptados = _nombres_aceptados(cortos)
     for nombre, tipo, unicast in preguntas(datos):
-        if nombre == NOMBRE_COMPLETO and tipo in (TIPO_A, TIPO_ANY):
+        if nombre in aceptados and tipo in (TIPO_A, TIPO_ANY):
             return True, unicast
     return False, False
 
 
-def _nombre_nuestro(datos):
+def es_pregunta_nuestra(datos):
+    """(True, unicast) si preguntan por disparatimer.local A o ANY."""
+    return _pregunta_a(datos, False)
+
+
+def es_pregunta_http(datos):
+    """(True, unicast) si buscan el servicio _http._tcp.local."""
+    for nombre, tipo, unicast in preguntas(datos):
+        if nombre == NOMBRE_HTTP and tipo in (TIPO_PTR, TIPO_ANY):
+            return True, unicast
+    return False, False
+
+
+def _nombre_nuestro(datos, cortos=False):
+    aceptados = _nombres_aceptados(cortos)
     for nombre, _tipo, _unicast in preguntas(datos):
-        if nombre == NOMBRE_COMPLETO:
+        if nombre in aceptados:
             return True
     return False
 
@@ -194,6 +225,48 @@ def construir_respuesta(consulta, ip, mdns=True):
     )
 
 
+def _ip_bytes(ip):
+    partes = (ip or "").split(".")
+    if len(partes) != 4:
+        return None
+    try:
+        return bytes([int(parte) for parte in partes])
+    except ValueError:
+        return None
+
+
+def _rr(nombre, tipo, clase, rdata):
+    cod = codificar_nombre(nombre)
+    if not cod or rdata is None:
+        return b""
+    return (
+        cod
+        + _u16(tipo)
+        + _u16(clase)
+        + _u16(0)
+        + _u16(TTL_S)
+        + _u16(len(rdata))
+        + rdata
+    )
+
+
+def construir_anuncio(ip):
+    """A de disparatimer.local y el servicio web, en un solo paquete corto."""
+    rdata = _ip_bytes(ip)
+    if not rdata:
+        return None
+    instancia = codificar_nombre(INSTANCIA_HTTP)
+    destino = codificar_nombre(NOMBRE_COMPLETO)
+    if not instancia or not destino:
+        return None
+    cuerpo = (
+        _rr(NOMBRE_COMPLETO, TIPO_A, 0x8001, rdata)
+        + _rr(NOMBRE_HTTP, TIPO_PTR, 1, instancia)
+        + _rr(INSTANCIA_HTTP, TIPO_SRV, 0x8001, _u16(0) + _u16(0) + _u16(80) + destino)
+    )
+    return _u16(0) + _u16(0x8400) + _u16(0) + _u16(3) + _u16(0) + _u16(0) + cuerpo
+
+
 def ip_para(origen, ip_ap, ip_sta, mascara_ap=None, mascara_sta=None):
     """Elige la IP que hay que anunciar según de dónde venga la pregunta."""
     if mascara_ap is None:
@@ -220,6 +293,26 @@ def _unir_grupo(conexion, ip_local):
         pass
 
 
+def _interfaz_multicast(conexion, ip):
+    """El anuncio sale por esta interfaz, no por la otra red."""
+    try:
+        import socket
+
+        crudo = socket.inet_aton(ip)
+        opcion = getattr(socket, "IP_MULTICAST_IF", 6)
+        try:
+            conexion.setsockopt(socket.IPPROTO_IP, opcion, crudo)
+        except OSError:
+            pass
+        ttl = getattr(socket, "IP_MULTICAST_TTL", 5)
+        try:
+            conexion.setsockopt(socket.IPPROTO_IP, ttl, 255)
+        except OSError:
+            conexion.setsockopt(socket.IPPROTO_IP, ttl, b"\xff")
+    except Exception:
+        return
+
+
 def abrir(ip_ap=None, ip_sta=None):
     """Socket no bloqueante en 5353, o None si no se pudo."""
     import socket
@@ -229,9 +322,17 @@ def abrir(ip_ap=None, ip_sta=None):
         conexion.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     except OSError:
         pass
-    try:
-        conexion.bind(("0.0.0.0", PUERTO))
-    except OSError:
+    unido = False
+    for direccion in ("0.0.0.0", ip_ap):
+        if not direccion:
+            continue
+        try:
+            conexion.bind((direccion, PUERTO))
+            unido = True
+            break
+        except OSError:
+            continue
+    if not unido:
         try:
             conexion.close()
         except OSError:
@@ -242,6 +343,40 @@ def abrir(ip_ap=None, ip_sta=None):
         if ip:
             _unir_grupo(conexion, ip)
     return conexion
+
+
+def anunciar(conexion, ip):
+    """Aviso sin que nadie pregunte. Lo oye quien esté en esa interfaz."""
+    if conexion is None:
+        return False
+    paquete = construir_anuncio(ip)
+    if not paquete:
+        return False
+    _interfaz_multicast(conexion, ip)
+    try:
+        conexion.sendto(paquete, (MULTICAST, PUERTO))
+        return True
+    except OSError:
+        return False
+
+
+def _enviar_mdns(conexion, paquete, origen, ip, unicast):
+    if not paquete:
+        return False
+    _interfaz_multicast(conexion, ip)
+    envio = False
+    try:
+        conexion.sendto(paquete, (MULTICAST, PUERTO))
+        envio = True
+    except OSError:
+        pass
+    if unicast and origen:
+        try:
+            conexion.sendto(paquete, origen)
+            envio = True
+        except OSError:
+            pass
+    return envio
 
 
 PUERTO_DNS = 53
@@ -292,11 +427,11 @@ def _contestar_dns(datos, origen, ip):
         return None
     if not dt_red.misma_subred(origen[0], ip, "255.255.255.0"):
         return None
-    va, _unicast = es_pregunta_nuestra(datos)
+    va, _unicast = _pregunta_a(datos, True)
     if va:
         return construir_respuesta(datos, ip, False)
     # AAAA (y el resto) de nuestro nombre: el nombre existe, no hay dato.
-    if _nombre_nuestro(datos):
+    if _nombre_nuestro(datos, True):
         return _respuesta_vacia(datos, 0)
     return _respuesta_vacia(datos, 3)
 
@@ -340,15 +475,16 @@ def atender(conexion, ip_ap, ip_sta, mascara_ap=None, mascara_sta=None):
         return False
     if not datos or not origen:
         return False
-    va, _unicast = es_pregunta_nuestra(datos)
-    if not va:
+    va, unicast = es_pregunta_nuestra(datos)
+    http, unicast_http = es_pregunta_http(datos)
+    if not va and not http:
         return False
     ip = ip_para(origen[0], ip_ap, ip_sta, mascara_ap, mascara_sta)
-    paquete = construir_respuesta(datos, ip)
-    if not paquete:
-        return False
-    try:
-        conexion.sendto(paquete, origen)
-        return True
-    except OSError:
-        return False
+    if va:
+        paquete = construir_respuesta(datos, ip)
+    else:
+        paquete = construir_anuncio(ip)
+        if paquete and len(datos) >= 2:
+            paquete = datos[:2] + paquete[2:]
+        unicast = unicast_http
+    return _enviar_mdns(conexion, paquete, origen, ip, unicast)

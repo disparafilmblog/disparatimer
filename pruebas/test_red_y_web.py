@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="2.0.0"', pagina)
+        self.assertIn(b'data-version="2.0.1"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "2.0.0"', texto_version)
+        self.assertIn('VERSION = "2.0.1"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -1269,6 +1269,110 @@ class Mdns(unittest.TestCase):
         ap = Ap()
         dt_red._dns_en_la_red_propia(ap)
         self.assertEqual(ap.cfg[3], "0.0.0.0")
+
+    def test_anuncio_en_la_red_propia_y_nombre_corto(self):
+        anuncio = dt_mdns.construir_anuncio("192.168.4.1")
+        self.assertLess(len(anuncio), 320)
+        self.assertIn(b"disparatimer", anuncio)
+        self.assertIn(b"_http", anuncio)
+        self.assertIn(b"_tcp", anuncio)
+        self.assertIn(dt_mdns._u16(80), anuncio)
+        self.assertIn(bytes([192, 168, 4, 1]), anuncio)
+        self.assertEqual(anuncio[6:8], dt_mdns._u16(3))
+        casa = dt_mdns.construir_anuncio("192.168.1.40")
+        self.assertIn(bytes([192, 168, 1, 40]), casa)
+        self.assertNotIn(bytes([192, 168, 4, 1]), casa)
+
+        corto = (
+            dt_mdns._u16(0x5555)
+            + dt_mdns._u16(0x0100)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("disparatimer")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+        self.assertFalse(dt_mdns.es_pregunta_nuestra(corto)[0])
+
+        class Sock(object):
+            def __init__(self, datos, origen):
+                self._datos = datos
+                self.origen = origen
+                self.envios = []
+
+            def recvfrom(self, _n):
+                if self._datos is None:
+                    raise OSError("vacio")
+                datos = self._datos
+                self._datos = None
+                return datos, self.origen
+
+            def sendto(self, datos, destino):
+                self.envios.append((datos, destino))
+
+            def setsockopt(self, *_a):
+                return None
+
+        propio = Sock(corto, ("192.168.4.8", 53000))
+        self.assertTrue(dt_mdns.atender_dns(propio, "192.168.4.1"))
+        self.assertIn(bytes([192, 168, 4, 1]), propio.envios[0][0])
+        self.assertEqual(propio.envios[0][1], ("192.168.4.8", 53000))
+
+        consulta = (
+            dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("disparatimer.local")
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(1)
+        )
+        mdns = Sock(consulta, ("192.168.4.8", 5353))
+        self.assertTrue(dt_mdns.atender(mdns, "192.168.4.1", "192.168.1.40"))
+        self.assertEqual(mdns.envios[0][1], (dt_mdns.MULTICAST, dt_mdns.PUERTO))
+        self.assertIn(bytes([192, 168, 4, 1]), mdns.envios[0][0])
+        self.assertEqual(len(mdns.envios), 1)
+
+        unicast = consulta[:-4] + dt_mdns._u16(1) + dt_mdns._u16(0x8001)
+        directo = Sock(unicast, ("192.168.4.8", 5353))
+        self.assertTrue(dt_mdns.atender(directo, "192.168.4.1", ""))
+        destinos = [envio[1] for envio in directo.envios]
+        self.assertIn((dt_mdns.MULTICAST, dt_mdns.PUERTO), destinos)
+        self.assertIn(("192.168.4.8", 5353), destinos)
+
+        ptr = (
+            dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(1)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns._u16(0)
+            + dt_mdns.codificar_nombre("_http._tcp.local")
+            + dt_mdns._u16(12)
+            + dt_mdns._u16(1)
+        )
+        servicio = Sock(ptr, ("192.168.4.8", 5353))
+        self.assertTrue(dt_mdns.atender(servicio, "192.168.4.1", ""))
+        self.assertIn(b"_http", servicio.envios[0][0])
+        self.assertIn(dt_mdns._u16(80), servicio.envios[0][0])
+
+        class Vacio(object):
+            def sendto(self, datos, destino):
+                self.destino = destino
+                self.datos = datos
+
+            def setsockopt(self, *_a):
+                return None
+
+        aviso = Vacio()
+        self.assertTrue(dt_mdns.anunciar(aviso, "192.168.4.1"))
+        self.assertEqual(aviso.destino, (dt_mdns.MULTICAST, dt_mdns.PUERTO))
+        self.assertIn(bytes([192, 168, 4, 1]), aviso.datos)
+        self.assertFalse(dt_mdns.anunciar(None, "192.168.4.1"))
 
     def test_atender_no_bloquea_si_no_hay_datos(self):
         class Sock(object):

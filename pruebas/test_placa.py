@@ -393,6 +393,7 @@ class Actualizacion(unittest.TestCase):
         sube = dt_actualizacion.resumen_de_manifiesto("1.0.8", manifiesto, "", False)
         self.assertTrue(sube["hay_nueva"])
         self.assertEqual(sube["version_remota"], "2.0.0")
+        self.assertLess(orden("2.0.0"), orden("2.0.1"))
 
     def test_hash_tamano_y_nombre(self):
         disco = soporte.Memoria({"main.py": b"print(1)\n"})

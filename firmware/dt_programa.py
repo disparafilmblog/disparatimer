@@ -357,6 +357,12 @@ def _programa():
         except Exception:
             dns_ap = None
     ctx.mdns_sta_unida = bool(ip_sta)
+    ctx.mdns_anuncio = time.ticks_ms()
+    if mdns is not None:
+        if ip_ap:
+            dt_mdns.anunciar(mdns, ip_ap)
+        if ip_sta:
+            dt_mdns.anunciar(mdns, ip_sta)
     vueltas = 0
     ultimo_led = time.ticks_ms()
     while True:
@@ -462,6 +468,21 @@ def _programa():
         if vueltas >= 200:
             vueltas = 0
             gc.collect()
+            if mdns is not None and time.ticks_diff(time.ticks_ms(), ctx.mdns_anuncio) >= dt_mdns.ANUNCIO_MS:
+                ctx.mdns_anuncio = time.ticks_ms()
+                try:
+                    ip_ap = red["ap"].ifconfig()[0]
+                except Exception:
+                    ip_ap = ""
+                if ip_ap:
+                    dt_mdns.anunciar(mdns, ip_ap)
+                try:
+                    if red["sta"].isconnected():
+                        ip_sta = red["sta"].ifconfig()[0]
+                        if ip_sta and ip_sta != "0.0.0.0":
+                            dt_mdns.anunciar(mdns, ip_sta)
+                except Exception:
+                    pass
             if mdns is not None and not ctx.mdns_sta_unida:
                 try:
                     if red["sta"].isconnected():
