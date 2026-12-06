@@ -590,10 +590,13 @@ def _contestar_dns(datos, origen, ip):
     va, _unicast = _pregunta_a(datos, True)
     if va:
         return construir_respuesta(datos, ip, False)
-    # AAAA (y el resto) de nuestro nombre: el nombre existe, no hay dato.
+    # AAAA de nuestro nombre: el nombre existe, no hay dato.
     if _nombre_nuestro(datos, True):
         return _respuesta_vacia(datos, 0)
-    return _respuesta_vacia(datos, 3)
+    # El resto (captive.apple.com, generate_204…) se ignora. El original
+    # no tenía servidor DNS: un NXDOMAIN hace que el iPhone dé la red
+    # por rota y se vaya a datos móviles.
+    return None
 
 
 def atender_dns(conexion, ip_ap="192.168.4.1"):

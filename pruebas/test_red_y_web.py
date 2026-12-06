@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="2.0.4-beta"', pagina)
+        self.assertIn(b'data-version="2.0.5-beta"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "2.0.4-beta"', texto_version)
+        self.assertIn('VERSION = "2.0.5-beta"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -1281,14 +1281,8 @@ class Mdns(unittest.TestCase):
             + edns
         )
         ajena = Sock(otra, ("192.168.4.8", 53000))
-        self.assertTrue(dt_mdns.atender_dns(ajena, "192.168.4.1"))
-        vacia = ajena.enviado[0]
-        self.assertEqual(vacia[2:4], dt_mdns._u16(0x8583))
-        self.assertEqual(vacia[4:6], dt_mdns._u16(1))
-        self.assertEqual(vacia[6:8], dt_mdns._u16(0))
-        self.assertEqual(vacia[10:12], dt_mdns._u16(0))
-        self.assertNotIn(edns, vacia)
-        self.assertEqual(len(vacia), 12 + len(otra) - 12 - len(edns))
+        self.assertFalse(dt_mdns.atender_dns(ajena, "192.168.4.1"))
+        self.assertIsNone(ajena.enviado)
         aaaa = (
             dt_mdns._u16(0x4444)
             + dt_mdns._u16(0x0100)
