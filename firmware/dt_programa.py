@@ -207,9 +207,10 @@ def _programa():
         ip_ap = red["ap"].ifconfig()[0]
     except Exception:
         pass
-    # No abrimos el 5353 en 0.0.0.0: esa ruta sale por la Wi-Fi de casa
-    # y le quita las preguntas al mDNS que ya escucha en cada antena.
+    # El anuncio sale por la antena del punto de acceso, con suma UDP.
+    # El socket, si el puerto está libre, solo escucha en 192.168.4.1.
     dt_mdns.preparar_ap(red["ap"], ip_ap or "192.168.4.1")
+    mdns = dt_mdns.abrir(ip_ap or "192.168.4.1")
     dns_ap = dt_mdns.abrir_dns()
     import dt_ble
 
@@ -343,6 +344,11 @@ def _programa():
     sonda = select.poll()
     sonda.register(udp, select.POLLIN)
     sonda.register(web, select.POLLIN)
+    if mdns is not None:
+        try:
+            sonda.register(mdns, select.POLLIN)
+        except Exception:
+            mdns = None
     if dns_ap is not None:
         try:
             sonda.register(dns_ap, select.POLLIN)
@@ -413,6 +419,18 @@ def _programa():
                         espera += 200
                     import machine
                     machine.reset()
+            elif mdns is not None and _mismo_socket(entrada, mdns):
+                try:
+                    ip_ap = red["ap"].ifconfig()[0]
+                except Exception:
+                    ip_ap = "192.168.4.1"
+                ip_sta = ""
+                try:
+                    if red["sta"].isconnected():
+                        ip_sta = red["sta"].ifconfig()[0]
+                except Exception:
+                    ip_sta = ""
+                dt_mdns.atender(mdns, ip_ap or "192.168.4.1", ip_sta)
             elif dns_ap is not None and _mismo_socket(entrada, dns_ap):
                 try:
                     ip_ap = red["ap"].ifconfig()[0]

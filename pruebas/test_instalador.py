@@ -350,7 +350,7 @@ class Empaquetado(unittest.TestCase):
             self.assertIn("dt_version.py", texto)
             self.assertNotIn("config.json", texto)
             manifiesto = open(os.path.join(carpeta, "MANIFIESTO.txt"), encoding="utf-8").read().splitlines()
-            self.assertEqual(manifiesto[0], "2.0.3-beta")
+            self.assertEqual(manifiesto[0], "2.0.4-beta")
             self.assertEqual(manifiesto[1], "1")
             linea_main = [linea for linea in manifiesto if linea.startswith("main.py ")][0]
             partes = linea_main.split()
@@ -372,7 +372,7 @@ class Empaquetado(unittest.TestCase):
 
     def test_el_numero_tiene_que_coincidir(self):
         orden = [sys.executable, os.path.join(soporte.RAIZ, "herramientas", "comprobar_version.py")]
-        bueno = dict(os.environ, VERSION_PEDIDA="2.0.3-beta")
+        bueno = dict(os.environ, VERSION_PEDIDA="2.0.4-beta")
         malo = dict(os.environ, VERSION_PEDIDA="9.9.9")
         self.assertEqual(subprocess.run(orden, env=bueno, cwd=soporte.RAIZ).returncode, 0)
         self.assertEqual(subprocess.run(orden, env=malo, cwd=soporte.RAIZ).returncode, 1)

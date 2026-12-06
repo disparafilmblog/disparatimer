@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="2.0.3-beta"', pagina)
+        self.assertIn(b'data-version="2.0.4-beta"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "2.0.3-beta"', texto_version)
+        self.assertIn('VERSION = "2.0.4-beta"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -1437,6 +1437,10 @@ class Mdns(unittest.TestCase):
         self.assertEqual(trama[34:36], dt_mdns._u16(dt_mdns.PUERTO))
         self.assertEqual(trama[36:38], dt_mdns._u16(dt_mdns.PUERTO))
         self.assertEqual(dt_mdns._suma_ip(trama[14:34]), 0)
+        udp_len = (trama[38] << 8) | trama[39]
+        pseudo = trama[26:30] + trama[30:34] + b"\x00\x11" + trama[38:40]
+        self.assertNotEqual(trama[40:42], b"\x00\x00")
+        self.assertEqual(dt_mdns._suma_ip(pseudo + trama[34 : 34 + udp_len]), 0)
         self.assertIn(b"disparatimer", trama)
         self.assertIsNone(dt_mdns.trama_anuncio(b"\x00", "192.168.4.1"))
 
@@ -1461,8 +1465,9 @@ class Mdns(unittest.TestCase):
         ap = Antena()
         self.assertTrue(dt_mdns.preparar_ap(ap, "192.168.4.1"))
         self.assertEqual(ap.orden[0], dt_mdns.IOCTL_SET_VAR)
-        self.assertTrue(ap.orden[1].startswith(b"allmulti\x00"))
-        self.assertEqual(ap.orden[1][len(b"allmulti\x00")], 1)
+        self.assertIn(b"mcast_list\x00", ap.orden[1])
+        self.assertIn(dt_mdns.MULTICAST_MAC, ap.orden[1])
+        self.assertNotIn(b"allmulti", ap.orden[1])
         self.assertEqual(ap.trama[0:6], dt_mdns.MULTICAST_MAC)
         self.assertEqual(ap.trama[6:12], mac)
         self.assertFalse(dt_mdns.activar_multicast(object()))

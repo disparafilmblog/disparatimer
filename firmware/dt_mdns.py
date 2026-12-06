@@ -28,8 +28,11 @@ PUERTO = 5353
 MULTICAST = "224.0.0.251"
 MULTICAST_MAC = b"\x01\x00\x5e\x00\x00\xfb"
 MULTICAST_IP = b"\xe0\x00\x00\xfb"
-# WLC_SET_VAR del chip. «allmulti» en la antena del punto de acceso.
-IOCTL_SET_VAR = 263
+# El número que pide MicroPython no es el del chip: el bit bajo dice
+# «escribir» y el resto es el comando. 0x20c lee, 0x20f escribe.
+IOCTL_GET_VAR = 0x20C
+IOCTL_SET_VAR = 0x20F
+_MCAST_MAX = 10
 TIPO_A = 1
 TIPO_PTR = 12
 TIPO_SRV = 33
@@ -324,7 +327,14 @@ def _interfaz_multicast(conexion, ip):
 
 
 def abrir(ip_ap=None, ip_sta=None):
-    """Socket no bloqueante en 5353, o None si no se pudo."""
+    """Socket en la IP del punto de acceso. Nunca en 0.0.0.0.
+
+    0.0.0.0 sale por la ruta por defecto, que es la Wi-Fi de casa
+    cuando está conectada. La pregunta del móvil hay que contestarla
+    desde 192.168.4.1.
+    """
+    if not ip_ap:
+        return None
     import socket
 
     conexion = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -332,26 +342,16 @@ def abrir(ip_ap=None, ip_sta=None):
         conexion.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     except OSError:
         pass
-    unido = False
-    for direccion in ("0.0.0.0", ip_ap):
-        if not direccion:
-            continue
-        try:
-            conexion.bind((direccion, PUERTO))
-            unido = True
-            break
-        except OSError:
-            continue
-    if not unido:
+    try:
+        conexion.bind((ip_ap, PUERTO))
+    except OSError:
         try:
             conexion.close()
         except OSError:
             pass
         return None
     conexion.setblocking(False)
-    for ip in (ip_ap, ip_sta):
-        if ip:
-            _unir_grupo(conexion, ip)
+    _unir_grupo(conexion, ip_ap)
     return conexion
 
 
@@ -367,6 +367,15 @@ def _suma_ip(datos):
     while total > 0xFFFF:
         total = (total & 0xFFFF) + (total >> 16)
     return (~total) & 0xFFFF
+
+
+def _checksum_udp(origen, destino, bloque):
+    """Suma UDP. En mDNS no puede quedar a cero: el móvil tira el paquete."""
+    pseudo = origen + destino + b"\x00\x11" + _u16(len(bloque))
+    suma = _suma_ip(pseudo + bloque)
+    if suma == 0:
+        return 0xFFFF
+    return suma
 
 
 def trama_anuncio(mac, ip):
@@ -395,6 +404,9 @@ def trama_anuncio(mac, ip):
     udp[3] = udp[1]
     udp[4] = (udp_len >> 8) & 255
     udp[5] = udp_len & 255
+    suma_udp = _checksum_udp(ipb, MULTICAST_IP, bytes(udp) + carga)
+    udp[6] = (suma_udp >> 8) & 255
+    udp[7] = suma_udp & 255
     eth = bytearray(14)
     eth[0:6] = MULTICAST_MAC
     eth[6:12] = mac
@@ -403,17 +415,58 @@ def trama_anuncio(mac, ip):
     return bytes(eth) + bytes(cab) + bytes(udp) + carga
 
 
-def activar_multicast(interfaz):
-    """La antena del punto de acceso empieza a oír 224.0.0.251.
+def _lista_multicast(datos):
+    """Saca las MAC de la respuesta del chip. Si no cabe, lista vacía."""
+    if not datos or len(datos) < 4:
+        return []
+    n = datos[0] | (datos[1] << 8) | (datos[2] << 16) | (datos[3] << 24)
+    if n > _MCAST_MAX:
+        return []
+    macs = []
+    pos = 4
+    i = 0
+    while i < n and pos + 6 <= len(datos):
+        macs.append(bytes(datos[pos : pos + 6]))
+        pos += 6
+        i += 1
+    return macs
 
-    El driver solo escribe esa lista en la interfaz de casa. Sin esto,
-    el Mac y el iPad preguntan y la placa no se entera.
+
+def _buf_multicast(macs):
+    n = len(macs)
+    if n > _MCAST_MAX:
+        n = _MCAST_MAX
+        macs = macs[:n]
+    buf = bytearray(11 + 4 + _MCAST_MAX * 6)
+    buf[0:10] = b"mcast_list"
+    buf[11] = n & 255
+    pos = 15
+    for mac in macs:
+        buf[pos : pos + 6] = mac
+        pos += 6
+    return buf
+
+
+def activar_multicast(interfaz):
+    """La antena del punto de acceso oye solo 224.0.0.251.
+
+    allmulti es el modo monitor del chip: en el punto de acceso deja
+    de atender a los móviles. La lista lleva una sola dirección.
     """
     if interfaz is None or not hasattr(interfaz, "ioctl"):
         return False
-    buf = bytearray(b"allmulti\x00\x01\x00\x00\x00")
+    macs = []
     try:
-        interfaz.ioctl(IOCTL_SET_VAR, buf)
+        lectura = bytearray(11 + 4 + _MCAST_MAX * 6)
+        lectura[0:10] = b"mcast_list"
+        interfaz.ioctl(IOCTL_GET_VAR, lectura)
+        macs = _lista_multicast(lectura)
+    except Exception:
+        macs = []
+    if MULTICAST_MAC not in macs and len(macs) < _MCAST_MAX:
+        macs.append(MULTICAST_MAC)
+    try:
+        interfaz.ioctl(IOCTL_SET_VAR, _buf_multicast(macs))
         return True
     except Exception:
         return False

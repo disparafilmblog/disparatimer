@@ -415,8 +415,13 @@ function leerEstado(tambienPrograma) {
     if (!d) throw new Error("vacio");
     pintarEstado(d);
     if (tambienPrograma) {
-      // La búsqueda en GitHub bloquea la placa. Primero se pintan los campos.
-      setTimeout(function () { mirarPrograma(!d.wifi_casa_conectada, d.version, true); }, 4000);
+      // No se pregunta a GitHub al abrir. Esa búsqueda para el servidor
+      // y el móvil, en la red DT-, ve la página colgada. El botón busca.
+      var boton = document.getElementById("reintentar");
+      if (boton) {
+        boton.textContent = tr("buscar_de_nuevo");
+        boton.className = "secundario";
+      }
     }
   }).catch(function () {
     if (ultimoEstado && ultimoEstado.version) {

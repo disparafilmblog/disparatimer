@@ -397,6 +397,8 @@ class Actualizacion(unittest.TestCase):
         self.assertLess(orden("2.0.1"), orden("2.0.2"))
         self.assertLess(orden("2.0.2"), orden("2.0.3-beta"))
         self.assertLess(orden("2.0.3-beta"), orden("2.0.3"))
+        self.assertLess(orden("2.0.3-beta"), orden("2.0.4-beta"))
+        self.assertLess(orden("2.0.4-beta"), orden("2.0.4"))
 
     def test_hash_tamano_y_nombre(self):
         disco = soporte.Memoria({"main.py": b"print(1)\n"})
