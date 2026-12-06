@@ -202,17 +202,14 @@ def _programa():
     web = _abrir_web()
     import dt_mdns
 
-    ip_ap, ip_sta = "", ""
+    ip_ap = ""
     try:
         ip_ap = red["ap"].ifconfig()[0]
     except Exception:
         pass
-    try:
-        if red["sta"].isconnected():
-            ip_sta = red["sta"].ifconfig()[0]
-    except Exception:
-        pass
-    mdns = dt_mdns.abrir(ip_ap or None, ip_sta or None)
+    # No abrimos el 5353 en 0.0.0.0: esa ruta sale por la Wi-Fi de casa
+    # y le quita las preguntas al mDNS que ya escucha en cada antena.
+    dt_mdns.preparar_ap(red["ap"], ip_ap or "192.168.4.1")
     dns_ap = dt_mdns.abrir_dns()
     import dt_ble
 
@@ -346,23 +343,13 @@ def _programa():
     sonda = select.poll()
     sonda.register(udp, select.POLLIN)
     sonda.register(web, select.POLLIN)
-    if mdns is not None:
-        try:
-            sonda.register(mdns, select.POLLIN)
-        except Exception:
-            mdns = None
     if dns_ap is not None:
         try:
             sonda.register(dns_ap, select.POLLIN)
         except Exception:
             dns_ap = None
-    ctx.mdns_sta_unida = bool(ip_sta)
     ctx.mdns_anuncio = time.ticks_ms()
-    if mdns is not None:
-        if ip_ap:
-            dt_mdns.anunciar(mdns, ip_ap)
-        if ip_sta:
-            dt_mdns.anunciar(mdns, ip_sta)
+    ctx.mdns_avisos = 1
     vueltas = 0
     ultimo_led = time.ticks_ms()
     while True:
@@ -426,16 +413,6 @@ def _programa():
                         espera += 200
                     import machine
                     machine.reset()
-            elif mdns is not None and _mismo_socket(entrada, mdns):
-                try:
-                    ip_ap = red["ap"].ifconfig()[0]
-                except Exception:
-                    ip_ap = ""
-                try:
-                    ip_sta = red["sta"].ifconfig()[0] if red["sta"].isconnected() else ""
-                except Exception:
-                    ip_sta = ""
-                dt_mdns.atender(mdns, ip_ap, ip_sta)
             elif dns_ap is not None and _mismo_socket(entrada, dns_ap):
                 try:
                     ip_ap = red["ap"].ifconfig()[0]
@@ -468,30 +445,15 @@ def _programa():
         if vueltas >= 200:
             vueltas = 0
             gc.collect()
-            if mdns is not None and time.ticks_diff(time.ticks_ms(), ctx.mdns_anuncio) >= dt_mdns.ANUNCIO_MS:
+            espera = dt_mdns.ANUNCIO_RAPIDO_MS if ctx.mdns_avisos < dt_mdns.ANUNCIOS_RAPIDOS else dt_mdns.ANUNCIO_MS
+            if time.ticks_diff(time.ticks_ms(), ctx.mdns_anuncio) >= espera:
                 ctx.mdns_anuncio = time.ticks_ms()
+                ctx.mdns_avisos += 1
                 try:
                     ip_ap = red["ap"].ifconfig()[0]
                 except Exception:
-                    ip_ap = ""
-                if ip_ap:
-                    dt_mdns.anunciar(mdns, ip_ap)
-                try:
-                    if red["sta"].isconnected():
-                        ip_sta = red["sta"].ifconfig()[0]
-                        if ip_sta and ip_sta != "0.0.0.0":
-                            dt_mdns.anunciar(mdns, ip_sta)
-                except Exception:
-                    pass
-            if mdns is not None and not ctx.mdns_sta_unida:
-                try:
-                    if red["sta"].isconnected():
-                        ip_nueva = red["sta"].ifconfig()[0]
-                        if ip_nueva and ip_nueva != "0.0.0.0":
-                            dt_mdns._unir_grupo(mdns, ip_nueva)
-                            ctx.mdns_sta_unida = True
-                except Exception:
-                    ctx.mdns_sta_unida = True
+                    ip_ap = "192.168.4.1"
+                dt_mdns.anunciar_en_ap(red["ap"], ip_ap or "192.168.4.1")
 
 
 ARCHIVO_INSTALADOR = "instalador.aqui"

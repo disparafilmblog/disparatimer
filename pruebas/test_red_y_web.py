@@ -489,7 +489,7 @@ class Web(unittest.TestCase):
         self.assertIn(b"-webkit-appearance: none", pagina)
         self.assertIn(b"background-position: right 0.8rem center", pagina)
         self.assertIn(b"padding-right: 2.4rem", pagina)
-        self.assertIn(b'data-version="2.0.1"', pagina)
+        self.assertIn(b'data-version="2.0.2"', pagina)
         self.assertIn(b"dt_idioma", pagina)
         self.assertIn(b'id="idioma_es"', pagina)
         self.assertIn(b'id="idioma_en"', pagina)
@@ -630,7 +630,7 @@ class Web(unittest.TestCase):
         texto_config = open(os.path.join(firmware, "dt_config.py"), encoding="utf-8").read()
         self.assertIn("def filtrar_nombre", texto_config)
         texto_version = open(os.path.join(firmware, "dt_version.py"), encoding="utf-8").read()
-        self.assertIn('VERSION = "2.0.1"', texto_version)
+        self.assertIn('VERSION = "2.0.2"', texto_version)
         # boot.py no se toca; el config de la placa se conserva y 1.0.4 lo entiende.
         self.assertFalse(self.ctx.disco.existe("boot.py.copia") or self.ctx.disco.existe("boot.py"))
         crudo_config = self.ctx.disco.leer("config.json")
@@ -1373,6 +1373,49 @@ class Mdns(unittest.TestCase):
         self.assertEqual(aviso.destino, (dt_mdns.MULTICAST, dt_mdns.PUERTO))
         self.assertIn(bytes([192, 168, 4, 1]), aviso.datos)
         self.assertFalse(dt_mdns.anunciar(None, "192.168.4.1"))
+
+    def test_el_anuncio_de_la_red_propia_sale_por_su_antena(self):
+        mac = b"\x11\x22\x33\x44\x55\x66"
+        trama = dt_mdns.trama_anuncio(mac, "192.168.4.1")
+        self.assertIsNotNone(trama)
+        self.assertEqual(trama[0:6], dt_mdns.MULTICAST_MAC)
+        self.assertEqual(trama[6:12], mac)
+        self.assertEqual(trama[12:14], b"\x08\x00")
+        self.assertEqual(trama[26:30], bytes([192, 168, 4, 1]))
+        self.assertEqual(trama[30:34], dt_mdns.MULTICAST_IP)
+        self.assertEqual(trama[34:36], dt_mdns._u16(dt_mdns.PUERTO))
+        self.assertEqual(trama[36:38], dt_mdns._u16(dt_mdns.PUERTO))
+        self.assertEqual(dt_mdns._suma_ip(trama[14:34]), 0)
+        self.assertIn(b"disparatimer", trama)
+        self.assertIsNone(dt_mdns.trama_anuncio(b"\x00", "192.168.4.1"))
+
+        class Antena(object):
+            def __init__(self):
+                self.orden = None
+                self.trama = None
+
+            def ioctl(self, orden, buf):
+                self.orden = (orden, bytes(buf))
+
+            def config(self, clave):
+                self.assert_clave = clave
+                return mac
+
+            def ifconfig(self):
+                return ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
+
+            def send_ethernet(self, datos):
+                self.trama = datos
+
+        ap = Antena()
+        self.assertTrue(dt_mdns.preparar_ap(ap, "192.168.4.1"))
+        self.assertEqual(ap.orden[0], dt_mdns.IOCTL_SET_VAR)
+        self.assertTrue(ap.orden[1].startswith(b"allmulti\x00"))
+        self.assertEqual(ap.orden[1][len(b"allmulti\x00")], 1)
+        self.assertEqual(ap.trama[0:6], dt_mdns.MULTICAST_MAC)
+        self.assertEqual(ap.trama[6:12], mac)
+        self.assertFalse(dt_mdns.activar_multicast(object()))
+        self.assertFalse(dt_mdns.anunciar_en_ap(object(), "192.168.4.1"))
 
     def test_atender_no_bloquea_si_no_hay_datos(self):
         class Sock(object):

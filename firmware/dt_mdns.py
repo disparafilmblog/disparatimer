@@ -7,11 +7,14 @@
 # App Android: https://play.google.com/store/apps/details?id=com.ebookfrenzy.disparafilmtimer
 # Modificado en diciembre de 2026.
 
-"""Respuestas mDNS mínimas (UDP 5353).
+"""Respuestas mDNS mínimas.
 
-network.hostname() en la Pico W suele anunciarse solo en el Wi-Fi de
-casa. En la red del temporizador (192.168.4.1) hace falta contestar
-nosotros las preguntas A de «disparatimer.local».
+En la Pico el chip solo apunta la lista multicast a la Wi-Fi de casa.
+Un socket en 0.0.0.0, además, sale por la ruta por defecto (esa misma
+Wi-Fi). El Mac y el iPad, unidos a la red DT-, no oyen nada: .local
+no pregunta al DNS unicast. El anuncio de la red propia se manda como
+trama Ethernet por la antena del punto de acceso, y se abre el
+multicast de esa antena para que el mDNS de la placa pueda contestar.
 """
 
 import dt_red
@@ -23,13 +26,20 @@ NOMBRE_HTTP = "_http._tcp.local"
 INSTANCIA_HTTP = "DisparaTimer._http._tcp.local"
 PUERTO = 5353
 MULTICAST = "224.0.0.251"
+MULTICAST_MAC = b"\x01\x00\x5e\x00\x00\xfb"
+MULTICAST_IP = b"\xe0\x00\x00\xfb"
+# WLC_SET_VAR del chip. «allmulti» en la antena del punto de acceso.
+IOCTL_SET_VAR = 263
 TIPO_A = 1
 TIPO_PTR = 12
 TIPO_SRV = 33
 TIPO_ANY = 255
 TTL_S = 120
-# Un anuncio de vez en cuando. Sin hilo: lo manda el bucle que ya existe.
+# Sin hilo: lo manda el bucle que ya existe. Al principio, más a menudo,
+# para que quien acaba de unirse no espere medio minuto.
 ANUNCIO_MS = 30000
+ANUNCIO_RAPIDO_MS = 2000
+ANUNCIOS_RAPIDOS = 15
 
 
 def _u16(numero):
@@ -343,6 +353,103 @@ def abrir(ip_ap=None, ip_sta=None):
         if ip:
             _unir_grupo(conexion, ip)
     return conexion
+
+
+def _suma_ip(datos):
+    if len(datos) & 1:
+        datos += b"\x00"
+    total = 0
+    i = 0
+    n = len(datos)
+    while i < n:
+        total += (datos[i] << 8) | datos[i + 1]
+        i += 2
+    while total > 0xFFFF:
+        total = (total & 0xFFFF) + (total >> 16)
+    return (~total) & 0xFFFF
+
+
+def trama_anuncio(mac, ip):
+    """Ethernet + IPv4 + UDP 5353. Sale por la antena, no por lwIP."""
+    carga = construir_anuncio(ip)
+    ipb = _ip_bytes(ip)
+    if not carga or not ipb or not mac or len(mac) != 6:
+        return None
+    udp_len = 8 + len(carga)
+    ip_len = 20 + udp_len
+    cab = bytearray(20)
+    cab[0] = 0x45
+    cab[2] = (ip_len >> 8) & 255
+    cab[3] = ip_len & 255
+    cab[8] = 255
+    cab[9] = 17
+    cab[12:16] = ipb
+    cab[16:20] = MULTICAST_IP
+    suma = _suma_ip(bytes(cab))
+    cab[10] = (suma >> 8) & 255
+    cab[11] = suma & 255
+    udp = bytearray(8)
+    udp[0] = (PUERTO >> 8) & 255
+    udp[1] = PUERTO & 255
+    udp[2] = udp[0]
+    udp[3] = udp[1]
+    udp[4] = (udp_len >> 8) & 255
+    udp[5] = udp_len & 255
+    eth = bytearray(14)
+    eth[0:6] = MULTICAST_MAC
+    eth[6:12] = mac
+    eth[12] = 0x08
+    eth[13] = 0x00
+    return bytes(eth) + bytes(cab) + bytes(udp) + carga
+
+
+def activar_multicast(interfaz):
+    """La antena del punto de acceso empieza a oír 224.0.0.251.
+
+    El driver solo escribe esa lista en la interfaz de casa. Sin esto,
+    el Mac y el iPad preguntan y la placa no se entera.
+    """
+    if interfaz is None or not hasattr(interfaz, "ioctl"):
+        return False
+    buf = bytearray(b"allmulti\x00\x01\x00\x00\x00")
+    try:
+        interfaz.ioctl(IOCTL_SET_VAR, buf)
+        return True
+    except Exception:
+        return False
+
+
+def anunciar_en_ap(interfaz, ip=None):
+    """Un anuncio disparatimer.local por la antena del punto de acceso."""
+    if interfaz is None or not hasattr(interfaz, "send_ethernet"):
+        return False
+    if not ip:
+        try:
+            ip = interfaz.ifconfig()[0]
+        except Exception:
+            ip = "192.168.4.1"
+    try:
+        mac = interfaz.config("mac")
+    except Exception:
+        return False
+    try:
+        mac = bytes(mac)
+    except Exception:
+        return False
+    trama = trama_anuncio(mac, ip or "192.168.4.1")
+    if not trama:
+        return False
+    try:
+        interfaz.send_ethernet(trama)
+        return True
+    except Exception:
+        return False
+
+
+def preparar_ap(interfaz, ip=None):
+    oyo = activar_multicast(interfaz)
+    dijo = anunciar_en_ap(interfaz, ip)
+    return oyo or dijo
 
 
 def anunciar(conexion, ip):
