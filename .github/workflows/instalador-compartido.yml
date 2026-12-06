@@ -1,0 +1,86 @@
+name: Instalador compartido (macOS, Windows, Linux)
+
+# Construye el instalador con ventana para los tres sistemas.
+# Solo se lanza a mano. Deja los archivos como artefactos de la
+# ejecución: NO crea ninguna publicación ni cambia cuál es la última
+# versión. El de Mac sale universal2 (Apple Silicon e Intel).
+
+on:
+  workflow_dispatch:
+  # main no tiene este archivo, así que el botón manual no aparece.
+  # Un push a instaladores/… o a la rama del firmware, tocando el
+  # instalador o este archivo, lo lanza y deja los tres binarios
+  # como artefactos. No crea una publicación.
+  push:
+    branches:
+      - "instaladores/**"
+      - "cursor/firmware-104-limpia"
+    paths:
+      - "instalador/**"
+      - ".github/workflows/instalador-compartido.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sistema: macos-latest
+            nombre: macOS
+            archivo: Instalar-DisparaTimer-macOS.zip
+          - sistema: windows-latest
+            nombre: Windows
+            archivo: Instalar-DisparaTimer-Windows.exe
+          - sistema: ubuntu-22.04
+            nombre: Linux
+            archivo: Instalar-DisparaTimer-Linux
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar herramientas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller==6.22.3" "pyserial==3.5" "certifi"
+      # En Windows el juego de pruebas del firmware no corre: usa termios
+      # (solo Unix) y Git cambia los saltos de línea. Esas pruebas ya
+      # pasan en macOS, en Linux y en el workflow de Pruebas.
+      - name: Compilar los módulos
+        if: runner.os != 'Windows'
+        run: python herramientas/compilar_mpy.py
+      - name: Pruebas
+        if: runner.os != 'Windows'
+        run: python -m unittest discover -s pruebas
+      - name: Construir
+        run: python instalador/compartido/construir.py salida-instalador
+      - name: Acompañar el aviso de la primera apertura
+        run: python -c "import shutil; shutil.copy('instalador/compartido/LEEME-PRIMERA-VEZ.md', 'salida-instalador/LEEME-PRIMERA-VEZ.md')"
+      - name: Probar que la ventana abre (Linux)
+        if: matrix.nombre == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-apps imagemagick
+          xvfb-run -a ./salida-instalador/Instalar-DisparaTimer-Linux --pantalla instrucciones --captura /tmp/ventana.png
+          ls -la /tmp/ventana.png
+      - name: Probar que la ventana abre (macOS)
+        if: matrix.nombre == 'macOS'
+        run: |
+          cd salida-instalador && unzip -q Instalar-DisparaTimer-macOS.zip
+          "./Instalar DisparaTimer.app/Contents/MacOS/Instalar DisparaTimer" --pantalla instrucciones --captura /tmp/ventana.png &
+          sleep 8
+          ls -la /tmp/ventana.png
+      - name: Probar que la ventana abre (Windows)
+        if: matrix.nombre == 'Windows'
+        shell: cmd
+        run: |
+          start /wait salida-instalador\Instalar-DisparaTimer-Windows.exe --pantalla instrucciones --captura %TEMP%\ventana.png
+          dir %TEMP%\ventana.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archivo }}
+          path: salida-instalador/${{ matrix.archivo }}
+          if-no-files-found: error
