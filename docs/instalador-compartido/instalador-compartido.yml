@@ -31,10 +31,13 @@ jobs:
         include:
           - sistema: macos-latest
             nombre: macOS
+            archivo: Instalar-DisparaTimer-macOS.zip
           - sistema: windows-latest
             nombre: Windows
+            archivo: Instalar-DisparaTimer-Windows.exe
           - sistema: ubuntu-22.04
             nombre: Linux
+            archivo: Instalar-DisparaTimer-Linux
     runs-on: ${{ matrix.sistema }}
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +82,6 @@ jobs:
           dir %TEMP%\ventana.png
       - uses: actions/upload-artifact@v4
         with:
-          name: Instalador-DisparaTimer-${{ matrix.nombre }}
-          path: salida-instalador/*
+          name: ${{ matrix.archivo }}
+          path: salida-instalador/${{ matrix.archivo }}
           if-no-files-found: error

@@ -453,6 +453,8 @@ class Descargas(unittest.TestCase):
         self.assertTrue(descargas.ya_esta("1.0.8", "1.0.8"))
         self.assertTrue(descargas.ya_esta("1.0.9", "1.0.8"))
         self.assertFalse(descargas.ya_esta("1.0.7", "1.0.8"))
+        self.assertFalse(descargas.ya_esta("1.0.8", "2.0.0"))
+        self.assertTrue(descargas.ya_esta("2.0.0", "1.0.8"))
         nombre, clave = descargas.red_mostrada(b'{"nombre":"Cuarto","clave_red":"clave-casa"}')
         self.assertEqual(nombre, "DT-Cuarto")
         self.assertEqual(clave, "clave-casa")

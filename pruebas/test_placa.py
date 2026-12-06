@@ -385,6 +385,15 @@ class Actualizacion(unittest.TestCase):
         encendida = dt_actualizacion.resumen_de_manifiesto("1.0.4", beta_nueva, "", True)
         self.assertTrue(encendida["hay_nueva"])
 
+    def test_la_2_0_0_actualiza_una_placa_1_0_8(self):
+        orden = dt_actualizacion.version_a_numeros
+        self.assertLess(orden("1.0.8"), orden("2.0.0"))
+        sha = "ab" * 32
+        manifiesto = "2.0.0\n0\nmain.py 4 %s\n" % sha
+        sube = dt_actualizacion.resumen_de_manifiesto("1.0.8", manifiesto, "", False)
+        self.assertTrue(sube["hay_nueva"])
+        self.assertEqual(sube["version_remota"], "2.0.0")
+
     def test_hash_tamano_y_nombre(self):
         disco = soporte.Memoria({"main.py": b"print(1)\n"})
         ok, motivo = dt_actualizacion.guardar_temporal(disco, "../main.py", b"print(2)\n")
