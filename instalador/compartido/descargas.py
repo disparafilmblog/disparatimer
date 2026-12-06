@@ -207,6 +207,74 @@ def version_de_etiqueta(etiqueta):
     return etiqueta
 
 
+def _modulo_firmware(nombre):
+    """Carga dt_config o dt_actualizacion del firmware, también dentro del .app."""
+    import importlib.util
+
+    bases = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bases.append(os.path.join(meipass, "firmware"))
+    bases.append(os.path.join(os.path.dirname(AQUI), "..", "firmware"))
+    ruta = None
+    for base in bases:
+        candidato = os.path.join(base, nombre + ".py")
+        if os.path.isfile(candidato):
+            ruta = candidato
+            break
+    if ruta is None:
+        raise ImportError(nombre)
+    spec = importlib.util.spec_from_file_location(nombre, ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _version_a_numeros(texto):
+    return _modulo_firmware("dt_actualizacion").version_a_numeros(texto)
+
+
+def ya_esta(en_placa, publicada):
+    """True si la placa tiene esa versión o una más nueva. Una beta va antes."""
+    placa = _version_a_numeros(en_placa)
+    ultima = _version_a_numeros(publicada)
+    if placa is None or ultima is None:
+        return False
+    return placa >= ultima
+
+
+def red_de_fabrica():
+    """Nombre y clave de una placa nueva, los del firmware."""
+    config = _modulo_firmware("dt_config")
+    fabrica = config.fabrica()
+    return fabrica["nombre_red"], fabrica["clave_red"]
+
+
+def red_mostrada(crudo):
+    """Nombre de la red y clave que usará la placa. No escribe nada."""
+    config = _modulo_firmware("dt_config")
+    fabrica = config.fabrica()
+    if not crudo:
+        return fabrica["nombre_red"], fabrica["clave_red"]
+    try:
+        if isinstance(crudo, bytes):
+            datos = json.loads(crudo.decode("utf-8", "replace"))
+        else:
+            datos = json.loads(crudo)
+    except (ValueError, TypeError):
+        return fabrica["nombre_red"], fabrica["clave_red"]
+    if not isinstance(datos, dict):
+        return fabrica["nombre_red"], fabrica["clave_red"]
+    ajustes = dict(datos)
+    if not (ajustes.get("nombre_red") or "").strip():
+        config.preparar_arranque(ajustes)
+    nombre = (ajustes.get("nombre_red") or "").strip() or fabrica["nombre_red"]
+    clave = ajustes.get("clave_red")
+    if not isinstance(clave, str) or clave == "":
+        clave = fabrica["clave_red"]
+    return nombre, clave
+
+
 def leer_sumas(texto):
     """SHA256SUMS.txt -> {nombre: sha}."""
     sumas = {}

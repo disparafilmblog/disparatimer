@@ -101,7 +101,13 @@ class Motor(object):
         self.reloj = reloj or time.time
         self.dormir = dormir or time.sleep
         self.cancelar = threading.Event()
+        self._eleccion = None
+        self._eleccion_lista = threading.Event()
+        self.eleccion_fija = None
         self.version = ""
+        self.anterior = ""
+        self.red = ""
+        self.clave = ""
         self.placa = None
         self._versiones_mp = {}
 
@@ -115,6 +121,11 @@ class Motor(object):
         while self.reloj() < fin:
             self._comprobar_cancelado()
             self.dormir(min(0.1, max(0.0, fin - self.reloj())))
+
+    def elegir(self, valor):
+        """La ventana responde a «Reinstalar igualmente»."""
+        self._eleccion = valor
+        self._eleccion_lista.set()
 
     def pantalla(self, nombre, paso, clave, progreso=None, placa=None, **datos):
         self.avisar({
@@ -136,8 +147,11 @@ class Motor(object):
                 puerto = self._instalar_sistema(dato)
             else:
                 puerto = dato
-            self._instalar_programa(puerto)
-            self.pantalla("exito", 3, "exito_titulo", version=self.version)
+            if self._instalar_programa(puerto) != "ya":
+                datos = {"version": self.version, "red": self.red, "clave_wifi": self.clave}
+                if self.anterior:
+                    datos["anterior"] = self.anterior
+                self.pantalla("exito", 3, "exito_titulo", **datos)
             return True
         except Cancelado:
             return False
@@ -352,8 +366,63 @@ class Motor(object):
             self.dormir(0.3)
         raise ErrorInstalacion("error_sin_puerto")
 
+    def _version_publicada(self):
+        """La de releases/latest, sin bajar el zip. En pruebas, la simulada."""
+        simulada = getattr(self.hw, "publicacion", None)
+        if simulada:
+            return simulada[0]
+        return descargas.version_de_etiqueta(descargas.etiqueta_ultima())
+
+    def _leer_fw(self, puerto):
+        """VERSION de la placa. Vacío si es el firmware viejo o no contesta."""
+        serie = None
+        try:
+            serie, _ruta = self._abrir_en_bruto(puerto)
+            texto = _ejecutar(serie, copiar.SONDA_PROGRAMA, 3, self.dormir)
+        except SinPermiso:
+            raise
+        except Exception:
+            return ""
+        finally:
+            try:
+                if serie is not None:
+                    serie.escribir(conexion.CTRL_B)
+            except Exception:
+                pass
+            _cerrar(serie)
+        for linea in (texto or "").splitlines():
+            if linea.startswith("FW|"):
+                return linea.split("|", 1)[1].strip()
+        return ""
+
+    def _preguntar_reinstalar(self, anterior, publicada):
+        self.pantalla(
+            "pregunta", 2, "ya_ultima",
+            anterior=anterior, version=anterior, publicada=publicada,
+        )
+        if self.eleccion_fija:
+            return self.eleccion_fija
+        self._eleccion_lista.clear()
+        while not self._eleccion_lista.is_set():
+            self._comprobar_cancelado()
+            self.dormir(0.05)
+        return self._eleccion
+
     # --------------------------------------------------------- 4. programa
     def _instalar_programa(self, puerto):
+        self.anterior = self._leer_fw(puerto)
+        if self.anterior:
+            try:
+                publicada = self._version_publicada()
+            except descargas.ErrorDescargaDanada:
+                raise ErrorInstalacion("error_descarga_danada")
+            except descargas.ErrorDiscoLleno:
+                raise ErrorInstalacion("error_disco_lleno")
+            except descargas.ErrorInternet as error:
+                raise ErrorInstalacion("error_internet_programa", motivo=_motivo_internet(error))
+            if descargas.ya_esta(self.anterior, publicada):
+                if self._preguntar_reinstalar(self.anterior, publicada) != "reinstalar":
+                    return "ya"
         self.pantalla("progreso", 2, "programa_descargando", progreso=0.0)
 
         def progreso(hecho, total):
@@ -435,10 +504,13 @@ class Motor(object):
             while indice < total:
                 self._comprobar_cancelado()
                 nombre = cola[indice]
+                datos = {"version": version, "hecho": indice + 1, "total": total}
+                if self.anterior:
+                    datos["anterior"] = self.anterior
                 self.pantalla(
                     "progreso", 2, "programa_copiando",
                     progreso=0.1 + 0.9 * indice / float(total),
-                    version=version, hecho=indice + 1, total=total,
+                    **datos,
                 )
                 try:
                     if _enviar_archivo(serie, archivos[nombre], nombre, self.dormir):
@@ -452,6 +524,7 @@ class Motor(object):
                     cortes += 1
                     _cerrar(serie)
                     serie, puerto = self._reconectar(puerto)
+            self.red, self.clave = _red_de_la_placa(serie, self.dormir)
             self.pantalla("progreso", 2, "programa_reinicio", progreso=1.0, version=version)
             _soltar_perro(serie, self.dormir)
             try:
@@ -516,6 +589,25 @@ def _soltar_perro(serie, dormir):
         if linea.startswith("PERRO|"):
             return linea.split("|", 1)[1].strip()
     return ""
+
+
+def _red_de_la_placa(serie, dormir):
+    """Lee config.json. Si no está, el nombre y la clave de fábrica del firmware."""
+    try:
+        texto = _ejecutar(serie, copiar.ORDEN_LEER_CONFIG, 4, dormir)
+    except Exception:
+        return descargas.red_de_fabrica()
+    marca = "CFG|"
+    crudo = b""
+    for linea in (texto or "").splitlines():
+        if linea.startswith(marca):
+            import base64
+            try:
+                crudo = base64.b64decode(linea.split("|", 1)[1].strip())
+            except Exception:
+                crudo = b""
+            break
+    return descargas.red_mostrada(crudo)
 
 
 def _sha_en_placa(serie, nombre, dormir):

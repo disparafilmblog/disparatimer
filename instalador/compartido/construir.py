@@ -47,6 +47,8 @@ def construir(salida):
         "--paths", INSTALADOR,
         "--paths", AQUI,
         "--add-data", os.path.join(AQUI, "recursos") + sep + "recursos",
+        "--add-data", os.path.join(RAIZ, "firmware", "dt_config.py") + sep + "firmware",
+        "--add-data", os.path.join(RAIZ, "firmware", "dt_actualizacion.py") + sep + "firmware",
         "--hidden-import", "serial.tools.list_ports",
         "--hidden-import", "certifi",
         "--collect-data", "certifi",

@@ -119,9 +119,25 @@ TEXTOS = {
         "es": "Ya puedes desconectar el cable micro-USB.",
         "en": "You can now unplug the micro-USB cable.",
     },
+    "exito_versiones": {
+        "es": "Había la versión {anterior}. Se instala la {version}.",
+        "en": "It had version {anterior}. Installing {version}.",
+    },
     "exito_3": {
-        "es": "En el móvil, busca la red Wi-Fi DT-DISPARATIMER (o el nombre que le pongas). La clave es DISPARAFILM.",
-        "en": "On your phone, look for the Wi-Fi network DT-DISPARATIMER (or the name you set). The password is DISPARAFILM.",
+        "es": "En el móvil, busca la red Wi-Fi {red}. La clave es {clave_wifi}.",
+        "en": "On your phone, look for the Wi-Fi network {red}. The password is {clave_wifi}.",
+    },
+    "ya_ultima": {
+        "es": "Tu DisparaTimer ya tiene la última versión ({version})",
+        "en": "Your DisparaTimer already has the latest version ({version})",
+    },
+    "ya_detalle": {
+        "es": "En la placa está la {anterior}. La publicada es la {publicada}.",
+        "en": "The board has {anterior}. The published one is {publicada}.",
+    },
+    "boton_reinstalar": {
+        "es": "Reinstalar igualmente",
+        "en": "Reinstall anyway",
     },
     "exito_cierre": {
         "es": "Esta ventana se cerrará sola en {segundos} s.",

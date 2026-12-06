@@ -20,6 +20,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 if AQUI not in sys.path:
     sys.path.insert(0, AQUI)
 
+import descargas  # noqa: E402
 import textos  # noqa: E402
 from motor import Motor  # noqa: E402
 
@@ -222,6 +223,8 @@ class Ventana(object):
             self._exito()
         elif pantalla == "error":
             self._error()
+        elif pantalla == "pregunta":
+            self._pregunta()
         c.create_text(ANCHO / 2, self.alto - 22, text=self.t("pie"), fill="#7D7D78", font=self.fuente(9))
 
     def _cabecera(self):
@@ -371,12 +374,16 @@ class Ventana(object):
             mensaje = self.t(clave, **datos)
         except Exception:
             mensaje = self.t(clave)
-        c.create_text(ANCHO / 2, 320, text=mensaje, fill=CREMA, font=self.fuente(17, True),
+        c.create_text(ANCHO / 2, 300, text=mensaje, fill=CREMA, font=self.fuente(17, True),
                       width=ANCHO - 140, justify="center")
+        if datos.get("anterior") and datos.get("version"):
+            c.create_text(ANCHO / 2, 348, text=self.t("exito_versiones", **datos), fill=SUAVE,
+                          font=self.fuente(12), width=ANCHO - 140, justify="center")
         progreso = self.estado.get("progreso")
+        y_barra = 430 if datos.get("anterior") else 380
         if progreso is not None:
-            self._barra(96, 380, ANCHO - 96, progreso)
-            c.create_text(ANCHO / 2, 412, text="{0} %".format(int(round(100 * progreso))), fill=SUAVE,
+            self._barra(96, y_barra, ANCHO - 96, progreso)
+            c.create_text(ANCHO / 2, y_barra + 32, text="{0} %".format(int(round(100 * progreso))), fill=SUAVE,
                           font=self.fuente(11))
         c.create_text(ANCHO / 2, 510, text=self.t("sistema_no_tocar"), fill=SUAVE, font=self.fuente(11))
 
@@ -388,9 +395,17 @@ class Ventana(object):
         c.create_line(cx - 15, 247, cx - 4, 258, cx + 17, 234, fill=CREMA, width=5, capstyle="round", joinstyle="round")
         datos = self._datos()
         datos.setdefault("version", "")
+        if not datos.get("red") or not datos.get("clave_wifi"):
+            red, clave = descargas.red_de_fabrica()
+            datos.setdefault("red", red)
+            datos.setdefault("clave_wifi", clave)
         ident = c.create_text(cx, 302, text=self.t("exito_titulo", **datos), fill=CREMA, font=self.fuente(19, True),
                               width=ANCHO - 120, justify="center", anchor="n")
         y = c.bbox(ident)[3] + 18
+        if datos.get("anterior"):
+            ident = c.create_text(cx, y, text=self.t("exito_versiones", **datos), fill=SUAVE,
+                                  font=self.fuente(12), width=ANCHO - 140, justify="center", anchor="n")
+            y = c.bbox(ident)[3] + 8
         for clave in ("exito_1", "exito_3"):
             ident = c.create_text(cx, y, text=self.t(clave), fill=ROSADO if clave == "exito_3" else SUAVE,
                                   font=self.fuente(12), width=ANCHO - 140, justify="center", anchor="n")
@@ -400,6 +415,18 @@ class Ventana(object):
         if self.cierre_restante is not None:
             c.create_text(cx, by1 + 58, text=self.t("exito_cierre", segundos=self.cierre_restante), fill="#7D7D78",
                           font=self.fuente(9))
+
+    def _pregunta(self):
+        c = self.lienzo
+        self._tarjeta()
+        cx = ANCHO / 2
+        datos = self._datos()
+        c.create_text(cx, 280, text=self.t("ya_ultima", **datos), fill=CREMA, font=self.fuente(18, True),
+                      width=ANCHO - 140, justify="center")
+        c.create_text(cx, 360, text=self.t("ya_detalle", **datos), fill=SUAVE, font=self.fuente(13),
+                      width=ANCHO - 160, justify="center")
+        self._boton(cx - 250, 440, cx - 16, 492, self.t("boton_cerrar"), ("cerrar",), principal=True)
+        self._boton(cx + 16, 440, cx + 250, 492, self.t("boton_reinstalar"), ("reinstalar",), principal=False)
 
     def _error(self):
         c = self.lienzo
@@ -452,3 +479,6 @@ class Ventana(object):
             if self.motor is not None:
                 self.motor.cancelar.set()
             self.arrancar()
+        elif accion[0] == "reinstalar":
+            if self.motor is not None:
+                self.motor.elegir("reinstalar")

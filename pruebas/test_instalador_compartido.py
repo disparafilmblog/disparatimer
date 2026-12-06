@@ -142,6 +142,11 @@ class PlacaFalsa(object):
         elif "machine.reset" in codigo:
             self._canje(codigo)
             self.reinicios += 1
+        elif "print('CFG|" in codigo:
+            crudo = self.archivos.get("config.json", b"")
+            if isinstance(crudo, str):
+                crudo = crudo.encode()
+            salida = "CFG|" + base64.b64encode(crudo).decode() + "\n"
         elif "PERRO|" in codigo:
             salida = "PERRO|apagado\n"
         self.buf += b"OK" + salida.encode() + b"\x04\x04>"
@@ -193,6 +198,7 @@ class EquipoFalso(object):
         return getattr(self, "ultima", (1, 29, 0))
 
     def firmware_publicado(self, cache, progreso=None):
+        self.n_firmware = getattr(self, "n_firmware", 0) + 1
         if self.fallo_descarga:
             raise self.fallo_descarga
         return self.publicacion
@@ -294,6 +300,61 @@ class Flujo(Base):
         placa = self.hw.placas_serie["COM5"]
         self.assertEqual(placa.archivos["config.json"], config)
         self.assertEqual(placa.archivos["main.py"], self.hw.publicacion[1]["main.py"])
+        self.assertEqual(self.eventos[-1]["datos"]["red"], "DT-5A03")
+        self.assertEqual(self.eventos[-1]["datos"]["clave_wifi"], "DISPARAFILM")
+
+    def test_si_ya_esta_al_dia_no_descarga(self):
+        self.hw.publicacion = ("1.0.8", self.hw.publicacion[1])
+        self.hw.placas_serie["COM5"] = PlacaFalsa(archivos={
+            "dt_version.py": b'VERSION = "1.0.8"\n',
+            "main.py": b"viejo",
+        })
+        m = self.motor()
+        m.eleccion_fija = "cerrar"
+        self.assertTrue(m.ejecutar(), self.pantallas())
+        self.assertIn(("pregunta", "ya_ultima"), self.pantallas())
+        aviso = [e for e in self.eventos if e.get("clave") == "ya_ultima"][-1]
+        self.assertEqual(aviso["datos"]["anterior"], "1.0.8")
+        self.assertEqual(aviso["datos"]["publicada"], "1.0.8")
+        self.assertEqual(getattr(self.hw, "n_firmware", 0), 0)
+        self.assertEqual(self.hw.placas_serie["COM5"].archivos["main.py"], b"viejo")
+        self.assertNotIn(("exito", "exito_titulo"), self.pantallas())
+
+    def test_una_beta_es_anterior_y_se_instala(self):
+        self.hw.publicacion = ("1.0.8", self.hw.publicacion[1])
+        self.hw.placas_serie["COM5"] = PlacaFalsa(archivos={
+            "dt_version.py": b'VERSION = "1.0.8-beta"\n',
+            "main.py": b"beta",
+        })
+        self.assertTrue(self.motor().ejecutar(), self.pantallas())
+        self.assertEqual(self.hw.n_firmware, 1)
+        self.assertNotIn(("pregunta", "ya_ultima"), self.pantallas())
+        self.assertEqual(self.eventos[-1]["datos"]["anterior"], "1.0.8-beta")
+        self.assertEqual(self.eventos[-1]["datos"]["version"], "1.0.8")
+        red, clave = descargas.red_de_fabrica()
+        self.assertEqual(self.eventos[-1]["datos"]["red"], red)
+        self.assertEqual(self.eventos[-1]["datos"]["clave_wifi"], clave)
+
+    def test_reinstalar_igualmente_si_copia(self):
+        self.hw.publicacion = ("1.0.8", self.hw.publicacion[1])
+        self.hw.placas_serie["COM5"] = PlacaFalsa(archivos={
+            "dt_version.py": b'VERSION = "1.0.9"\n',
+            "main.py": b"nuevo",
+        })
+        m = self.motor()
+        m.eleccion_fija = "reinstalar"
+        self.assertTrue(m.ejecutar(), self.pantallas())
+        self.assertEqual(self.hw.n_firmware, 1)
+        self.assertEqual(
+            self.hw.placas_serie["COM5"].archivos["main.py"],
+            self.hw.publicacion[1]["main.py"],
+        )
+
+    def test_sin_version_legible_instala(self):
+        self.hw.placas_serie["COM5"] = PlacaFalsa(archivos={"main.py": b"# visogonzalez\n"})
+        self.assertTrue(self.motor().ejecutar(), self.pantallas())
+        self.assertEqual(self.hw.n_firmware, 1)
+        self.assertNotIn(("pregunta", "ya_ultima"), self.pantallas())
 
     def test_micropython_anterior_a_la_ultima_pide_bootsel(self):
         self.hw.placas_serie["COM5"] = PlacaFalsa(mp="1.29.0")
@@ -386,6 +447,18 @@ class Descargas(unittest.TestCase):
             descargas.abrir_url = original
         self.assertIn("CERTIFICATE_VERIFY_FAILED", str(ctx.exception))
         self.assertNotIn("no se sabe", str(ctx.exception))
+
+    def test_la_beta_va_antes_y_el_nombre_sale_del_firmware(self):
+        self.assertFalse(descargas.ya_esta("1.0.8-beta", "1.0.8"))
+        self.assertTrue(descargas.ya_esta("1.0.8", "1.0.8"))
+        self.assertTrue(descargas.ya_esta("1.0.9", "1.0.8"))
+        self.assertFalse(descargas.ya_esta("1.0.7", "1.0.8"))
+        nombre, clave = descargas.red_mostrada(b'{"nombre":"Cuarto","clave_red":"clave-casa"}')
+        self.assertEqual(nombre, "DT-Cuarto")
+        self.assertEqual(clave, "clave-casa")
+        fabrica_red, fabrica_clave = descargas.red_de_fabrica()
+        self.assertEqual(descargas.red_mostrada(b""), (fabrica_red, fabrica_clave))
+        self.assertEqual(fabrica_red, descargas._modulo_firmware("dt_config").SSID_FABRICA)
 
     def test_orden_main_al_final(self):
         orden = descargas.orden_de_copia(["main.py", "dt_red.py", "boot.py"])

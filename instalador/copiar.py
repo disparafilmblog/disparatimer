@@ -31,6 +31,19 @@ SONDA_PROGRAMA = (
     "print('FW|' + dt_version.VERSION)\n"
 )
 
+# Solo lee config.json. No lo escribe.
+ORDEN_LEER_CONFIG = (
+    "import ubinascii\n"
+    "t=b''\n"
+    "try:\n"
+    "    f=open('config.json','rb')\n"
+    "    t=f.read()\n"
+    "    f.close()\n"
+    "except Exception:\n"
+    "    t=b''\n"
+    "print('CFG|'+ubinascii.b2a_base64(t).decode().strip())\n"
+)
+
 
 # Un trozo grande: un archivo de 16 KB cabe de una vez en el REPL en bruto.
 # El valor viejo (192) hacía cientos de viajes por el cable y alargaba minutos.
