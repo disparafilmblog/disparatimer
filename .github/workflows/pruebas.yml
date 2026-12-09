@@ -1,0 +1,20 @@
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilar los módulos
+        run: python3 herramientas/compilar_mpy.py
+      - name: Pruebas de la lógica
+        run: |
+          python3 -m pip install "pyserial==3.5"
+          python3 -m unittest discover -s pruebas -v
